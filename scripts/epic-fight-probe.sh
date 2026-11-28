@@ -2,6 +2,15 @@
 set -euo pipefail
 mkdir -p run-epic-fight build/epic-fight-probe
 test ! -e run-epic-fight/saves/sao-epic-fight-test
+# Explicit disposable Studio launch fixture. Production clients only activate
+# from a one-use, expiring local request.
+mkdir -p run-epic-fight/mts-local-capture
+python3 - <<'PY_CAPTURE'
+import json,time
+from pathlib import Path
+p=Path("run-epic-fight/mts-local-capture/request.json")
+p.write_text(json.dumps({"schema":1,"session":"0123456789abcdef0123456789abcdef","expires":int(time.time())+600,"clips":True}))
+PY_CAPTURE
 printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:6' 'simulationDistance:5' 'maxFps:30' 'tutorialStep:none' > run-epic-fight/options.txt
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
 log=build/epic-fight-probe/client.log
@@ -35,6 +44,30 @@ while ((SECONDS<deadline)); do
         # Keep the compressed clips and representative frames in successful evidence.
         rm -rf "$out/frames"
         echo 'SAO_EF_MOTION_CAPTURE_OK'
+        # Verify actual Studio-compatible local framebuffer data, not merely
+        # the existing probe's separate evidence.
+        /usr/bin/python3 - <<'PY_CAPTURE'
+from pathlib import Path
+from PIL import Image
+import json,os
+root=Path("run-epic-fight/mts-local-capture")
+sid="0123456789abcdef0123456789abcdef"
+folder=root/"sessions"/sid
+status=json.loads((folder/"status.json").read_text())
+assert status["session"]==sid and status["schema"]==1 and status["pid"]>0
+assert (folder/"active.lock").stat().st_size==1 and not (root/"request.json").exists()
+clips=sorted(folder.glob("clip-??-*"))
+assert 1<=len(clips)<=6
+frames=[p for c in clips for p in c.glob("frame-*.png")]
+assert len(frames)>=3 and len(frames)<=240
+assert sum(p.stat().st_size for p in frames)<=64*1024*1024
+for p in frames:
+    with Image.open(p) as im:
+        assert im.format=="PNG" and 0<im.width<=960 and im.height>0
+        im.verify()
+print("SAO_LOCAL_CAPTURE_OK",len(clips),len(frames))
+PY_CAPTURE
+        cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"
         exit 0
     fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
