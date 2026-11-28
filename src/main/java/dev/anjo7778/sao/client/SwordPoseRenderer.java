@@ -31,6 +31,22 @@ public final class SwordPoseRenderer {
         if(age<0)return null;
         return SwordPose.sample(SwordPose.kind(stamp),age+Math.max(0,Math.min(1,partial)));
     }
+    /** Skill emissive lighting is tied to the same server action stamp as the pose. */
+    public static boolean skillGlowing(LivingEntity actor,float partial){
+        int stamp=0;
+        if(actor instanceof CityNpc npc)stamp=npc.combatPose();
+        else if(actor==Minecraft.getInstance().player){
+            var snapshot=CombatNetwork.snapshot();
+            if(snapshot!=null&&snapshot.available()&&snapshot.owner().equals(actor.getUUID()))stamp=snapshot.pose();
+        }
+        var kind=SwordPose.kind(stamp);
+        if(kind==null||SwordPose.age(stamp,actor.level().getGameTime())<0)return false;
+        boolean skill=switch(kind){
+            case HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP,HORIZONTAL_SQUARE,VERTICAL_SQUARE->true;
+            default->false;
+        };
+        var f=frame(actor,partial);return skill&&f!=null&&f.weight()>.08f;
+    }
     /** Full-body combat layer over the native locomotion base. The body twist
      * follows the sword, the free arm counterbalances, and grounded feet brace. */
     public static Pose overlay(Pose base,LivingEntity actor,float partial){
