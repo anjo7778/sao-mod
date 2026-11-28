@@ -37,6 +37,30 @@ timeout 420s bash ./gradlew --no-daemon --no-configuration-cache -PexpansionPhas
 grep -q 'SAO_EXPANSION_RESUME_OK frontier=1001 limit=10000' "$out/resume.log"
 grep -q 'SAO_EXPANSION_RETAINED_OK' "$out/resume.log"
 for floor in 1000 1001 10000; do grep -q "SAO_EXPANSION_LANDING_OK floor=$floor" "$out/resume.log"; done
+# Reject removal in an isolated COPY, not the original acceptance save.
+# The third launch uses the unchanged successful expansion save.
+negative="$dir/mts-expansion-removal-test"
+test ! -e "$negative"
+cp -a "$world" "$negative"
+rm -rf "$negative/datapacks/expansion-test"
+cp "$dir/server.properties" "$out/server.properties.good"
+sed -i 's/^level-name=.*/level-name=mts-expansion-removal-test/' "$dir/server.properties"
+# ServerStartingEvent must reject the missing expansion before ServerStartedEvent.
+before=$(sha256sum "$negative/data/sao_world.dat" | cut -d' ' -f1)
+set +e
+timeout 180s bash ./gradlew --no-daemon --no-configuration-cache -PexpansionPhase=resume runExpansionPersistenceProbe > "$out/removal.log" 2>&1
+status=$?
+set -e
+cp "$out/server.properties.good" "$dir/server.properties"
+if [[ "$status" -eq 124 || "$status" -eq 137 ]]; then
+    tail -n 80 "$out/removal.log"
+    exit 1
+fi
+grep -q 'Installed floor ranges cannot be removed, renamed or replaced in an existing save' "$out/removal.log"
+! grep -q 'SAO_EXPANSION_RESUME_OK' "$out/removal.log"
+after=$(sha256sum "$negative/data/sao_world.dat" | cut -d' ' -f1)
+test "$before" = "$after"
+printf '%s\n' 'SAO_EXPANSION_REMOVAL_REJECTED_OK saved progression unchanged' | tee "$out/removal-result.txt"
 cp -a "$world" "$client/saves/mts-expansion-test"
 printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:4' 'simulationDistance:4' 'maxFps:30' 'tutorialStep:none' > "$client/options.txt"
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
@@ -48,7 +72,7 @@ deadline=$((SECONDS+420))
 while ((SECONDS<deadline)); do
     if grep -q 'SAO_EXPANSION_TRAVEL_PASS' "$log"; then
         for mark in RETAINED_OK TRAVEL_REQUEST_OK NEW_FLOOR_OK OLD_FLOOR_OK; do grep -q "SAO_EXPANSION_$mark" "$log"; done
-        grep -h 'SAO_EXPANSION_' "$out/write.log" "$out/resume.log" "$log" | tee "$out/result.txt"
+        grep -h 'SAO_EXPANSION_' "$out/write.log" "$out/resume.log" "$out/removal-result.txt" "$log" | tee "$out/result.txt"
         exit 0
     fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi

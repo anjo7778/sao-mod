@@ -16,10 +16,15 @@ public final class JarChecks {
                 if (!toml.contains(token)) throw new AssertionError("Missing metadata: " + token);
             }
             if (toml.contains("${")) throw new AssertionError("Unexpanded metadata");
-            for (String name : new String[] {"SaoMod", "simulation/FloorCatalog", "simulation/FloorProgress", "simulation/AdventurerMind"}) {
+            for (String name : new String[] {"SaoMod", "simulation/FloorCatalog", "simulation/FloorProgress", "simulation/FloorContentCatalog", "world/FloorContentLoader", "world/SaoWorldData", "simulation/AdventurerMind"}) {
                 if (jar.getEntry("dev/anjo7778/sao/" + name + ".class") == null) throw new AssertionError("Missing class: " + name);
             }
+            for(var entry:java.util.Collections.list(jar.entries())){
+                String name=entry.getName();
+                if(name.matches(".*(?:ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe)(?:\\$.*)?\\.class"))
+                    throw new AssertionError("Privileged development fixture present in release JAR: "+name);
+            }
         }
-        System.out.println("PASS: mod JAR metadata and required classes");
+        System.out.println("PASS: mod JAR metadata, required classes and exclusion of privileged expansion/combat probes");
     }
 }
