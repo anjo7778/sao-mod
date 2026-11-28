@@ -41,6 +41,11 @@ public final class HumanoidMotionRenderer {
         Pose combat=SwordPoseRenderer.overlay(base,actor,partial);
         Pose pose=combat!=null?combat:interactions(base,actor,partial,headYaw,headPitch);
         write(model,pose,headYaw,headPitch);
+        boolean left=actor.getMainArm()==HumanoidArm.LEFT;
+        boolean sword=WeaponItems.classify(actor.getMainHandItem())==WeaponRules.Family.SWORD;
+        var bends=dev.anjo7778.sao.simulation.LimbBends.gait(mode(actor),base,sword,left);
+        if(combat!=null)bends=dev.anjo7778.sao.simulation.LimbBends.combat(bends,SwordPoseRenderer.frame(actor,partial),left,actor.onGround());
+        ArticulatedRig.bind(model,actor,bends);
         return combat!=null;
     }
     /** Shared by third-person models, first-person sword transforms and camera sway. */
