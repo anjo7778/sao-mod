@@ -19,6 +19,7 @@ public abstract class HumanoidGestureMixin {
     private void sao$gesture(LivingEntity entity,float swing,float amount,float age,float yaw,float pitch,CallbackInfo ci){
         if(!((Object)this instanceof PlayerModel<?> model))return;
         AincradFingerRig.clear(model);
+        dev.anjo7778.sao.client.ArticulatedRig.clear(model);
         float partial=Math.max(0,Math.min(1,age-entity.tickCount));
         if(dev.anjo7778.sao.client.HumanoidMotionRenderer.apply(model,entity,partial,yaw,pitch))return;
         HumanoidArm hand=MenuGesture.freeArm(entity);
@@ -39,6 +40,7 @@ public abstract class HumanoidGestureMixin {
         boolean right=hand==HumanoidArm.RIGHT;
         var arm=right?model.rightArm:model.leftArm;
         arm.xRot=pitchValue;arm.yRot=right?-.17f:.17f;arm.zRot=right?.14f:-.14f;
+        dev.anjo7778.sao.client.ArticulatedRig.straight(model,hand);
         AincradFingerRig.arm(model,entity,hand,extension);
     }
 }
