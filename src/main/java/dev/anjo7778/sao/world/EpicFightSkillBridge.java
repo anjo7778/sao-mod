@@ -4,6 +4,9 @@ import dev.anjo7778.sao.compat.EpicFightPlayerBridge;
 import dev.anjo7778.sao.compat.EpicFightSaoAnimations;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.EpicSkillLedger;
+import dev.anjo7778.sao.simulation.EpicSkillPlan;
+import dev.anjo7778.sao.simulation.EpicStrikeSequence;
+import dev.anjo7778.sao.simulation.SwordTrailPlan;
 import dev.anjo7778.sao.simulation.SwordActions;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import net.minecraft.server.level.ServerLevel;
@@ -38,14 +41,20 @@ public final class EpicFightSkillBridge {
         final ServerLevel level;
         final UUID target;
         final Skill skill;
-        final ItemStack main,off;
+        ItemStack main;
+        final ItemStack off;
         final long deadline;
-        boolean attempted,landed;
+        final EpicStrikeSequence sequence;
+        boolean wearVerified;
         Active(ServerPlayer p,LivingEntity victim,Skill skill,long now){
             level=p.serverLevel();target=victim.getUUID();this.skill=skill;
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
-            deadline=now+Math.max(40,skill.move.duration());
+            var plan=EpicSkillPlan.get(skill);
+            sequence=new EpicStrikeSequence(plan.strikes().size());
+            deadline=now+plan.deadlineTicks();
         }
+        int strike(){return sequence.index();}
+        boolean matches(Skill skill,int strike){return this.skill==skill&&strike()==strike;}
     }
     private static long now(ServerPlayer p){return p.serverLevel().getServer().overworld().getGameTime();}
     private static SwordCombatData.Key key(ServerPlayer p){return new SwordCombatData.Key(false,p.getUUID());}
@@ -66,10 +75,10 @@ public final class EpicFightSkillBridge {
     private static void sync(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean available){
         Skill selected=s.ledger.selected();
         Skill active=s.active==null?selected:s.active.skill;
-        var phase=s.active!=null&&!s.active.attempted?SwordActions.Phase.WINDUP:
+        var phase=s.active!=null&&!s.active.sequence.aborted()&&s.active.sequence.landed()<active.move.hits?SwordActions.Phase.WINDUP:
             s.active!=null||s.ledger.recovering(now(p))?SwordActions.Phase.RECOVERY:SwordActions.Phase.IDLE;
         CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,s.ledger.cooldown(selected,now(p)),
-            available&&EpicSkillLedger.supported(selected)&&selected.unlocked(mastery(p)),0,selected.ordinal(),s.active!=null&&s.active.landed?1:0,0);
+            available&&EpicSkillLedger.supported(selected)&&selected.unlocked(mastery(p)),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0);
         s.shown=available;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
@@ -82,12 +91,32 @@ public final class EpicFightSkillBridge {
         if(s==null&&!ready)return;
         if(s==null)s=session(p);
         if(s.active!=null){
-            var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill);
-            boolean same=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null
-                &&patch.getAnimator().getPlayer(clip).isPresent()&&!patch.getAnimator().getPlayer(clip).orElseThrow().isEnd();
-            if(!same||!a.attempted&&!valid(p,a)){s.active=null;persist(p,s,patch);sync(p,s,patch,ready);}
+            var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill,a.strike());
+            boolean alive=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null;
+            if(!alive||a.sequence.aborted()||a.sequence.complete())finish(p,s,patch,ready);
+            else if(a.sequence.readyNext()){
+                // Natural end is necessary, but do not overwrite another action begun meanwhile.
+                var current=patch.getAnimator().getPlayerFor(null);
+                var playing=current==null?null:current.getRealAnimation();
+                boolean previous=playing==clip||playing==yesman.epicfight.gameasset.Animations.EMPTY_ANIMATION;
+                if(!previous||!a.wearVerified||!valid(p,a))finish(p,s,patch,ready);
+                else if(!patch.getEntityState().inaction()){
+                    a.sequence.advance();a.wearVerified=false;
+                    var next=EpicFightSaoAnimations.get(a.skill,a.strike());
+                    if(next==null)finish(p,s,patch,ready);
+                    else{
+                        patch.setAttackTarget((LivingEntity)a.level.getEntity(a.target));
+                        patch.playAnimationSynchronized(next,0);
+                        sync(p,s,patch,true);
+                    }
+                }
+            }else if(!patch.getAnimator().getPlayer(clip).isPresent()
+                ||(!a.sequence.attempted()&&!valid(p,a)))finish(p,s,patch,ready);
         }
         if(ready&&(!s.shown||p.tickCount%4==0)||!ready&&s.shown)sync(p,s,patch,ready);
+    }
+    private static void finish(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
+        s.active=null;persist(p,s,patch);sync(p,s,patch,ready);
     }
     public static void intent(ServerPlayer p,int action,int direction){
         if(action!=3&&action!=4&&action!=5){notice(p,"epicfight_controls");return;}
@@ -137,32 +166,61 @@ public final class EpicFightSkillBridge {
             &&ItemStack.matches(a.main,p.getMainHandItem())&&ItemStack.matches(a.off,p.getOffhandItem())
             &&a.level.getEntity(a.target) instanceof LivingEntity victim&&SwordCombat.validSkillTarget(p,victim);
     }
-    public static boolean canCollide(ServerPlayer p,Skill skill){
+    public static boolean canCollide(ServerPlayer p,Skill skill,int strike){
         var s=SESSIONS.get(p);
-        return s!=null&&s.active!=null&&s.active.skill==skill&&!s.active.attempted
+        return s!=null&&s.active!=null&&s.active.matches(skill,strike)&&s.active.sequence.canAttempt(strike)
             &&available(p,EpicFightCapabilities.getServerPlayerPatch(p))&&valid(p,s.active);
+    }
+    /** Called after the actual attack transaction returns, including native weapon wear.
+     * Only an unchanged stack with normal 0/1 durability loss can continue the chain. */
+    public static void afterCollider(ServerPlayer p,Skill skill,int strike){
+        var s=SESSIONS.get(p);var a=s==null?null:s.active;
+        if(a==null||!a.matches(skill,strike)||!a.sequence.confirmed()||a.wearVerified)return;
+        ItemStack held=p.getMainHandItem();
+        if(held.isEmpty()||!ItemStack.matches(a.off,p.getOffhandItem())){
+            if(strike+1<skill.move.hits)a.sequence.abort();
+            return;
+        }
+        int delta=held.getDamageValue()-a.main.getDamageValue();
+        ItemStack expected=a.main.copy();expected.setDamageValue(held.getDamageValue());
+        if(delta<0||delta>1||!ItemStack.matches(expected,held)){
+            if(strike+1<skill.move.hits)a.sequence.abort();
+            return;
+        }
+        a.main=held.copy();a.wearVerified=true;
+    }
+    public static void animationEnded(ServerPlayer p,Skill skill,int strike,boolean natural){
+        var s=SESSIONS.get(p);var a=s==null?null:s.active;
+        if(a!=null&&a.matches(skill,strike))a.sequence.end(strike,natural);
     }
     /** The alias is invalid without a matching server-paid action and exact quarry. */
     public static void incoming(LivingIncomingDamageEvent event){
         if(!(event.getSource() instanceof EpicFightDamageSource hit)||!EpicFightSaoAnimations.owns(hit.getAnimation().registryName()))return;
         if(!(hit.getEntity() instanceof ServerPlayer p)||hit.getDirectEntity()!=p){event.setCanceled(true);return;}
         var s=SESSIONS.get(p);var a=s==null?null:s.active;
-        var clip=a==null?null:EpicFightSaoAnimations.get(a.skill);
-        if(a==null||clip==null||!clip.registryName().equals(hit.getAnimation().registryName())||!a.target.equals(event.getEntity().getUUID())||!canCollide(p,a.skill)){
-            event.setCanceled(true);return;
-        }
-        a.attempted=true;
+        var clip=a==null?null:EpicFightSaoAnimations.get(a.skill,a.strike());
+        if(a==null||clip==null||!clip.registryName().equals(hit.getAnimation().registryName())||!a.target.equals(event.getEntity().getUUID())
+            ||!canCollide(p,a.skill,a.strike())||!a.sequence.attempt(a.strike()))event.setCanceled(true);
     }
     public static void afterDamage(LivingDamageEvent.Post event){
         if(!(event.getSource() instanceof EpicFightDamageSource hit)||!(hit.getEntity() instanceof ServerPlayer p))return;
         var s=SESSIONS.get(p);var a=s==null?null:s.active;
-        var clip=a==null?null:EpicFightSaoAnimations.get(a.skill);
-        if(a!=null&&a.attempted&&clip!=null&&clip.registryName().equals(hit.getAnimation().registryName())
-            &&a.target.equals(event.getEntity().getUUID())&&event.getNewDamage()>0&&!a.landed){
-            a.landed=true;
+        var clip=a==null?null:EpicFightSaoAnimations.get(a.skill,a.strike());
+        if(a!=null&&clip!=null&&clip.registryName().equals(hit.getAnimation().registryName())
+            &&a.target.equals(event.getEntity().getUUID())&&event.getNewDamage()>0&&a.sequence.confirm(a.strike())){
             var level=p.serverLevel();
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT,event.getEntity().getX(),
                 event.getEntity().getY()+event.getEntity().getBbHeight()*.55,event.getEntity().getZ(),7,.25,.25,.25,.04);
+            var delta=event.getEntity().position().subtract(p.position());
+            double distance=Math.hypot(delta.x,delta.z);
+            if(distance>.001){
+                double fx=delta.x/distance,fz=delta.z/distance;
+                var dust=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(.35f,.82f,1f),.8f);
+                for(var point:SwordTrailPlan.points(a.skill.move,a.strike(),distance)){
+                    level.sendParticles(dust,p.getX()+fx*point.forward()-fz*point.right(),
+                        p.getY()+p.getBbHeight()*.62+point.up(),p.getZ()+fz*point.forward()+fx*point.right(),1,0,0,0,0);
+                }
+            }
             sync(p,s,EpicFightCapabilities.getServerPlayerPatch(p),true);
         }
     }

@@ -17,11 +17,8 @@ public final class EpicSkillLedger {
         global=now+Math.max(0,previous.globalCooldown()-elapsed);
         recovery=now+Math.max(0,previous.recovery()-elapsed);
     }
-    /** The remaining three abilities are deliberately unavailable until their animated
-     * movement/strike sequencing is ported, not silently replaced by a basic hit. */
-    public static boolean supported(Skill skill){
-        return skill==Skill.HORIZONTAL||skill==Skill.SLANT||skill==Skill.VERTICAL;
-    }
+    /** A skill is executable only when a complete authored plan is registered. */
+    public static boolean supported(Skill skill){return EpicSkillPlan.get(skill)!=null;}
     public Skill selected(){return selected;}
     public boolean select(Skill skill,long mastery){
         if(!supported(skill)||!skill.unlocked(mastery))return false;
@@ -45,7 +42,7 @@ public final class EpicSkillLedger {
         if(!canStart(now,mastery,percent))return false;
         ready[selected.ordinal()]=now+selected.cooldown;
         global=now+SwordActions.GLOBAL_SKILL_DELAY;
-        recovery=now+selected.move.duration();
+        recovery=now+EpicSkillPlan.get(selected).reserveTicks();
         return true;
     }
     public SwordActions.Saved save(long now,int actualStaminaPercent){

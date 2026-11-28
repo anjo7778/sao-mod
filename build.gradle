@@ -460,3 +460,11 @@ tasks.register('verifyEpicSkillLedger', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.EpicSkillLedgerChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyEpicSkillLedger') }
+
+tasks.register('verifyEpicSkillPlan', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.EpicSkillPlanChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyEpicSkillPlan') }

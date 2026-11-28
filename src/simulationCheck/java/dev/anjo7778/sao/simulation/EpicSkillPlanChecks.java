@@ -1,0 +1,43 @@
+package dev.anjo7778.sao.simulation;
+
+import static dev.anjo7778.sao.simulation.SwordActions.Skill.*;
+import java.util.HashSet;
+
+public final class EpicSkillPlanChecks {
+    private static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    public static void main(String[] args){
+        var ids=new HashSet<String>();
+        require(EpicSkillPlan.all().size()==5&&EpicSkillPlan.get(SONIC_LEAP)==null,"Only genuinely defined plans are enabled");
+        for(var plan:EpicSkillPlan.all()){
+            var seq=new EpicStrikeSequence(plan.strikes().size());
+            require(plan.strikes().size()==plan.skill().move.hits,"Actual hit count");
+            require(!seq.confirm(0)&&!seq.advance(),"No strike without real attempt");
+            for(int i=0;i<plan.strikes().size();i++){
+                require(ids.add(plan.animationPath(i)),"Unique strike identity");
+                require(Math.abs(plan.strikes().get(i).damage()-plan.skill().move.hitDamage(i))<.0001,"Per-strike damage");
+                require(!seq.attempt(i+1)&&seq.attempt(i)&&!seq.attempt(i),"Exactly one current attempt");
+                require(seq.confirm(i)&&!seq.confirm(i)&&!seq.advance(),"Actual confirmation before natural end");
+                seq.end(i-1,true);
+                require(!seq.advance(),"Stale end callback ignored");
+                seq.end(i,true);
+                if(i+1<plan.strikes().size())require(seq.readyNext()&&seq.advance(),"Confirmed natural end advances");
+            }
+            require(seq.complete()&&seq.landed()==plan.strikes().size()&&!seq.advance(),"Bounded complete sequence");
+        }
+        var miss=new EpicStrikeSequence(4);miss.end(0,true);
+        require(miss.aborted()&&!miss.advance()&&!miss.attempt(0),"A missed clip cannot schedule follow-up");
+        var block=new EpicStrikeSequence(4);block.attempt(0);block.end(0,true);
+        require(block.aborted()&&block.landed()==0,"Blocked or zero-damage attack stops");
+        var interrupted=new EpicStrikeSequence(4);interrupted.attempt(0);interrupted.confirm(0);interrupted.end(0,false);
+        require(interrupted.aborted()&&!interrupted.advance(),"Interrupted animation never resumes");
+        var invalid=new EpicStrikeSequence(4);invalid.attempt(0);invalid.confirm(0);invalid.end(0,true);invalid.abort();
+        require(!invalid.readyNext()&&!invalid.advance(),"Equipment/target invalidation stops continuation");
+        var ledger=new EpicSkillLedger(null,null,100);
+        require(ledger.select(HORIZONTAL_SQUARE,9)&&ledger.begin(100,9,52),"One cost authorizes entire plan");
+        var saved=ledger.save(102,48);
+        require(saved.recovery()>=78&&saved.cooldowns().get(HORIZONTAL_SQUARE.ordinal())==218,"Conservative recovery persists");
+        var restored=new EpicSkillLedger(saved,HORIZONTAL_SQUARE,105);
+        require(!restored.begin(105,9,100),"Reload cannot replay sequence");
+        System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
+    }
+}
