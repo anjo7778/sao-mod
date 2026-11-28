@@ -24,6 +24,7 @@ import java.util.WeakHashMap;
  * These are visual transforms only: entity collision and movement remain server-owned. */
 public final class HumanoidMotionRenderer {
     private static final Map<LivingEntity,HumanoidMotion.Controller> ACTORS=new WeakHashMap<>();
+    private static final Map<LivingEntity,dev.anjo7778.sao.simulation.LimbBends.Controller> FLEXION=new WeakHashMap<>();
     private HumanoidMotionRenderer(){}
 
     public static boolean enabled(LivingEntity actor){
@@ -44,6 +45,7 @@ public final class HumanoidMotionRenderer {
         boolean left=actor.getMainArm()==HumanoidArm.LEFT;
         boolean sword=WeaponItems.classify(actor.getMainHandItem())==WeaponRules.Family.SWORD;
         var bends=dev.anjo7778.sao.simulation.LimbBends.gait(mode(actor),base,sword,left);
+        bends=FLEXION.computeIfAbsent(actor,a->new dev.anjo7778.sao.simulation.LimbBends.Controller()).update(actor.tickCount,bends,partial);
         if(combat!=null)bends=dev.anjo7778.sao.simulation.LimbBends.combat(bends,SwordPoseRenderer.frame(actor,partial),left,actor.onGround());
         ArticulatedRig.bind(model,actor,bends);
         return combat!=null;
