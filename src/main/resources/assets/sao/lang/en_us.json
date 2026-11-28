@@ -116,5 +116,8 @@
   "skill.sao.rising_arc": "Rising Arc",
   "skill.sao.starfall": "Starfall",
   "skill.sao.eclipse": "Eclipse",
-  "message.sao.control.skill_prerequisite": "Requires %s proficiency rank %s."
+  "message.sao.control.skill_prerequisite": "Requires %s proficiency rank %s.",
+  "message.sao.control.test_off": "Creative sword testing is OFF. Run /sao test on in an Aincrad world with cheats.",
+  "message.sao.control.test_preview": "[TEST] %s animation only: no valid owned dummy in reach. No damage or cost.",
+  "message.sao.control.skill_ground": "This sword skill requires solid ground."
 }

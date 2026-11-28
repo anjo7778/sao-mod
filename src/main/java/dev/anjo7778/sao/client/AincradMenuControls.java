@@ -27,7 +27,7 @@ public final class AincradMenuControls {
     private static final KeyMapping CYCLE_SKILL=new KeyMapping("key.sao.cycle_sword_skill",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_B,"key.categories.sao");
     private static ClientLevel lastLevel;
     private static int ticks,armedAt,lastCombat=-10000;
-    private static boolean armed,latched;
+    private static boolean armed,latched,rawSkill,rawCycle,rawMenu;
     private static double startX,startY;
     private static float startPitch;
     private AincradMenuControls(){}
@@ -60,6 +60,16 @@ public final class AincradMenuControls {
         c.setScreen(new AincradMenu());
         ProfileNetwork.request();
     }
+    /** Observe the configured keyboard binding even if another mod owns
+     * vanilla KeyMapping.click for the same key. Coalesce with consumeClick
+     * below, once per press; never trigger while typing in a GUI. */
+    @SubscribeEvent public static void rawKey(InputEvent.Key event){
+        var c=Minecraft.getInstance();
+        if(c.screen!=null||c.player==null||event.getAction()!=GLFW.GLFW_PRESS)return;
+        if(SKILL.matches(event.getKey(),event.getScanCode()))rawSkill=true;
+        if(CYCLE_SKILL.matches(event.getKey(),event.getScanCode()))rawCycle=true;
+        if(MENU.matches(event.getKey(),event.getScanCode()))rawMenu=true;
+    }
     @SubscribeEvent public static void interaction(InputEvent.InteractionKeyMappingTriggered event){
         var c=Minecraft.getInstance();
         if(!CombatBackend.epicFightLoaded()&&c.screen==null&&allowed(c)&&MenuPreferences.mode.gesture()&&!combatBlocked(c)&&chord(c)&&(event.isAttack()||event.isUseItem())){
@@ -73,37 +83,31 @@ public final class AincradMenuControls {
         MenuPreferences.load();var c=Minecraft.getInstance();ticks++;
         if(c.level!=lastLevel){
             lastLevel=c.level;ProfileNetwork.clearClient();CombatNetwork.clear();armed=false;latched=false;
-            ticks=0;lastCombat=-10000;
+            ticks=0;lastCombat=-10000;rawSkill=rawCycle=rawMenu=false;
         }
-        boolean guard=consume(GUARD),dodge=consume(DODGE),skill=consume(SKILL),cycle=consume(CYCLE_SKILL);
+        boolean guard=consume(GUARD),dodge=consume(DODGE),skill=consume(SKILL)|rawSkill,cycle=consume(CYCLE_SKILL)|rawCycle;
+        boolean menuKey=rawMenu;rawSkill=rawCycle=rawMenu=false;
         if(c.player==null||c.level==null||c.getConnection()==null)return;
         if(c.player.hurtTime>0)lastCombat=ticks;
         if(ticks%80==0||ticks==1||ProfileNetwork.clientSnapshot()==null&&ticks%20==0)ProfileNetwork.request();
-        boolean pressed=MENU.consumeClick();while(MENU.consumeClick())pressed=true;
+        boolean pressed=consume(MENU)|menuKey;
         if(c.screen==null&&pressed){
             if(!allowed(c))unavailable(c);
             else if(!CombatBackend.epicFightLoaded()&&!MenuPreferences.mode.key())notice(c,"gesture_only");
             else if(combatBlocked(c))notice(c,"menu_locked");
             else {open(c);return;}
         }
-        var combat=CombatNetwork.snapshot();
         if(c.screen==null&&(cycle||guard||dodge||skill)){
+            // Server owns mode, mastery, equipped weapon, timing and target.
+            // Do not drop a real key press because a snapshot is briefly stale.
             if(!allowed(c))unavailable(c);
-            else if(c.player.isCreative()&&!ProfileNetwork.clientSnapshot().swordTest()||c.player.isSpectator()||c.player.isPassenger())notice(c,"survival");
-            else if(combat==null||!combat.available()||!combat.owner().equals(c.player.getUUID()))notice(c,"equip");
-            else if(combat.phase()!=SwordActions.Phase.IDLE.ordinal())notice(c,"recovering");
+            else if(c.player.isSpectator()||c.player.isPassenger())notice(c,"survival");
             else if(cycle)CombatNetwork.intent(3,0);
             else if(guard){CombatNetwork.intent(0,0);lastCombat=ticks;}
             else if(dodge){
                 int direction=c.options.keyLeft.isDown()?1:c.options.keyRight.isDown()?2:c.options.keyUp.isDown()?3:0;
                 CombatNetwork.intent(1,direction);lastCombat=ticks;
-            }else{
-                var selected=SwordActions.Skill.fromIndex(combat.selectedSkill());
-                if(CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected))notice(c,"epicfight_pending");
-                else if(!combat.skillUnlocked())c.player.displayClientMessage(dev.anjo7778.sao.world.SwordSkillData.lockedMessage(selected,ProfileNetwork.clientSnapshot().effectiveSwordMastery()),true);
-                else if(combat.skillCooldown()>0)notice(c,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",combat.skillCooldown()/20.0));
-                else{CombatNetwork.intent(4,0);lastCombat=ticks;}
-            }
+            }else if(skill){CombatNetwork.intent(4,0);lastCombat=ticks;}
         }
         boolean both=chord(c);
         if(!both){armed=false;latched=false;}

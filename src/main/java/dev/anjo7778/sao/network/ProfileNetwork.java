@@ -105,15 +105,28 @@ public final class ProfileNetwork {
                 LAST_ALLOCATION.put(p,request.sequence());
                 data.allocate(owner,Attribute.values()[request.attribute()],1);
             }
-            var s=data==null?dev.anjo7778.sao.simulation.CharacterProgress.EMPTY:data.state(owner);
-            String name=p.getName().getString();
-            if(name.length()>80)name=name.substring(0,80);
-            PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,name,available?floor:0,s.level(),s.xp(),s.xpIntoLevel(),s.xpForNextLevel(),s.unspent(),
-                Arrays.stream(Attribute.values()).map(s::attribute).toList(),
-                Arrays.stream(Mastery.values()).map(s::mastery).toList(),
-                Arrays.stream(Mastery.values()).map(s::masteryExperience).toList(),
-                available?SwordSkillData.get(server).state(owner).uses():dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses(),
-                test==null?-1:test.mastery,test==null?Collections.nCopies(dev.anjo7778.sao.simulation.SwordActions.Skill.values().length,0):test.rankList()));
+            sendSnapshot(p,available,owner,data,test,floor);
         });
+    }
+    /** Immediate server-owned refresh after explicit local developer commands. */
+    public static void push(ServerPlayer p){
+        var level=p.serverLevel();var server=level.getServer();
+        long floor=FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ());
+        boolean available=CityRules.hasRegionalSettlements(level)&&SaoWorldData.get(server).isUnlocked(floor);
+        var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
+        sendSnapshot(p,available,owner,available?CharacterProgressData.get(server):null,available?DeveloperSwordTest.session(p):null,floor);
+    }
+    private static void sendSnapshot(ServerPlayer p,boolean available,CharacterProgressData.Owner owner,
+            CharacterProgressData data,DeveloperSwordTest.Session test,long floor){
+        var server=p.serverLevel().getServer();
+        var s=data==null?dev.anjo7778.sao.simulation.CharacterProgress.EMPTY:data.state(owner);
+        String name=p.getName().getString();
+        if(name.length()>80)name=name.substring(0,80);
+        PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,name,available?floor:0,s.level(),s.xp(),s.xpIntoLevel(),s.xpForNextLevel(),s.unspent(),
+            Arrays.stream(Attribute.values()).map(s::attribute).toList(),
+            Arrays.stream(Mastery.values()).map(s::mastery).toList(),
+            Arrays.stream(Mastery.values()).map(s::masteryExperience).toList(),
+            available?SwordSkillData.get(server).state(owner).uses():dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses(),
+            test==null?-1:test.mastery,test==null?Collections.nCopies(dev.anjo7778.sao.simulation.SwordActions.Skill.values().length,0):test.rankList()));
     }
 }

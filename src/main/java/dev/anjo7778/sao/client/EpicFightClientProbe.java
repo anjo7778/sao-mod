@@ -77,6 +77,7 @@ public final class EpicFightClientProbe {
     private static float skillLoss,interruptHealth;
     private static int interruptWear;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
+    private static final java.util.Set<String> sampledSwordPoses=new java.util.HashSet<>();
     private EpicFightClientProbe(){}
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
@@ -99,7 +100,7 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage!=12&&stage!=13&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
+        if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
         require(ticks<240,"Epic Fight integration timed out at stage "+stage);
         switch(stage){
@@ -245,7 +246,7 @@ public final class EpicFightClientProbe {
             }
             case 7->{
                 if(ticks<12)return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();
+                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();sampledSwordPoses.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
@@ -280,24 +281,28 @@ public final class EpicFightClientProbe {
                     });
                     ticks=0;return;
                 }
-                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                press(c,GLFW.GLFW_KEY_X);
                 stage=9;ticks=0;
             }
             case 9->{
                 Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
+                if(ticks%2==0)sequence(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT),ticks);
                 if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
                     if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
                     if(snap.landedHits()==skill.move.hits)skillConfirmed=true;
                 }
                 for(int i=0;i<skill.move.hits;i++){
-                    if(Access.skillAction(c,skill,i)&&renderedStrikes.add(i)){
-                        skillVisual=true;
-                        capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
+                    if(Access.skillAction(c,skill,i)){
+                        sampledSwordPoses.add(Access.swordPose(c));
+                        if(renderedStrikes.add(i)){
+                            skillVisual=true;
+                            capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
+                        }
                     }
                 }
                 if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:40))return;
-                require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits,
-                    "Every synchronized paid clip, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" confirmed="+skillConfirmed);
+                require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits&&sampledSwordPoses.size()>=3,
+                    "Every synchronized paid clip, moving sword arm, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" poses="+sampledSwordPoses.size()+" confirmed="+skillConfirmed);
                 action(c,p->{
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
@@ -345,7 +350,7 @@ public final class EpicFightClientProbe {
                 var snap=CombatNetwork.snapshot();
                 if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
                     ||snap.selectedSkill()!=Skill.HORIZONTAL_SQUARE.ordinal()||snap.skillCooldown()!=0)return;
-                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                press(c,GLFW.GLFW_KEY_X);
                 stage=17;ticks=0;
             }
             case 17->{
@@ -433,14 +438,34 @@ public final class EpicFightClientProbe {
                 }
             }
             case 11->{
+                if(ticks==1)c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                 if(ticks<8)return;
-                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_M));
+                EpicMenuGesture.resetEvidence();
+                press(c,GLFW.GLFW_KEY_M);
                 stage=12;ticks=0;
             }
             case 12->{
-                if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
+                if(!(c.screen instanceof AincradMenu menu))return;
+                if(menu.age()<=24&&menu.age()%2==0)sequence(c,"menu-third-person",menu.age());
+                if(menu.age()<24)return;
+                require(EpicMenuGesture.frames(false)>=3&&EpicMenuGesture.motion(false)>.10,
+                    "Actual Epic Fight third-person free-hand joint moves during menu summon: "+EpicMenuGesture.motion(false));
                 capture(c,"06-epic-fight-sao-menu");LOG.info("SAO_EF_MENU_OK");
-                c.setScreen(null);action(c,p->Access.vanilla(p));stage=13;ticks=0;
+                c.setScreen(null);c.options.setCameraType(CameraType.FIRST_PERSON);stage=28;ticks=0;
+            }
+            case 28->{
+                if(ticks<8)return;
+                press(c,GLFW.GLFW_KEY_M);stage=29;ticks=0;
+            }
+            case 29->{
+                if(!(c.screen instanceof AincradMenu menu))return;
+                if(menu.age()<=24&&menu.age()%2==0)sequence(c,"menu-first-person",menu.age());
+                if(menu.age()<24)return;
+                require(EpicMenuGesture.frames(true)>=3&&EpicMenuGesture.motion(true)>.10,
+                    "Actual Epic Fight first-person free-hand joint moves during menu summon: "+EpicMenuGesture.motion(true));
+                LOG.info("SAO_EF_MENU_GESTURE_OK thirdMotion={} firstMotion={}",EpicMenuGesture.motion(false),EpicMenuGesture.motion(true));
+                c.setScreen(null);c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                action(c,p->Access.vanilla(p));stage=13;ticks=0;
             }
             case 13->{
                 if(ticks<30)return;
@@ -463,7 +488,8 @@ public final class EpicFightClientProbe {
                     command(p,"sao test stamina false");
                     require(DeveloperSwordTest.session(p).rank(Skill.HORIZONTAL)==5,"Temporary technique rank");
                     var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-                    patch.toEpicFightMode(true);patch.setStamina(patch.getMaxStamina());
+                    require(patch.isEpicFightMode(),"Test mode itself enables battle mode");
+                    patch.setStamina(patch.getMaxStamina());
                     require(p.teleportTo(p.serverLevel(),p.getX(),p.getY(),p.getZ(),Set.of(),0,0),"Face the training lane");
                 });
                 stage=23;ticks=0;
@@ -471,11 +497,12 @@ public final class EpicFightClientProbe {
             case 23->{
                 if(ticks<24||!c.player.isCreative()||!Access.mode(c))return;
                 action(c,p->{
-                    var dummy=DeveloperSwordTest.dummy(p,1.5);
-                    require(dummy!=null&&DeveloperSwordTest.owns(p,dummy),"Real local training dummy");
+                    command(p,"sao test dummy");
+                    var dummy=DeveloperSwordTest.target(p);
+                    require(dummy!=null&&DeveloperSwordTest.owns(p,dummy),"Real local training dummy from chat command");
                     testDummy=dummy.getUUID();
                     var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-                    patch.setAttackTarget(dummy);
+                    patch.setAttackTarget(null);
                 });
                 ProfileNetwork.request();stage=24;ticks=0;
             }
@@ -484,10 +511,11 @@ public final class EpicFightClientProbe {
                 if(ticks<8||profile==null||!profile.swordTest()||snap==null||!snap.available()||!snap.skillUnlocked())return;
                 require(profile.effectiveSwordMastery()==100&&profile.effectiveSwordRank(Skill.HORIZONTAL)==5,"Server-synced temporary mastery and rank");
                 require(profile.mastery(CharacterProgress.Mastery.SWORD)!=100,"Real mastery remains separate");
-                testVisual=false;KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                testVisual=false;press(c,GLFW.GLFW_KEY_X);
                 stage=25;ticks=0;
             }
             case 25->{
+                if(ticks%2==0&&ticks<=40)sequence(c,"developer-dummy-hit",ticks);
                 if(Access.skillAction(c,Skill.HORIZONTAL,0)&&!testVisual){testVisual=true;capture(c,"developer-creative-hit");}
                 if(ticks<50)return;
                 require(testVisual,"Actual Creative X-key skill animation");
@@ -499,14 +527,32 @@ public final class EpicFightClientProbe {
                     requireRealUnchanged(p);
                     command(p,"sao test clear");
                     require(p.serverLevel().getEntity(testDummy)==null||p.serverLevel().getEntity(testDummy).isRemoved(),"Dummy cleanup");
-                    command(p,"sao test play horizontal_square");
                 });
+                c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                stage=30;ticks=0;
+            }
+            case 30->{
+                if(ticks<8)return;
+                testVisual=false;press(c,GLFW.GLFW_KEY_X);stage=31;ticks=0;
+            }
+            case 31->{
+                if(ticks%2==0)sequence(c,"developer-no-target-x",ticks);
+                if(Access.skillAction(c,Skill.HORIZONTAL,0))testVisual=true;
+                if(ticks<40)return;
+                require(testVisual,"Real X-key animation even with no training dummy");
+                action(c,p->{
+                    requireRealUnchanged(p);
+                    require(DeveloperSwordTest.target(p)==null&&DeveloperSwordTest.session(p).hits()==1,"Visual preview did not hit or create a dummy");
+                    command(p,"sao test cast horizontal_square");
+                });
+                LOG.info("SAO_EF_CREATIVE_NO_TARGET_OK");
                 renderedStrikes.clear();stage=26;ticks=0;
             }
             case 26->{
+                if(ticks%2==0&&ticks<=100)sequence(c,"developer-square-preview",ticks);
                 for(int i=0;i<Skill.HORIZONTAL_SQUARE.move.hits;i++)if(Access.skillAction(c,Skill.HORIZONTAL_SQUARE,i))renderedStrikes.add(i);
                 if(ticks<120)return;
-                require(renderedStrikes.size()==4,"Targetless animation-only preview plays all four clips");
+                require(renderedStrikes.size()==4,"Direct cast command previews all four clips without a target");
                 action(c,p->{
                     requireRealUnchanged(p);
                     command(p,"sao test off");
@@ -532,7 +578,7 @@ public final class EpicFightClientProbe {
         int y=start.getY();
         for(int dx=-12;dx<=12;dx++)for(int dz=-4;dz<=36;dz++){
             var at=new BlockPos(x+dx,y,z+dz);
-            level.setBlock(at.below(),Blocks.STONE.defaultBlockState(),2);
+            level.setBlock(at.below(),(dx%3==0&&dz%3==0?Blocks.SEA_LANTERN:Blocks.STONE).defaultBlockState(),2);
             for(int dy=0;dy<3;dy++)level.setBlock(at.above(dy),Blocks.AIR.defaultBlockState(),2);
         }
         require(p.teleportTo(level,x+.5,y,z+.5,Set.of(),0,0),"Place on test lane");
@@ -588,6 +634,7 @@ public final class EpicFightClientProbe {
         other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
         require(level.addFreshEntity(other),"Spawn bystander");bystander=other.getUUID();
         Access.prepareSkill(p,mob);
+        require(SwordCombat.aimedTarget(p,level,skill)==mob,"Actual server view-ray picks hostile without preset Epic Fight target");
         if(skill.move.extended()){
             // Selection and rejected intent must not share one tick. Schedule
             // the accepted action through the next client stage, not a fake selection.
@@ -618,6 +665,21 @@ public final class EpicFightClientProbe {
         var server=c.getSingleplayerServer();var uuid=c.player.getUUID();
         pending=CompletableFuture.runAsync(()->{var p=server.getPlayerList().getPlayer(uuid);require(p!=null,"Player missing");a.accept(p);},server::execute);
     }
+    /** Real vanilla keyboard handler, not a prefilled KeyMapping click queue. */
+    private static void press(Minecraft c,int key){
+        long window=c.getWindow().getWindow();
+        c.keyboardHandler.keyPress(window,key,0,GLFW.GLFW_PRESS,0);
+        c.keyboardHandler.keyPress(window,key,0,GLFW.GLFW_RELEASE,0);
+    }
+    private static void sequence(Minecraft c,String name,int tick){
+        try{
+            var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
+            Files.createDirectories(dir);
+            try(var img=Screenshot.takeScreenshot(c.getMainRenderTarget())){
+                img.writeToFile(dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
+            }
+        }catch(Exception ex){throw new IllegalStateException(ex);}
+    }
     private static void capture(Minecraft c,String name){
         try{
             var dir=c.gameDirectory.toPath().resolve("epic-fight-probe");Files.createDirectories(dir);
@@ -639,6 +701,12 @@ public final class EpicFightClientProbe {
             require(pose.getJointTransformData().size()>=8,"Actually sampled skeletal animation");
             return pose.toString();
         }
+        static String swordPose(Minecraft c){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            var pose=patch.getAnimator().getPose(.5f);
+            String side=c.player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?"_R":"_L";
+            return pose.orElseEmpty("Arm"+side).rotation().toString()+pose.orElseEmpty("Hand"+side).rotation().toString();
+        }
         static boolean sword(Minecraft c){
             var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
             return p!=null&&p.getHoldingItemCapability(InteractionHand.MAIN_HAND).getWeaponCategory()
@@ -657,7 +725,7 @@ public final class EpicFightClientProbe {
         static void prepareSkill(ServerPlayer p,Husk mob){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
             require(patch!=null&&patch.isEpicFightMode()&&!patch.getEntityState().inaction(),"Ready for paid skill");
-            patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(mob);
+            patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(null);
         }
         static boolean skillAction(Minecraft c,Skill skill,int strike){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);

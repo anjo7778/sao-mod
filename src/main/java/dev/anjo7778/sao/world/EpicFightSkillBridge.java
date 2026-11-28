@@ -98,6 +98,12 @@ public final class EpicFightSkillBridge {
     static void restoreTestStamina(ServerPlayer p,float stamina,int regen){
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);if(patch!=null){patch.setStamina(Math.max(0,Math.min(patch.getMaxStamina(),stamina)));patch.setStaminaRegenAwaitTicks(regen);}
     }
+    public static boolean enableTestBattle(ServerPlayer p){
+        var patch=EpicFightCapabilities.getServerPlayerPatch(p);
+        if(patch==null)return false;
+        if(!patch.isEpicFightMode())patch.toEpicFightMode(true);
+        return true;
+    }
     public static boolean isSkillDamage(net.minecraft.world.damagesource.DamageSource source){
         return source instanceof EpicFightDamageSource hit&&EpicFightSaoAnimations.owns(hit.getAnimation().registryName());
     }
@@ -122,7 +128,7 @@ public final class EpicFightSkillBridge {
         s.shown=available;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
-        p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),true);
+        p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),!p.isCreative());
     }
     public static void tick(ServerPlayer p){
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
@@ -177,11 +183,13 @@ public final class EpicFightSkillBridge {
         persist(p,s,patch);sync(p,s,patch,ready);
     }
     public static void intent(ServerPlayer p,int action,int direction){
-        if(action!=3&&action!=4&&action!=5){notice(p,"epicfight_controls");return;}
+        boolean directTest=action==6&&DeveloperSwordTest.enabled(p);
+        if(action!=3&&action!=4&&action!=5&&!directTest){notice(p,"epicfight_controls");return;}
+        if(p.isCreative()&&!DeveloperSwordTest.enabled(p)){notice(p,"test_off");return;}
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(!available(p,patch)){notice(p,"epicfight_equip");return;}
         Session s=session(p);long time=now(p);
-        if(time-s.lastIntent<2)return;s.lastIntent=time;
+        if(time-s.lastIntent<2){notice(p,"recovering");return;}s.lastIntent=time;
         if(s.active!=null||s.preview!=null||s.ledger.recovering(time)||patch.getEntityState().inaction()||!patch.getEntityState().canUseSkill()){
             notice(p,"recovering");sync(p,s,patch,true);return;
         }
@@ -194,16 +202,30 @@ public final class EpicFightSkillBridge {
             persist(p,s,patch);sync(p,s,patch,true);
             notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+chosen.name().toLowerCase(java.util.Locale.ROOT)));return;
         }
-        Skill selected=s.ledger.selected();
+        Skill selected=directTest?Skill.fromIndex(direction):s.ledger.selected();
+        if(selected==null){notice(p,"epicfight_pending");return;}
         if(!EpicSkillLedger.supported(selected)){notice(p,"epicfight_pending");return;}
         if(!SwordSkillData.learned(p,p.serverLevel(),selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery),true);return;}
+        if(directTest&&!s.ledger.select(selected,mastery))return;
+        // Test mode explicitly targets only its owned dummy. If no usable dummy
+        // is in range, X is a targetless cosmetic preview, not a silent rejection.
+        LivingEntity testTarget=s.test==null?null:DeveloperSwordTest.target(p);
+        boolean trainingHit=s.test!=null&&SwordCombat.validSkillApproach(p,testTarget,selected)
+            &&p.onGround()&&!p.isInWater()&&!p.isUsingItem()
+            &&(selected!=Skill.SONIC_LEAP||SwordCombat.prepareSkillLeap(p,testTarget)!=null);
+        if(s.test!=null&&!trainingHit){
+            if(preview(p,selected)){
+                notice(p,"test_preview",SwordSkillData.skillName(selected));
+            }else notice(p,"recovering");
+            return;
+        }
         int wait=cooldown(s,selected,time);
         if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
         if(!freeStamina(s)&&percent(patch)<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
         if(p.isUsingItem()){notice(p,"using");return;}
-        if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}
+        if(!p.onGround()||p.isInWater()){notice(p,"skill_ground");return;}
         if(CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ())){notice(p,"safe_zone");return;}
-        var target=patch.getTarget();
+        var target=s.test!=null?testTarget:patch.getTarget();
         if(!SwordCombat.validSkillApproach(p,target,selected))target=SwordCombat.aimedTarget(p,p.serverLevel(),selected);
         if(!SwordCombat.validSkillApproach(p,target,selected)){notice(p,"target");return;}
         Vec3 leap=selected==Skill.SONIC_LEAP?SwordCombat.prepareSkillLeap(p,target):null;

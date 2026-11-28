@@ -165,3 +165,8 @@ A local owner-only SAO sword test lab is available through `/sao test on` in Cre
 ## v0.2.67 — expanded sword roster candidate
 
 Six additional sword techniques extend the skill tree to twelve: Twin Fang, Cross Slash, Tempest, Rising Arc, Starfall and Eclipse. Intermediate, advanced and master unlocks combine actual sword mastery and branch proficiency. Up to six separately confirmed strikes per skill; no extra damage source. Skills menu page 2 and existing Creative test commands expose the new techniques. Older cooldown saves migrate without losing their original timers. Build and graphical verification pending; see [RPG system design](docs/RPG_SYSTEM.md).
+
+
+## v0.2.68 — animation and input repair candidate
+
+Creative test mode now automatically selects Epic Fight battle mode; X casts on a valid owned dummy or previews the selected skill without damage if none is available. `/sao test cast <skill>` provides a direct command fallback. The Epic Fight menu-opening free-hand gesture is restored through its own skeletal render paths. Real client captures and short MP4 evidence are part of the new acceptance gate. Build/runtime verification pending.

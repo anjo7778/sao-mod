@@ -12,7 +12,9 @@
     "SkillWeaponLightMixin",
     "LocalAvatarSkinMixin",
     "AvatarBodyScaleMixin",
-    "EpicAvatarGeometryMixin"
+    "EpicAvatarGeometryMixin",
+    "EpicMenuGestureMixin",
+    "EpicFirstPersonGestureMixin"
   ],
   "injectors": {
     "defaultRequire": 1

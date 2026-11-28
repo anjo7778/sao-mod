@@ -70,6 +70,7 @@ public final class DeveloperSwordTest {
             s.savedRegen=EpicFightSkillBridge.testRegen(p);
             SESSIONS.put(p,s);
         }
+        if(!EpicFightSkillBridge.enableTestBattle(p)){disable(p);return false;}
         return true;
     }
     public static void disable(ServerPlayer p){
@@ -112,6 +113,11 @@ public final class DeveloperSwordTest {
         if(!s.level.addFreshEntity(mob))return null;
         removeDummy(s);s.dummy=mob.getUUID();return mob;
     }
+    public static Husk target(ServerPlayer p){
+        var s=session(p);
+        if(s==null||s.dummy==null)return null;
+        return s.level.getEntity(s.dummy) instanceof Husk h&&owns(p,h)&&h.isAlive()?h:null;
+    }
     public static void reset(ServerPlayer p){
         var s=session(p);if(s==null||s.dummy==null)return;
         if(s.level.getEntity(s.dummy) instanceof Husk h&&owns(p,h)){h.setHealth(h.getMaxHealth());h.setDeltaMovement(Vec3.ZERO);}
@@ -152,20 +158,21 @@ public final class DeveloperSwordTest {
         return Commands.literal("test").requires(s->s.hasPermission(2))
             .then(Commands.literal("on").executes(ctx->{var p=ctx.getSource().getPlayerOrException();
                 if(!enable(p)){reply(p,"Test mode requires the lone local owner, Creative, cheats, an unlocked Aincrad floor and Epic Fight.");return 0;}
-                return reply(p,"[TEST] ON: temporary mastery 100, rank I, free stamina/cooldowns by default. Equip a sword, use R for battle mode. No saved skill progression.");
+                dev.anjo7778.sao.network.ProfileNetwork.push(p);
+                return reply(p,"[TEST] ON: Epic Fight battle mode enabled. Equip a single sword; X previews the selected skill or attacks your valid training dummy. No saved progression.");
             }))
-            .then(Commands.literal("off").executes(ctx->{var p=ctx.getSource().getPlayerOrException();disable(p);return reply(p,"[TEST] OFF. Temporary overrides discarded.");}))
+            .then(Commands.literal("off").executes(ctx->{var p=ctx.getSource().getPlayerOrException();disable(p);dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] OFF. Temporary overrides discarded.");}))
             .then(Commands.literal("status").executes(ctx->reply(ctx.getSource().getPlayerOrException(),report(ctx.getSource().getPlayerOrException()))))
             .then(Commands.literal("mastery").then(Commands.argument("level",IntegerArgumentType.integer(1,1000)).executes(ctx->{
                 var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
-                s.mastery=IntegerArgumentType.getInteger(ctx,"level");return reply(p,report(p));
+                s.mastery=IntegerArgumentType.getInteger(ctx,"level");dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,report(p));
             })))
             .then(Commands.literal("rank").then(Commands.argument("skill",StringArgumentType.word())
                 .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
                 .then(Commands.argument("rank",IntegerArgumentType.integer(1,SwordSkillProgress.MAX_RANK)).executes(ctx->{
                     var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
                     var skill=parse(StringArgumentType.getString(ctx,"skill"));if(skill==null)return reply(p,"Unknown sword skill.");
-                    s.ranks.put(skill,IntegerArgumentType.getInteger(ctx,"rank"));return reply(p,"[TEST] "+skill+" rank "+s.ranks.get(skill));
+                    s.ranks.put(skill,IntegerArgumentType.getInteger(ctx,"rank"));dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] "+skill+" rank "+s.ranks.get(skill));
                 }))))
             .then(Commands.literal("cooldown").then(Commands.argument("enabled",BoolArgumentType.bool()).executes(ctx->{
                 var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
@@ -183,6 +190,13 @@ public final class DeveloperSwordTest {
                 reset(p);return reply(p,"[TEST] Dummy health restored.");}))
             .then(Commands.literal("clear").executes(ctx->{var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
                 removeDummy(s);return reply(p,"[TEST] Dummy removed.");}))
+            .then(Commands.literal("cast").then(Commands.argument("skill",StringArgumentType.word())
+                .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
+                .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
+                    Skill skill=parse(StringArgumentType.getString(ctx,"skill"));
+                    if(skill==null){reply(p,"Unknown sword skill.");return 0;}
+                    EpicFightSkillBridge.intent(p,6,skill.ordinal());return 1;
+                })))
             .then(Commands.literal("play").then(Commands.argument("skill",StringArgumentType.word())
                 .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
                 .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
@@ -194,6 +208,6 @@ public final class DeveloperSwordTest {
     private static int spawnReply(ServerPlayer p,double distance){
         if(requireSession(p)==null)return 0;
         if(dummy(p,distance)==null){reply(p,"[TEST] Stand on clear ground outside town, non-Peaceful difficulty, facing an open spot.");return 0;}
-        return reply(p,"[TEST] Training dummy ready. Aim at it and press X.");
+        return reply(p,"[TEST] Training dummy ready. Face it and press X. No lock-on key required.");
     }
 }
