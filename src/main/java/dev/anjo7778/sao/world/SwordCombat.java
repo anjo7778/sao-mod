@@ -160,6 +160,21 @@ public final class SwordCombat {
     }
     private static void confirm(Session s,LivingEntity actor,LivingEntity victim,ServerLevel level,float before){
         boolean landed=remainingHealth(victim)<before;
+        if(landed&&SwordTrailPlan.skill(s.clock.move())){
+            Vec3 delta=victim.position().subtract(actor.position());
+            double distance=Math.hypot(delta.x,delta.z);
+            if(distance>.001){
+                double fx=delta.x/distance,fz=delta.z/distance;
+                var particle=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(.35f,.82f,1f),.8f);
+                for(var point:SwordTrailPlan.points(s.clock.move(),s.clock.landedHits(),distance)){
+                    double x=actor.getX()+fx*point.forward()-fz*point.right();
+                    double z=actor.getZ()+fz*point.forward()+fx*point.right();
+                    double y=actor.getY()+actor.getBbHeight()*.62+point.up();
+                    // Visual feedback only; no new hit source or terrain mutation.
+                    level.sendParticles(particle,x,y,z,1,0,0,0,0);
+                }
+            }
+        }
         if(landed&&s.clock.move().hits>1){
             // Cosmetic feedback only after real health/absorption loss, once per confirmed strike.
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.SWEEP_ATTACK,
