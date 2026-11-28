@@ -1,7 +1,7 @@
 name: Stage 2 Native Motion Client Probe
 on:
   push:
-    branches: ['stage2/native-locomotion', 'stage2/compact-hud']
+    branches: ['stage2/native-locomotion', 'stage2/compact-hud', 'stage2/articulated-motion-effects']
   workflow_dispatch:
 permissions:
   contents: read
