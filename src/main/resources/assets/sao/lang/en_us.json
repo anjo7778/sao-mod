@@ -109,5 +109,12 @@
   "tooltip.sao.weapon_grip.one_handed": "One-handed",
   "tooltip.sao.weapon_grip.two_handed": "Two-handed",
   "tooltip.sao.weapon_grip.versatile": "Versatile grip",
-  "key.sao.avatar": "Aincrad Avatar / HD Skin"
+  "key.sao.avatar": "Aincrad Avatar / HD Skin",
+  "skill.sao.twin_fang": "Twin Fang",
+  "skill.sao.cross_slash": "Cross Slash",
+  "skill.sao.tempest": "Tempest",
+  "skill.sao.rising_arc": "Rising Arc",
+  "skill.sao.starfall": "Starfall",
+  "skill.sao.eclipse": "Eclipse",
+  "message.sao.control.skill_prerequisite": "Requires %s proficiency rank %s."
 }

@@ -24,10 +24,11 @@ public final class EpicSkillLedger {
         if(!supported(skill)||!skill.unlocked(mastery))return false;
         selected=skill;return true;
     }
-    public Skill next(long mastery){
+    public Skill next(long mastery){return next(mastery,k->true);}
+    public Skill next(long mastery,java.util.function.Predicate<Skill> learned){
         for(int i=1;i<Skill.values().length;i++){
             Skill candidate=Skill.values()[(selected.ordinal()+i)%Skill.values().length];
-            if(supported(candidate)&&candidate.unlocked(mastery))return candidate;
+            if(supported(candidate)&&candidate.unlocked(mastery)&&learned.test(candidate))return candidate;
         }
         return null;
     }

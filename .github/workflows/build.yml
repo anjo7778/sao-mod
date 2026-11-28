@@ -63,7 +63,7 @@ jobs:
 
       - name: Require real Epic Fight client acceptance before publishing preview
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/epic-fight-probe.sh
 
       - name: Upload Epic Fight preview evidence

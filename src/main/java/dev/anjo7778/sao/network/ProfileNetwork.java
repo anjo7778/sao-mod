@@ -80,7 +80,7 @@ public final class ProfileNetwork {
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar("3");
+        var registrar=event.registrar("4");
         registrar.playToServer(Request.TYPE,Request.CODEC,ProfileNetwork::handleRequest);
         // This handler deliberately references no Minecraft client classes, so dedicated servers can load it.
         registrar.playToClient(Snapshot.TYPE,Snapshot.CODEC,(payload,context)->context.enqueueWork(()->clientSnapshot=payload));

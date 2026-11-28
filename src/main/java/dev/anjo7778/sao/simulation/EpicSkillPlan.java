@@ -27,15 +27,15 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
     }
     public EpicSkillPlan{
         strikes=List.copyOf(strikes);
-        if(skill==null||strikes.size()!=skill.move.hits||strikes.isEmpty()||strikes.size()>4
+        if(skill==null||strikes.size()!=skill.move.hits||strikes.isEmpty()||strikes.size()>6
             ||reserveTicks<skill.move.duration()||deadlineTicks<reserveTicks||deadlineTicks>SwordActions.MAX_SKILL_COOLDOWN)
             throw new IllegalArgumentException("Invalid skill plan");
     }
     private static EpicSkillPlan define(Skill skill,Clip... clips){
         var strikes=new java.util.ArrayList<Strike>();
         for(int i=0;i<clips.length;i++)strikes.add(new Strike(clips[i],(float)skill.move.hitDamage(i)));
-        int reserve=Math.max(skill.move.duration(),clips.length>1?80:0);
-        return new EpicSkillPlan(skill,strikes,reserve,Math.max(40,reserve+16));
+        int reserve=Math.max(skill.move.duration(),clips.length>4?clips.length*26:clips.length>1?80:0);
+        return new EpicSkillPlan(skill,strikes,reserve,Math.max(40,reserve+(clips.length>4?32:16)));
     }
     private static final Map<Skill,EpicSkillPlan> CATALOG=build();
     private static Map<Skill,EpicSkillPlan> build(){
@@ -46,7 +46,13 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
             define(Skill.VERTICAL,Clip.FINISH),
             define(Skill.SONIC_LEAP,Clip.ADVANCE),
             define(Skill.HORIZONTAL_SQUARE,Clip.SWEEP_A,Clip.SWEEP_B,Clip.SWEEP_A,Clip.SWEEP_B),
-            define(Skill.VERTICAL_SQUARE,Clip.FINISH,Clip.SWEEP_B,Clip.FINISH,Clip.FINISH))){
+            define(Skill.VERTICAL_SQUARE,Clip.FINISH,Clip.SWEEP_B,Clip.FINISH,Clip.FINISH),
+            define(Skill.TWIN_FANG,Clip.SWEEP_A,Clip.SWEEP_B),
+            define(Skill.CROSS_SLASH,Clip.SWEEP_B,Clip.FINISH),
+            define(Skill.TEMPEST,Clip.SWEEP_A,Clip.SWEEP_B,Clip.SWEEP_A),
+            define(Skill.RISING_ARC,Clip.FINISH,Clip.SWEEP_B,Clip.SWEEP_A,Clip.FINISH),
+            define(Skill.STARFALL,Clip.FINISH,Clip.SWEEP_A,Clip.FINISH,Clip.SWEEP_B,Clip.FINISH),
+            define(Skill.ECLIPSE,Clip.SWEEP_A,Clip.SWEEP_B,Clip.SWEEP_A,Clip.SWEEP_B,Clip.SWEEP_A,Clip.FINISH))){
             if(map.put(plan.skill(),plan)!=null)throw new IllegalStateException("Duplicate skill");
         }
         return java.util.Collections.unmodifiableMap(map);

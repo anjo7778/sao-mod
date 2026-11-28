@@ -11,7 +11,7 @@ public final class SwordTrailPlan {
     private SwordTrailPlan(){}
     public static boolean skill(SwordActions.Move move){
         return switch(move){
-            case HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP,HORIZONTAL_SQUARE,VERTICAL_SQUARE->true;
+            case HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP,HORIZONTAL_SQUARE,VERTICAL_SQUARE,TWIN_FANG,CROSS_SLASH,TEMPEST,RISING_ARC,STARFALL,ECLIPSE->true;
             default->false;
         };
     }
@@ -20,6 +20,11 @@ public final class SwordTrailPlan {
         double radius=Math.max(.7,Math.min(2.25,reach*.84));
         boolean horizontal=move==SwordActions.Move.HORIZONTAL||move==SwordActions.Move.HORIZONTAL_SQUARE;
         boolean vertical=move==SwordActions.Move.VERTICAL||move==SwordActions.Move.VERTICAL_SQUARE;
+        if(move.extended()){
+            var pose=move.nativePose(strike);
+            horizontal=pose==SwordPose.Kind.HORIZONTAL;
+            vertical=pose==SwordPose.Kind.VERTICAL;
+        }
         boolean leap=move==SwordActions.Move.SONIC_LEAP;
         double sign=(strike%2==0)?1:-1;
         var out=new ArrayList<Point>(SAMPLES);

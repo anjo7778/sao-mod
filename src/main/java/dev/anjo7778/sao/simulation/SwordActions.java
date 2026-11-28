@@ -4,7 +4,7 @@ package dev.anjo7778.sao.simulation;
 public final class SwordActions {
     public static final int MAX_STAMINA=100, ATTACK_COST=12, GUARD_COST=8, DODGE_COST=24;
     public static final int HORIZONTAL_MASTERY=3, HORIZONTAL_COOLDOWN=100;
-    public static final int MAX_SKILL_COOLDOWN=260, GLOBAL_SKILL_DELAY=30;
+    public static final int MAX_SKILL_COOLDOWN=480, GLOBAL_SKILL_DELAY=30;
     /** Mastery unlocks are independent of character level. Single-target skills only. */
     public enum Skill {
         HORIZONTAL(Move.HORIZONTAL,3,100),
@@ -12,7 +12,11 @@ public final class SwordActions {
         VERTICAL(Move.VERTICAL,5,120),
         SONIC_LEAP(Move.SONIC_LEAP,7,160),
         HORIZONTAL_SQUARE(Move.HORIZONTAL_SQUARE,9,220),
-        VERTICAL_SQUARE(Move.VERTICAL_SQUARE,11,260);
+        VERTICAL_SQUARE(Move.VERTICAL_SQUARE,11,260),
+        // Append only: existing skill ordinals are durable save and network IDs.
+        TWIN_FANG(Move.TWIN_FANG,14,180), CROSS_SLASH(Move.CROSS_SLASH,16,200),
+        TEMPEST(Move.TEMPEST,22,280), RISING_ARC(Move.RISING_ARC,28,320),
+        STARFALL(Move.STARFALL,36,400), ECLIPSE(Move.ECLIPSE,45,480);
         public final Move move;
         public final int mastery,cooldown;
         Skill(Move move,int mastery,int cooldown){this.move=move;this.mastery=mastery;this.cooldown=cooldown;}
@@ -25,7 +29,13 @@ public final class SwordActions {
         BASIC(12,4,10,1.0), FOLLOW_UP(14,4,10,1.10),
         FINISHER(18,5,13,1.25), COUNTER(8,2,10,1.0), HORIZONTAL(26,7,16,1.60), SLANT(20,5,13,1.40), VERTICAL(32,10,18,1.85), SONIC_LEAP(34,9,20,1.55),
         HORIZONTAL_SQUARE(52,8,18,.85,4,14,1.05),
-        VERTICAL_SQUARE(60,10,20,.95,4,14,1.20);
+        VERTICAL_SQUARE(60,10,20,.95,4,14,1.20),
+        TWIN_FANG(36,8,18,.95,2,16,1.20),
+        CROSS_SLASH(42,10,20,1.10,2,16,1.35),
+        TEMPEST(54,9,22,1.02,3,16,1.42),
+        RISING_ARC(65,12,22,1.02,4,16,1.45),
+        STARFALL(78,12,24,1.0,5,16,1.65),
+        ECLIPSE(90,12,28,1.05,6,16,1.75);
         public final int cost,windup,recovery,hits,spacing;
         public final double damage,finalDamage;
         Move(int cost,int windup,int recovery,double damage){this(cost,windup,recovery,damage,1,0,damage);}
@@ -34,6 +44,20 @@ public final class SwordActions {
             this.hits=hits;this.spacing=spacing;this.finalDamage=finalDamage;
         }
         public int duration(){return windup+(hits-1)*spacing+recovery;}
+        public boolean extended(){return ordinal()>=TWIN_FANG.ordinal();}
+        /** Reuse the established 4-bit pose vocabulary per strike; do not alter packed stamps. */
+        public SwordPose.Kind nativePose(int strike){
+            if(strike<0||strike>=hits)throw new IllegalArgumentException("Invalid strike index");
+            return switch(this){
+                case TWIN_FANG->strike==0?SwordPose.Kind.HORIZONTAL:SwordPose.Kind.SLANT;
+                case CROSS_SLASH->strike==0?SwordPose.Kind.SLANT:SwordPose.Kind.VERTICAL;
+                case TEMPEST->strike%2==0?SwordPose.Kind.HORIZONTAL:SwordPose.Kind.SLANT;
+                case RISING_ARC->strike%2==0?SwordPose.Kind.VERTICAL:SwordPose.Kind.SLANT;
+                case STARFALL->strike==hits-1||strike%2==0?SwordPose.Kind.VERTICAL:SwordPose.Kind.HORIZONTAL;
+                case ECLIPSE->strike==hits-1?SwordPose.Kind.VERTICAL:strike%2==0?SwordPose.Kind.HORIZONTAL:SwordPose.Kind.SLANT;
+                default->SwordPose.Kind.valueOf(name());
+            };
+        }
         public double hitDamage(int index){
             if(index<0||index>=hits)throw new IllegalArgumentException("Invalid hit index");
             return index==hits-1?finalDamage:damage;
@@ -52,6 +76,13 @@ public final class SwordActions {
     public double claimedDamage(){if(claimTick<0)throw new IllegalStateException("No claimed hit");return move.hitDamage(hitIndex);}
     public int visualCode(long clockNow,long levelTime){
         if(pose==null||phase==Phase.IDLE||clockNow<start||clockNow>=end)return 0;
+        if(move.extended()&&pose==move.nativePose(0)){
+            int strike=(int)Math.min(move.hits-1,(clockNow-start)/move.spacing);
+            var kind=move.nativePose(strike);
+            long visualStart=start+(long)strike*move.spacing+move.windup-kind.impact;
+            if(clockNow<visualStart)return 0;
+            return SwordPose.encode(kind,levelTime-(clockNow-visualStart));
+        }
         return SwordPose.encode(pose,levelTime-(clockNow-start));
     }
     /** Number of successfully chained ordinary strikes, not client input count. */
@@ -86,7 +117,7 @@ public final class SwordActions {
     }
     private boolean begin(long now,Move selected){
         if(phase!=Phase.IDLE||stamina<selected.cost)return false;
-        stamina-=selected.cost;move=selected;pose=SwordPose.Kind.valueOf(selected.name());phase=Phase.WINDUP;start=now;
+        stamina-=selected.cost;move=selected;pose=selected.nativePose(0);phase=Phase.WINDUP;start=now;
         activeAt=now+selected.windup;end=now+selected.duration();hitIndex=0;landedHits=0;
         counterUntil=-1;claimTick=-1;breakCombo();return true;
     }

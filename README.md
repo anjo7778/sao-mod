@@ -160,3 +160,8 @@ Use actual unlocked sword techniques to earn five bounded proficiency ranks. M �
 ## v0.2.66 — Creative testing candidate
 
 A local owner-only SAO sword test lab is available through `/sao test on` in Creative with the pinned Epic Fight integration and cheats. Temporary mastery/ranks, optional stamina/cooldown costs, one reusable training dummy and animation-only preview allow testing without modifying the real RPG or combat ledger. See [RPG system design](docs/RPG_SYSTEM.md) for commands and restrictions. Use a disposable test world. Runtime verification pending.
+
+
+## v0.2.67 — expanded sword roster candidate
+
+Six additional sword techniques extend the skill tree to twelve: Twin Fang, Cross Slash, Tempest, Rising Arc, Starfall and Eclipse. Intermediate, advanced and master unlocks combine actual sword mastery and branch proficiency. Up to six separately confirmed strikes per skill; no extra damage source. Skills menu page 2 and existing Creative test commands expose the new techniques. Older cooldown saves migrate without losing their original timers. Build and graphical verification pending; see [RPG system design](docs/RPG_SYSTEM.md).

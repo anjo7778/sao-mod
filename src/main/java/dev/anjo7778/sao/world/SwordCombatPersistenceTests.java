@@ -50,6 +50,22 @@ public final class SwordCombatPersistenceTests {
             &&migrated.entry(player).clock().cooldowns().get(Skill.SONIC_LEAP.ordinal())==157
             &&migrated.entry(player).clock().cooldowns().get(Skill.HORIZONTAL_SQUARE.ordinal())==0
             &&migrated.entry(player).clock().cooldowns().get(Skill.VERTICAL_SQUARE.ordinal())==0,"Migrate old four-skill save without losing cooldowns");
+        var legacySix=saved.copy();legacySix.putInt("schema",2);
+        var sixEntries=legacySix.getList("combatants",10);
+        for(int i=0;i<sixEntries.size();i++){
+            var n=sixEntries.getCompound(i);
+            n.putIntArray("cooldowns",java.util.Arrays.copyOf(n.getIntArray("cooldowns"),6));
+        }
+        var six= SwordCombatData.load(legacySix,reg);
+        helper.assertTrue(six.entry(player).equals(data.entry(player))&&six.entry(npc).equals(data.entry(npc)),
+            "Six-skill save retains all original timers and pads new skills with zero");
+        var master=new SwordActions();
+        helper.assertTrue(master.skill(200,45,Skill.ECLIPSE)&&master.claimHit(212)&&master.confirmHit(212,true),"Master clock fixture");
+        six.store(player,new SwordCombatData.Entry(master.save(213),Skill.ECLIPSE));
+        var masterRound=SwordCombatData.load(six.save(new CompoundTag(),reg),reg);
+        var masterClock=SwordActions.restore(masterRound.entry(player).clock(),213);
+        helper.assertTrue(masterRound.entry(player).selected()==Skill.ECLIPSE&&masterClock.skillCooldown(Skill.ECLIPSE,213)==467
+            &&!masterClock.claimHit(228),"Master cooldown survives reload, no pending attack");
         var square=new SwordActions();
         helper.assertTrue(square.skill(200,11,Skill.VERTICAL_SQUARE)&&square.claimHit(210)&&square.confirmHit(210,true),"Real multi-hit clock fixture");
         restored.store(npc,new SwordCombatData.Entry(square.save(211),Skill.VERTICAL_SQUARE));

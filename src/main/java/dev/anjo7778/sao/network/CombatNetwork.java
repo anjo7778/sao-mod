@@ -43,7 +43,7 @@ public final class CombatNetwork {
         PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,stamina,phase.ordinal(),move.ordinal(),combo,skillCooldown,skillUnlocked,pose,selectedSkill,landedHits,reaction));
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("1");
+        var r=event.registrar("2");
         r.playToServer(Intent.TYPE,Intent.CODEC,(payload,context)->context.enqueueWork(()->{
             boolean valid=switch(payload.action()){
                 case 0,3,4->payload.direction()==0;

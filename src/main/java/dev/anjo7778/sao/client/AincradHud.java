@@ -93,7 +93,7 @@ public final class AincradHud {
             }
             var selected=dev.anjo7778.sao.simulation.SwordActions.Skill.fromIndex(combat.selectedSkill());
             String name=selected.name().replace('_',' ');
-            String skill=epic&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected)?name+"  PENDING":combat.skillUnlocked()?(combat.skillCooldown()==0?name+"  READY":name+"  "+String.format(Locale.ROOT,"%.1fs",combat.skillCooldown()/20.0)):name+"  MASTERY "+selected.mastery;
+            String skill=epic&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected)?name+"  PENDING":combat.skillUnlocked()?(combat.skillCooldown()==0?name+"  READY":name+"  "+String.format(Locale.ROOT,"%.1fs",combat.skillCooldown()/20.0)):name+"  LOCKED";
             text(g,skill,x+4,info+1,combat.skillUnlocked()&&combat.skillCooldown()==0?BLUE:WHITE,w-8);info+=12;
         }
         int food=p.getFoodData().getFoodLevel();

@@ -8,7 +8,7 @@ public final class EpicStrikeSequence {
     private int index,landed;
     private boolean attempted,ended,aborted;
     public EpicStrikeSequence(int count){
-        if(count<1||count>4)throw new IllegalArgumentException("Invalid strike count");
+        if(count<1||count>6)throw new IllegalArgumentException("Invalid strike count");
         this.count=count;
     }
     public int index(){return index;}

@@ -28,6 +28,23 @@ public final class SwordSkillData extends SavedData {
     private static long mastery(LivingEntity actor,ServerLevel level){
         return CharacterProgressData.get(level.getServer()).state(owner(actor)).mastery(Mastery.SWORD);
     }
+    public static boolean learned(LivingEntity actor,ServerLevel level,Skill skill){
+        if(skill==null)return false;
+        if(actor instanceof ServerPlayer p){
+            var test=DeveloperSwordTest.session(p);
+            if(test!=null)return test.rank(skill)>0;
+        }
+        return SwordSkillProgress.learned(get(level.getServer()).state(owner(actor)),skill,mastery(actor,level));
+    }
+    public static net.minecraft.network.chat.Component skillName(Skill skill){
+        return net.minecraft.network.chat.Component.translatable("skill.sao."+skill.name().toLowerCase(Locale.ROOT));
+    }
+    public static net.minecraft.network.chat.Component lockedMessage(Skill skill,long mastery){
+        if(!skill.unlocked(mastery))return net.minecraft.network.chat.Component.translatable("message.sao.control.mastery",skill.mastery);
+        var parent=SwordSkillProgress.prerequisite(skill);
+        return net.minecraft.network.chat.Component.translatable("message.sao.control.skill_prerequisite",
+            parent==null?skillName(skill):skillName(parent),SwordSkillProgress.entryRank(skill));
+    }
     static double damageMultiplier(LivingEntity actor,ServerLevel level,Skill skill){
         if(skill==null)return 1;
         if(actor instanceof ServerPlayer p){var test=DeveloperSwordTest.session(p);if(test!=null)return SwordSkillProgress.multiplier(test.rank(skill));}

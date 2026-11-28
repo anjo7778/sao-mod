@@ -7,7 +7,7 @@ public final class EpicSkillPlanChecks {
     private static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     public static void main(String[] args){
         var ids=new HashSet<String>();
-        require(EpicSkillPlan.all().size()==6&&EpicSkillPlan.get(SONIC_LEAP).strikes().getFirst().clip()==EpicSkillPlan.Clip.ADVANCE,"All six plans, including the advancing clip");
+        require(EpicSkillPlan.all().size()==SwordActions.Skill.values().length&&EpicSkillPlan.all().size()==12&&EpicSkillPlan.get(SONIC_LEAP).strikes().getFirst().clip()==EpicSkillPlan.Clip.ADVANCE,"All twelve plans, including the advancing clip");
         for(var plan:EpicSkillPlan.all()){
             var seq=new EpicStrikeSequence(plan.strikes().size());
             require(plan.strikes().size()==plan.skill().move.hits,"Actual hit count");

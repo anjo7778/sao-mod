@@ -194,6 +194,7 @@ public final class SwordCombat {
         return s.reactionLevel==level&&DefensiveMotion.decode(s.reaction,level.getGameTime())!=null?s.reaction:0;
     }
     private static boolean begin(Session s,LivingEntity actor,LivingEntity victim,ServerLevel level,Skill skill){
+        if(skill!=null&&!SwordSkillData.learned(actor,level,skill))return false;
         boolean leap=skill==Skill.SONIC_LEAP;
         if(!target(actor,victim,level,leap?4.1:REACH)||!supports(actor)||s.clock.phase()!=Phase.IDLE)return false;
         Vec3 motion=leap?leapMotion(actor,victim,level):null;
@@ -265,7 +266,7 @@ public final class SwordCombat {
     private static void sync(ServerPlayer p,Session s,boolean available){
         int pose=available?s.clock.visualCode(now(p.serverLevel()),p.serverLevel().getGameTime()):0;
         CombatNetwork.send(p,available,s.clock.stamina(),s.clock.phase(),s.clock.move(),
-            s.clock.combo(),s.clock.skillCooldown(s.selected,now(p.serverLevel())),available&&s.selected.unlocked(mastery(p,p.serverLevel())),pose,s.selected.ordinal(),s.clock.landedHits(),reactionCode(s,p.serverLevel()));
+            s.clock.combo(),s.clock.skillCooldown(s.selected,now(p.serverLevel())),available&&SwordSkillData.learned(p,p.serverLevel(),s.selected),pose,s.selected.ordinal(),s.clock.landedHits(),reactionCode(s,p.serverLevel()));
         s.shown=available;s.lastPose=pose;
     }
     public static void attack(AttackEntityEvent event){
@@ -364,10 +365,10 @@ public final class SwordCombat {
             if(action==5)selected=Skill.fromIndex(direction);
             else for(int i=1;i<Skill.values().length;i++){
                 var next=Skill.values()[(s.selected.ordinal()+i)%Skill.values().length];
-                if(next.unlocked(skillLevel)){selected=next;break;}
+                if(SwordSkillData.learned(p,level,next)){selected=next;break;}
             }
             if(selected==null){notice(p,"no_other_skill");return;}
-            if(!selected.unlocked(skillLevel)){notice(p,"mastery",selected.mastery);return;}
+            if(!SwordSkillData.learned(p,level,selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,skillLevel),true);return;}
             // Selection is a saved preference, not a new cooldown or an attack.
             s.selected=selected;notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+selected.name().toLowerCase(java.util.Locale.ROOT)));
         }else if(action==0){
@@ -375,7 +376,7 @@ public final class SwordCombat {
             if(s.clock.guard(time)){s.capture(p,level);s.target=null;}
         }else if(action==4||action==2){
             var selected=s.selected;
-            if(!selected.unlocked(mastery(p,level))){notice(p,"mastery",selected.mastery);return;}
+            if(!SwordSkillData.learned(p,level,selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery(p,level)),true);return;}
             int wait=s.clock.skillCooldown(selected,time);
             if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
             if(s.clock.stamina()<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
@@ -436,9 +437,12 @@ public final class SwordCombat {
         if(s.clock.phase()==Phase.IDLE&&npc.tickCount%4==0){
             // Prefer to finish an earned chain; trained adventurers sometimes choose Horizontal.
             boolean skill=s.clock.combo()==0&&s.clock.stamina()>=40&&npc.tickCount%12==0;
-            Skill[] choices={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
-            Skill chosen=choices[Math.floorMod(npc.getUUID().hashCode()+npc.tickCount/12,choices.length)];
-            if(!skill||s.clock.stamina()<chosen.move.cost+8||!begin(s,npc,victim,level,chosen))begin(s,npc,victim,level,null);
+            if(!skill){begin(s,npc,victim,level,null);return;}
+            var choices=java.util.Arrays.stream(Skill.values()).filter(k->k!=Skill.SONIC_LEAP
+                &&SwordSkillData.learned(npc,level,k)&&s.clock.stamina()>=k.move.cost+8
+                &&s.clock.skillCooldown(k,now(level))==0).toList();
+            Skill chosen=choices.isEmpty()?null:choices.get(Math.floorMod(npc.getUUID().hashCode()+npc.tickCount/12,choices.size()));
+            if(!skill||chosen==null||!begin(s,npc,victim,level,chosen))begin(s,npc,victim,level,null);
         }
     }
     /** Restore stamina during ordinary represented NPC rest, not only while in combat. */

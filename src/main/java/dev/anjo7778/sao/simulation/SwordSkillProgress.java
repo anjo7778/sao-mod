@@ -27,7 +27,25 @@ public final class SwordSkillProgress {
             case HORIZONTAL_SQUARE->Skill.HORIZONTAL;
             case VERTICAL->Skill.SLANT;
             case VERTICAL_SQUARE->Skill.VERTICAL;
+            case TWIN_FANG->Skill.HORIZONTAL_SQUARE;
+            case CROSS_SLASH->Skill.VERTICAL_SQUARE;
+            case TEMPEST->Skill.TWIN_FANG;
+            case RISING_ARC->Skill.CROSS_SLASH;
+            case STARFALL->Skill.RISING_ARC;
+            case ECLIPSE->Skill.TEMPEST;
         };
+    }
+    /** The original six retain their mastery-only unlocks. New skills require
+     * proven proficiency in the previous node before rank I can be learned. */
+    public static int entryRank(Skill skill){
+        return switch(skill){
+            case TWIN_FANG,CROSS_SLASH,TEMPEST,RISING_ARC->2;
+            case STARFALL,ECLIPSE->3;
+            default->0;
+        };
+    }
+    public static boolean learned(State state,Skill skill,long mastery){
+        return skill!=null&&rank(state,skill,mastery)>0;
     }
     public static int usesRequired(int rank){
         if(rank<1||rank>MAX_RANK)throw new IllegalArgumentException("Invalid rank");
@@ -40,9 +58,10 @@ public final class SwordSkillProgress {
     public static int rank(State state,Skill skill,long mastery){return rank(state.uses(),skill,mastery);}
     public static int rank(List<Integer> uses,Skill skill,long mastery){
         if(!skill.unlocked(mastery))return 0;
-        int rank=1;
         Skill parent=prerequisite(skill);
         int parentRank=parent==null?MAX_RANK:rank(uses,parent,mastery);
+        if(parentRank<entryRank(skill))return 0;
+        int rank=1;
         for(int next=2;next<=MAX_RANK;next++){
             if(uses.get(skill.ordinal())<USES[next]||mastery<masteryRequired(skill,next)||parentRank<next-1)break;
             rank=next;
@@ -58,7 +77,7 @@ public final class SwordSkillProgress {
     /** Only called after the authoritative resolver confirms every strike.
      * A monotonic completion tick prevents duplicate credit, including reload. */
     public static State complete(State before,Skill skill,long mastery,long tick){
-        if(skill==null||!skill.unlocked(mastery)||tick<0||tick<=before.lastTick())return before;
+        if(!learned(before,skill,mastery)||tick<0||tick<=before.lastTick())return before;
         if(before.uses(skill)>=MAX_USES)return before;
         var counts=new ArrayList<>(before.uses());
         counts.set(skill.ordinal(),before.uses(skill)+1);

@@ -118,7 +118,7 @@ public final class EpicFightSkillBridge {
         var phase=s.active!=null&&!s.active.sequence.aborted()&&s.active.sequence.landed()<active.move.hits?SwordActions.Phase.WINDUP:
             s.active!=null||s.preview!=null||s.ledger.recovering(now(p))?SwordActions.Phase.RECOVERY:SwordActions.Phase.IDLE;
         CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,cooldown(s,selected,now(p)),
-            available&&EpicSkillLedger.supported(selected)&&selected.unlocked(mastery(p)),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0);
+            available&&EpicSkillLedger.supported(selected)&&SwordSkillData.learned(p,p.serverLevel(),selected),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0);
         s.shown=available;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
@@ -187,16 +187,16 @@ public final class EpicFightSkillBridge {
         }
         long mastery=mastery(p);
         if(action==3||action==5){
-            Skill chosen=action==3?s.ledger.next(mastery):Skill.fromIndex(direction);
+            Skill chosen=action==3?s.ledger.next(mastery,k->SwordSkillData.learned(p,p.serverLevel(),k)):Skill.fromIndex(direction);
             if(chosen==null){notice(p,"no_other_skill");return;}
             if(!EpicSkillLedger.supported(chosen)){notice(p,"epicfight_pending");return;}
-            if(!s.ledger.select(chosen,mastery)){notice(p,"mastery",chosen.mastery);return;}
+            if(!SwordSkillData.learned(p,p.serverLevel(),chosen)||!s.ledger.select(chosen,mastery)){p.displayClientMessage(SwordSkillData.lockedMessage(chosen,mastery),true);return;}
             persist(p,s,patch);sync(p,s,patch,true);
             notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+chosen.name().toLowerCase(java.util.Locale.ROOT)));return;
         }
         Skill selected=s.ledger.selected();
         if(!EpicSkillLedger.supported(selected)){notice(p,"epicfight_pending");return;}
-        if(!selected.unlocked(mastery)){notice(p,"mastery",selected.mastery);return;}
+        if(!SwordSkillData.learned(p,p.serverLevel(),selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery),true);return;}
         int wait=cooldown(s,selected,time);
         if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
         if(!freeStamina(s)&&percent(patch)<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}

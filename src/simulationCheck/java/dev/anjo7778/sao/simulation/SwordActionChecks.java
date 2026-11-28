@@ -90,7 +90,7 @@ public final class SwordActionChecks {
                 check(!action.claimHit(tick)&&action.claimedDamage()==selected.move.hitDamage(i),"Exactly one claim per strike and correct multiplier");
                 check(action.confirmHit(tick,true)&&!action.confirmHit(tick,true)&&!action.claimHit(tick),"Exactly one confirmation per strike");
                 check(action.landedHits()==i+1,"Confirmed strike count");
-                check(SwordPose.kind(action.visualCode(tick,tick))==SwordPose.Kind.valueOf(selected.name()),"Skill-specific pose");
+                check(SwordPose.kind(action.visualCode(tick,tick))==selected.move.nativePose(i),"Skill-specific pose");
             }
             check(action.phase()==RECOVERY&&action.combo()==0,"Finished skill enters recovery without granting an ordinary combo");
             action.advance(selected.move.duration());
@@ -117,7 +117,7 @@ public final class SwordActionChecks {
         boolean invalid=false;
         try{new SwordActions.Saved(101,0,0,0,java.util.List.of(0,0,0,0));}catch(IllegalArgumentException expected){invalid=true;}
         check(invalid,"Invalid checkpoint rejected");
-        System.out.println("PASS: all six skill gates, distinct timings and poses, shared cooldown, reload recovery and rollback protection");
+        System.out.println("PASS: all twelve skill gates, distinct timings and poses, shared cooldown, reload recovery and rollback protection");
         var square=new SwordActions();
         var hs=SwordActions.Skill.HORIZONTAL_SQUARE;
         check(square.skill(0,9,hs)&&square.stamina()==48,"Square charges its entire cost at activation");

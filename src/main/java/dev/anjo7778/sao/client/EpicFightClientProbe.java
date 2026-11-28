@@ -60,13 +60,13 @@ public final class EpicFightClientProbe {
     private static int durability;
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
-    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.SONIC_LEAP,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
+    private static final Skill[] PORTED=Skill.values();
     private static int skillIndex,weaponIndex;
     private static long weaponMasteryBefore;
     private static boolean weaponActionRendered;
     private static final SteelWeaponSpec[] WEAPONS=SteelWeaponSpec.values();
     private static UUID bystander;
-    private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked;
+    private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked,extendedSelected;
     private static Vec3 leapOrigin;
     private static int skillUsesBefore,interruptUsesBefore;
     private static dev.anjo7778.sao.simulation.CharacterProgress.State realBeforeTest;
@@ -245,11 +245,17 @@ public final class EpicFightClientProbe {
             }
             case 7->{
                 if(ticks<12)return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;renderedStrikes.clear();
+                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
             case 8->{
+                if(PORTED[skillIndex].move.extended()&&!extendedSelected&&ticks>=4){
+                    extendedSelected=true;
+                    Skill chosen=PORTED[skillIndex];
+                    action(c,p->SwordCombat.intent(p,5,chosen.ordinal()));
+                    return;
+                }
                 var snap=CombatNetwork.snapshot();
                 if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
                     ||snap.selectedSkill()!=PORTED[skillIndex].ordinal()||snap.skillCooldown()!=0)return;
@@ -289,7 +295,7 @@ public final class EpicFightClientProbe {
                         capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
                     }
                 }
-                if(ticks<(skill.move.hits>1?100:40))return;
+                if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:40))return;
                 require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits,
                     "Every synchronized paid clip, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" confirmed="+skillConfirmed);
                 action(c,p->{
@@ -550,7 +556,28 @@ public final class EpicFightClientProbe {
         // Isolated test fixture only: seed mastery for acceptance after the earlier locked-skill check.
         if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<11)
             require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,4000),"Fixture mastery");
-        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=11,"All six tested skills unlocked");
+        if(skill.move.extended()){
+            // Disposable fixture only: advance the mastery independently, then
+            // prove the branch gate rejects a high-level character lacking practice.
+            if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<45)
+                require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,60000),"Extended mastery fixture");
+            long mastery=progress.state(owner).mastery(CharacterProgress.Mastery.SWORD);
+            var data=SwordSkillData.get(level.getServer());
+            var parent=dev.anjo7778.sao.simulation.SwordSkillProgress.prerequisite(skill);
+            int rank=dev.anjo7778.sao.simulation.SwordSkillProgress.entryRank(skill);
+            int uses=dev.anjo7778.sao.simulation.SwordSkillProgress.usesRequired(rank);
+            require(!SwordSkillData.learned(p,level,skill),"High mastery alone cannot unlock "+skill);
+            var before=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+            SwordCombat.intent(p,5,skill.ordinal());
+            require(java.util.Objects.equals(before,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()))),"Server rejected missing prerequisite");
+            while(data.state(owner).uses(parent)<uses){
+                long stamp=data.state(owner).lastTick()+1;
+                require(stamp<level.getServer().overworld().getGameTime(),"Fixture timestamps must precede live combat");
+                require(data.recordConfirmed(owner,parent,mastery,stamp),"Isolated prerequisite practice");
+            }
+            require(SwordSkillData.learned(p,level,skill),"Real branch prerequisite unlocks "+skill);
+        }
+        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=skill.mastery,"Test skill mastery");
         prepareTarget(p);
         var mob=(Husk)level.getEntity(target);require(mob!=null,"Skill target");
         leapOrigin=p.position();
@@ -561,10 +588,13 @@ public final class EpicFightClientProbe {
         other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
         require(level.addFreshEntity(other),"Spawn bystander");bystander=other.getUUID();
         Access.prepareSkill(p,mob);
-        SwordCombat.intent(p,5,skill.ordinal());
+        if(skill.move.extended()){
+            // Selection and rejected intent must not share one tick. Schedule
+            // the accepted action through the next client stage, not a fake selection.
+        }else SwordCombat.intent(p,5,skill.ordinal());
         var entry=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
         // A fully rested default Horizontal selection intentionally has no durable record.
-        require(entry==null?skill==Skill.HORIZONTAL:entry.selected()==skill,"Server accepted learned selection");
+        if(!skill.move.extended())require(entry==null?skill==Skill.HORIZONTAL:entry.selected()==skill,"Server accepted learned selection");
         targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
         skillUsesBefore=skillUses(p,skill);
     }

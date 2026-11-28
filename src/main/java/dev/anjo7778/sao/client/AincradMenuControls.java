@@ -100,7 +100,7 @@ public final class AincradMenuControls {
             }else{
                 var selected=SwordActions.Skill.fromIndex(combat.selectedSkill());
                 if(CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected))notice(c,"epicfight_pending");
-                else if(!combat.skillUnlocked())notice(c,"mastery",selected.mastery);
+                else if(!combat.skillUnlocked())c.player.displayClientMessage(dev.anjo7778.sao.world.SwordSkillData.lockedMessage(selected,ProfileNetwork.clientSnapshot().effectiveSwordMastery()),true);
                 else if(combat.skillCooldown()>0)notice(c,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",combat.skillCooldown()/20.0));
                 else{CombatNetwork.intent(4,0);lastCombat=ticks;}
             }
