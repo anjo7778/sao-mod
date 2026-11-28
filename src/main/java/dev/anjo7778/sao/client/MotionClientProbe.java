@@ -326,12 +326,14 @@ public final class MotionClientProbe {
         }
         var hit=SwordPoseRenderer.reaction(actor);
         if(hit==null||hit.age()<2)return;
+        var locomotion=HumanoidMotionRenderer.sample(actor,event.getPartialTick());
+        float recoil=model.body.xRot-locomotion.body().x();
         if(phase==18&&!flinchVisual&&hit.reaction()==DefensiveMotion.Reaction.FLINCH
-            &&model.body.xRot<-.01f){
+            &&recoil<-.04f){
             flinchVisual=true;capture(Minecraft.getInstance(),"12-light-flinch");
         }
         if(phase==20&&!staggerVisual&&hit.reaction()==DefensiveMotion.Reaction.STAGGER
-            &&model.body.xRot<-.12f){
+            &&recoil<-.15f){
             staggerVisual=true;capture(Minecraft.getInstance(),"13-heavy-stagger");
         }
     }
