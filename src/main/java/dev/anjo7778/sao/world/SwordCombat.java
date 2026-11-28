@@ -18,6 +18,8 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -37,7 +39,11 @@ public final class SwordCombat {
         boolean resolvingHitSeen;
         Skill selected=Skill.HORIZONTAL;
         Vec3 leapStart;
-        Vec3 dodgeStart;
+        Vec3 dodgeStart,dodgeVector;
+        int reaction;
+        ServerLevel reactionLevel;
+        DamageSource defendedSource;
+        long defendedAt=-1;
         boolean resolving,shown;
         long lastIntent=-100;
         int lastPose;
@@ -90,7 +96,7 @@ public final class SwordCombat {
             s.capture(actor,level);
         }
         if(s.clock.phase()!=Phase.WINDUP){s.target=null;s.leapStart=null;}
-        if(s.clock.phase()!=Phase.DODGE)s.dodgeStart=null;
+        if(s.clock.phase()!=Phase.DODGE){s.dodgeStart=null;s.dodgeVector=null;}
         if(s.clock.combo()==0)s.comboTarget=null;
     }
     private static boolean facing(LivingEntity actor,LivingEntity other,double threshold){
@@ -130,6 +136,38 @@ public final class SwordCombat {
                 ||CityRules.isSafeZone(level,p.getX(),p.getZ())||FloorTravel.currentFloor(level,p.getX(),p.getZ())!=floor)return null;
         }
         return dir.scale(Math.min(.62,travel*.40));
+    }
+    /** Shared real movement, with a supported, loaded corridor and no floor/safe-zone crossing. */
+    private static boolean tryDodge(Session s,LivingEntity actor,ServerLevel level,int direction){
+        if(DefensiveMotion.direction(direction)==null||!actor.onGround()||actor.isInWater()||actor.isPassenger()
+            ||!outside(actor,level)||!supports(actor))return false;
+        double yaw=Math.toRadians(actor instanceof CityNpc?actor.getYHeadRot():actor.getYRot());
+        double x=-Math.sin(yaw),z=Math.cos(yaw);
+        double dx=direction==0?-x:direction==1?z:direction==2?-z:x;
+        double dz=direction==0?-z:direction==1?-x:direction==2?x:z;
+        Vec3 vector=new Vec3(dx,0,dz);
+        long floor=FloorTravel.currentFloor(level,actor.getBlockX(),actor.getBlockZ());
+        for(double distance:new double[]{.30,.60,.90,1.20,1.50}){
+            Vec3 step=vector.scale(distance);
+            BlockPos p=BlockPos.containing(actor.position().add(step));
+            if(!level.hasChunkAt(p)||!level.noCollision(actor,actor.getBoundingBox().move(step))
+                ||!level.getFluidState(p).isEmpty()||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),Direction.UP)
+                ||CityRules.isSafeZone(level,p.getX(),p.getZ())||FloorTravel.currentFloor(level,p.getX(),p.getZ())!=floor)return false;
+        }
+        if(!s.clock.dodge(now(level),direction))return false;
+        s.capture(actor,level);s.dodgeStart=actor.position();s.dodgeVector=vector;s.target=null;
+        if(actor instanceof CityNpc npc)npc.getNavigation().stop();
+        actor.setDeltaMovement(dx*.55,Math.max(0,actor.getDeltaMovement().y),dz*.55);actor.hurtMarked=true;
+        return true;
+    }
+    private static boolean actualEvade(Session s,LivingEntity actor){
+        if(s.dodgeStart==null||s.dodgeVector==null)return false;
+        Vec3 moved=actor.position().subtract(s.dodgeStart);
+        double distance=Math.hypot(moved.x,moved.z);
+        return distance>=.25&&distance<=2.2&&(moved.x*s.dodgeVector.x+moved.z*s.dodgeVector.z)>=distance*.5;
+    }
+    private static int reactionCode(Session s,ServerLevel level){
+        return s.reactionLevel==level&&DefensiveMotion.decode(s.reaction,level.getGameTime())!=null?s.reaction:0;
     }
     private static boolean begin(Session s,LivingEntity actor,LivingEntity victim,ServerLevel level,Skill skill){
         boolean leap=skill==Skill.SONIC_LEAP;
@@ -198,7 +236,7 @@ public final class SwordCombat {
     private static void sync(ServerPlayer p,Session s,boolean available){
         int pose=available?s.clock.visualCode(now(p.serverLevel()),p.serverLevel().getGameTime()):0;
         CombatNetwork.send(p,available,s.clock.stamina(),s.clock.phase(),s.clock.move(),
-            s.clock.combo(),s.clock.skillCooldown(s.selected,now(p.serverLevel())),available&&s.selected.unlocked(mastery(p,p.serverLevel())),pose,s.selected.ordinal(),s.clock.landedHits());
+            s.clock.combo(),s.clock.skillCooldown(s.selected,now(p.serverLevel())),available&&s.selected.unlocked(mastery(p,p.serverLevel())),pose,s.selected.ordinal(),s.clock.landedHits(),reactionCode(s,p.serverLevel()));
         s.shown=available;s.lastPose=pose;
     }
     public static void attack(AttackEntityEvent event){
@@ -305,19 +343,7 @@ public final class SwordCombat {
         }else if(action==1&&direction>=0&&direction<=3){
             if(s.clock.stamina()<SwordActions.DODGE_COST){notice(p,"stamina",SwordActions.DODGE_COST);return;}
             if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}
-            double yaw=Math.toRadians(p.getYRot()),x=-Math.sin(yaw),z=Math.cos(yaw);
-            double dx=direction==0?-x:direction==1?z:direction==2?-z:x;
-            double dz=direction==0?-z:direction==1?-x:direction==2?x:z;
-            for(double d:new double[]{.3,.6,.9}){
-                if(!level.noCollision(p,p.getBoundingBox().move(dx*d,0,dz*d))
-                    ||CityRules.isSafeZone(level,(int)Math.floor(p.getX()+dx*d),(int)Math.floor(p.getZ()+dz*d))){
-                    notice(p,"blocked");return;
-                }
-            }
-            if(s.clock.dodge(time)){
-                s.capture(p,level);s.dodgeStart=p.position();s.target=null;
-                p.setDeltaMovement(dx*.65,Math.max(0,p.getDeltaMovement().y),dz*.65);p.hurtMarked=true;
-            }
+            if(!tryDodge(s,p,level,direction)){notice(p,"blocked");return;}
         }
         persist(s,p,level);sync(p,s,true);
     }
@@ -357,8 +383,13 @@ public final class SwordCombat {
         }
         npc.getNavigation().stop();
         // Imperfect reaction to a visible melee swing, not knowledge of a future damage event.
-        if(s.clock.phase()==Phase.IDLE&&victim.swinging&&victim.getTarget()==npc&&npc.tickCount%7==0
-            &&s.clock.guard(time)){s.capture(npc,level);return;}
+        if(s.clock.phase()==Phase.IDLE&&victim.swinging&&victim.getTarget()==npc&&npc.tickCount%7==0){
+            // Occasional lateral evasions, only after a visible hostile swing, never omniscient damage prediction.
+            int choice=Math.floorMod(npc.getUUID().hashCode()+npc.tickCount/7,4);
+            if(choice==0&&s.clock.stamina()>=40&&tryDodge(s,npc,level,1))return;
+            if(choice==1&&s.clock.stamina()>=40&&tryDodge(s,npc,level,2))return;
+            if(s.clock.guard(time)){s.capture(npc,level);return;}
+        }
         if(s.clock.phase()==Phase.IDLE&&npc.tickCount%4==0){
             // Prefer to finish an earned chain; trained adventurers sometimes choose Horizontal.
             boolean skill=s.clock.combo()==0&&s.clock.stamina()>=40&&npc.tickCount%12==0;
@@ -380,6 +411,7 @@ public final class SwordCombat {
         }
         persist(s,npc,level);
         npc.setCombatPose(s.clock.visualCode(now(level),level.getGameTime()));
+        npc.setReactionPose(reactionCode(s,level));
     }
     public static void damage(LivingIncomingDamageEvent event){
         if(event.isCanceled()||!(event.getEntity().level() instanceof ServerLevel level))return;
@@ -401,14 +433,48 @@ public final class SwordCombat {
         var s=SESSIONS.get(actor);if(s==null)return;
         advance(s,actor,level);
         if(!s.same(actor,level))return;
-        boolean moved=s.dodgeStart!=null&&actor.position().distanceToSqr(s.dodgeStart)>=.25*.25;
+        boolean moved=actualEvade(s,actor);
         var result=s.clock.defend(now(level),facing(actor,attacker,.25),moved);
-        if(result!=SwordActions.Defense.NONE)persist(s,actor,level);
+        if(result!=SwordActions.Defense.NONE){
+            s.defendedSource=source;s.defendedAt=now(level);persist(s,actor,level);
+        }
         switch(result){
             case PARRY->event.setCanceled(true);
             case BLOCK->event.setAmount(event.getAmount()*.4f);
             case EVADE->event.setAmount(event.getAmount()*.5f);
             default->{}
+        }
+    }
+
+    /** NeoForge's final health-loss event, after armor, shields and absorption. */
+    public static void afterDamage(LivingDamageEvent.Post event){
+        var actor=event.getEntity();
+        if(!(actor.level() instanceof ServerLevel level)||!scope(actor,level)
+            ||!(actor instanceof CityNpc||actor instanceof ServerPlayer p&&eligible(p)))return;
+        float damage=event.getNewDamage();
+        if(!Float.isFinite(damage)||damage<=0)return;
+        var source=event.getSource();
+        var s=session(actor);long time=now(level);advance(s,actor,level);
+        // Successful SAO guard/evade already owns the response to this exact hit.
+        if(s.defendedAt==time&&s.defendedSource==source){s.defendedSource=null;return;}
+        boolean hostile=source.getEntity() instanceof Enemy&&source.getEntity()==source.getDirectEntity()
+            &&source.is(DamageTypes.MOB_ATTACK)&&outside(actor,level);
+        var reaction=DefensiveMotion.classify(damage,actor.getMaxHealth(),hostile);
+        if(reaction==null)return;
+        Vec3 from=source.getSourcePosition();
+        Vec3 delta=from==null?Vec3.ZERO:from.subtract(actor.position());
+        double yaw=Math.toRadians(actor instanceof CityNpc?actor.getYHeadRot():actor.getYRot());
+        var direction=DefensiveMotion.fromSource(-Math.sin(yaw)*delta.x+Math.cos(yaw)*delta.z,
+            Math.cos(yaw)*delta.x+Math.sin(yaw)*delta.z);
+        s.reaction=DefensiveMotion.encode(reaction,direction,level.getGameTime());s.reactionLevel=level;
+        if(reaction==DefensiveMotion.Reaction.STAGGER&&supports(actor)){
+            s.clock.stagger(time);s.target=null;s.comboTarget=null;s.dodgeStart=null;s.dodgeVector=null;s.leapStart=null;
+            if(actor instanceof CityNpc npc)npc.getNavigation().stop();
+        }
+        persist(s,actor,level);
+        if(actor instanceof ServerPlayer p)sync(p,s,supports(p));
+        else if(actor instanceof CityNpc npc){
+            npc.setReactionPose(s.reaction);npc.setCombatPose(s.clock.visualCode(time,level.getGameTime()));
         }
     }
 }
