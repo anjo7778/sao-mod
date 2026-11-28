@@ -5,7 +5,9 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "HumanoidGestureMixin",
-    "ModelPartGestureMixin"
+    "ModelPartGestureMixin",
+    "FirstPersonSwordMixin",
+    "NativeViewMotionMixin"
   ],
   "injectors": {
     "defaultRequire": 1
