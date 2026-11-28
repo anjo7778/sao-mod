@@ -229,6 +229,13 @@ public final class MotionClientProbe {
             case LAND->m.body.xRot>.22f;
             default->true;
         };
+        if(pose&&(mode==WALK||mode==RUN)){
+            pose=ArticulatedRig.rendered(m.rightArm)&&ArticulatedRig.rendered(m.leftArm)
+                &&ArticulatedRig.rendered(m.rightLeg)&&ArticulatedRig.rendered(m.leftLeg)
+                &&ArticulatedRig.handAttached(event.getEntity().getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?m.rightArm:m.leftArm)
+                &&Math.abs(ArticulatedRig.flexion(m.rightLeg)-ArticulatedRig.flexion(m.leftLeg))>.08f;
+            if(pose&&!seen.contains(mode))LOG.info("SAO_MOTION_ARTICULATED_OK mode={}",mode);
+        }
         if(pose&&seen.add(mode))LOG.info("SAO_MOTION_RENDERED mode={} torso={} legs={}/{}",mode,m.body.xRot,m.rightLeg.xRot,m.leftLeg.xRot);
     }
     private static void action(Minecraft c,java.util.function.Consumer<ServerPlayer> a){
