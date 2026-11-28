@@ -13,6 +13,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import dev.anjo7778.sao.simulation.SonicLeapRules;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
@@ -45,10 +47,12 @@ public final class EpicFightSkillBridge {
         final ItemStack off;
         final long deadline;
         final EpicStrikeSequence sequence;
+        final Vec3 leapStart,leapDirection;
         boolean wearVerified;
-        Active(ServerPlayer p,LivingEntity victim,Skill skill,long now){
+        Active(ServerPlayer p,LivingEntity victim,Skill skill,long now,Vec3 motion){
             level=p.serverLevel();target=victim.getUUID();this.skill=skill;
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
+            leapStart=motion==null?null:p.position();leapDirection=motion==null?null:motion.normalize();
             var plan=EpicSkillPlan.get(skill);
             sequence=new EpicStrikeSequence(plan.strikes().size());
             deadline=now+plan.deadlineTicks();
@@ -93,6 +97,17 @@ public final class EpicFightSkillBridge {
         if(s.active!=null){
             var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill,a.strike());
             boolean alive=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null;
+            if(alive&&a.leapStart!=null&&!a.sequence.attempted()){
+                Vec3 moved=p.position().subtract(a.leapStart),velocity=p.getDeltaMovement();
+                double forward=moved.dot(a.leapDirection);
+                if(!leapProgress(p,a,false))alive=false;
+                // Stop an unsafe or over-budget next impulse without refunding a
+                // paid skill. Actual physical movement remains the vanilla path.
+                if(forward>=1.55||Math.hypot(moved.x+velocity.x,moved.z+velocity.z)>2.2
+                    ||!SwordCombat.clearSkillLeapStep(p,velocity)){
+                    p.setDeltaMovement(0,velocity.y,0);p.hurtMarked=true;
+                }
+            }
             if(!alive||a.sequence.aborted()||a.sequence.complete())finish(p,s,patch,ready);
             else if(a.sequence.readyNext()){
                 // Natural end is necessary, but do not overwrite another action begun meanwhile.
@@ -146,8 +161,10 @@ public final class EpicFightSkillBridge {
         if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}
         if(CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ())){notice(p,"safe_zone");return;}
         var target=patch.getTarget();
-        if(target==null||!SwordCombat.validSkillTarget(p,target))target=SwordCombat.aimedTarget(p,p.serverLevel(),selected);
-        if(target==null||!SwordCombat.validSkillTarget(p,target)){notice(p,"target");return;}
+        if(!SwordCombat.validSkillApproach(p,target,selected))target=SwordCombat.aimedTarget(p,p.serverLevel(),selected);
+        if(!SwordCombat.validSkillApproach(p,target,selected)){notice(p,"target");return;}
+        Vec3 leap=selected==Skill.SONIC_LEAP?SwordCombat.prepareSkillLeap(p,target):null;
+        if(selected==Skill.SONIC_LEAP&&leap==null){notice(p,"leap");return;}
         var animation=EpicFightSaoAnimations.get(selected);
         if(animation==null){notice(p,"epicfight_pending");return;}
         // Commit cost/cooldown before starting the real animation; no refund on a miss.
@@ -155,21 +172,32 @@ public final class EpicFightSkillBridge {
         float cost=patch.getMaxStamina()*selected.move.cost/100f;
         patch.setStamina(Math.max(0,patch.getStamina()-cost));
         patch.setStaminaRegenAwaitTicks(Math.max(patch.getStaminaRegenAwaitTicks(),30));
-        s.active=new Active(p,target,selected,time);
+        s.active=new Active(p,target,selected,time,leap);
         persist(p,s,patch);
         patch.setAttackTarget(target);
         patch.playAnimationSynchronized(animation,0);
+        // Native collision-aware ground impulse; animation root translation remains
+        // disabled for all SAO aliases. No teleport, second hit or extended collider.
+        if(leap!=null){p.setDeltaMovement(leap);p.hurtMarked=true;}
         sync(p,s,patch,true);
     }
     private static boolean valid(ServerPlayer p,Active a){
         return a.level==p.serverLevel()&&now(p)<a.deadline&&p.isAlive()&&SwordCombat.supports(p)
             &&ItemStack.matches(a.main,p.getMainHandItem())&&ItemStack.matches(a.off,p.getOffhandItem())
-            &&a.level.getEntity(a.target) instanceof LivingEntity victim&&SwordCombat.validSkillTarget(p,victim);
+            &&a.level.getEntity(a.target) instanceof LivingEntity victim&&SwordCombat.validSkillApproach(p,victim,a.skill)
+            &&leapProgress(p,a,false);
+    }
+    private static boolean leapProgress(ServerPlayer p,Active a,boolean impact){
+        if(a.leapStart==null)return a.skill!=Skill.SONIC_LEAP;
+        Vec3 moved=p.position().subtract(a.leapStart);
+        return SonicLeapRules.validDisplacement(moved.x,moved.y,moved.z,a.leapDirection.x,a.leapDirection.z,impact);
     }
     public static boolean canCollide(ServerPlayer p,Skill skill,int strike){
         var s=SESSIONS.get(p);
         return s!=null&&s.active!=null&&s.active.matches(skill,strike)&&s.active.sequence.canAttempt(strike)
-            &&available(p,EpicFightCapabilities.getServerPlayerPatch(p))&&valid(p,s.active);
+            &&available(p,EpicFightCapabilities.getServerPlayerPatch(p))&&valid(p,s.active)
+            &&s.active.level.getEntity(s.active.target) instanceof LivingEntity victim
+            &&SwordCombat.validSkillTarget(p,victim)&&leapProgress(p,s.active,true);
     }
     /** Called after the actual attack transaction returns, including native weapon wear.
      * Only an unchanged stack with normal 0/1 durability loss can continue the chain. */

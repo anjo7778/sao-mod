@@ -60,13 +60,14 @@ public final class EpicFightClientProbe {
     private static int durability;
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
-    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
+    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.SONIC_LEAP,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
     private static int skillIndex,weaponIndex;
     private static long weaponMasteryBefore;
     private static boolean weaponActionRendered;
     private static final SteelWeaponSpec[] WEAPONS=SteelWeaponSpec.values();
     private static UUID bystander;
-    private static boolean skillVisual,skillPaid,skillConfirmed;
+    private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked;
+    private static Vec3 leapOrigin;
     private static float skillLoss,interruptHealth;
     private static int interruptWear;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
@@ -238,7 +239,7 @@ public final class EpicFightClientProbe {
             }
             case 7->{
                 if(ticks<12)return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;renderedStrikes.clear();
+                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;renderedStrikes.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
@@ -246,6 +247,27 @@ public final class EpicFightClientProbe {
                 var snap=CombatNetwork.snapshot();
                 if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
                     ||snap.selectedSkill()!=PORTED[skillIndex].ordinal()||snap.skillCooldown()!=0)return;
+                if(PORTED[skillIndex]==Skill.SONIC_LEAP&&!leapBlockedChecked){
+                    leapBlockedChecked=true;
+                    action(c,p->{
+                        var level=p.serverLevel();var mob=(Husk)level.getEntity(target);
+                        require(mob!=null&&SwordCombat.prepareSkillLeap(p,mob)!=null,"Clear advancing approach");
+                        var block=BlockPos.containing(p.position().add(0,0,.8));
+                        var old=level.getBlockState(block);require(old.isAir(),"Disposable obstruction cell");
+                        var before=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+                        var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+                        float stamina=patch.getStamina();
+                        level.setBlockAndUpdate(block,Blocks.STONE.defaultBlockState());
+                        try{
+                            require(SwordCombat.prepareSkillLeap(p,mob)==null,"Blocked corridor rejects advancing skill");
+                            SwordCombat.intent(p,4,0);
+                            require(java.util.Objects.equals(before,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID())))
+                                &&patch.getStamina()==stamina,"Blocked approach spends no cooldown or stamina");
+                        }finally{level.setBlockAndUpdate(block,old);}
+                        LOG.info("SAO_EF_LEAP_BLOCKED_OK");
+                    });
+                    ticks=0;return;
+                }
                 KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
                 stage=9;ticks=0;
             }
@@ -268,6 +290,11 @@ public final class EpicFightClientProbe {
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
                     require(other.getHealth()==100,"No collateral damage to bystander");
+                    if(skill==Skill.SONIC_LEAP){
+                        Vec3 moved=p.position().subtract(leapOrigin);
+                        require(dev.anjo7778.sao.simulation.SonicLeapRules.validDisplacement(moved.x,moved.y,moved.z,0,1,true),
+                            "Real forward ground displacement during Sonic Leap: "+moved);
+                    }
                     require(p.getMainHandItem().getDamageValue()==durability+skill.move.hits,"Exactly one real weapon wear per confirmed strike");
                     var key=new SwordCombatData.Key(false,p.getUUID());
                     var paid=SwordCombatData.get(level.getServer()).entry(key);
@@ -436,14 +463,15 @@ public final class EpicFightClientProbe {
         // Isolated test fixture only: seed mastery for acceptance after the earlier locked-skill check.
         if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<11)
             require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,4000),"Fixture mastery");
-        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=11,"All five tested skills unlocked");
+        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=11,"All six tested skills unlocked");
         prepareTarget(p);
         var mob=(Husk)level.getEntity(target);require(mob!=null,"Skill target");
-        mob.moveTo(p.getX(),p.getY(),p.getZ()+1.25,180,0);
+        leapOrigin=p.position();
+        mob.moveTo(p.getX(),p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
         var other=EntityType.HUSK.create(level);require(other!=null,"Collateral fixture");
         other.setNoAi(true);other.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
         other.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);other.setHealth(100);
-        other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+1.25,180,0);
+        other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
         require(level.addFreshEntity(other),"Spawn bystander");bystander=other.getUUID();
         Access.prepareSkill(p,mob);
         SwordCombat.intent(p,5,skill.ordinal());

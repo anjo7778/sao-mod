@@ -12,7 +12,10 @@ public final class EpicSkillLedgerChecks {
         require(ledger.begin(100,3,26),"Exact paid skill");
         require(ledger.cooldown(HORIZONTAL,101)==99&&ledger.cooldown(SLANT,101)==29,"Personal and global cooldown");
         require(!ledger.begin(101,99,100),"No duplicate start");
-        require(!ledger.select(SONIC_LEAP,99)&&!ledger.select(HORIZONTAL_SQUARE,8),"Unported or unlearned skills unavailable");
+        require(!ledger.select(SONIC_LEAP,6)&&!ledger.select(HORIZONTAL_SQUARE,8),"Unlearned skills unavailable");
+        var advance=new EpicSkillLedger(null,null,100);
+        require(advance.select(SONIC_LEAP,7)&&!advance.begin(100,7,33.9f)&&advance.begin(100,7,34),"Advancing skill mastery and exact stamina gate");
+        require(advance.cooldown(SONIC_LEAP,100)==160,"Advancing skill retains original cooldown");
         require(!ledger.select(VERTICAL,4)&&ledger.select(SLANT,4),"Learned selection only");
         require(!ledger.begin(123,4,100)&&ledger.begin(130,4,20),"Global delay survives skill switch");
         var saved=ledger.save(131,80);

@@ -7,7 +7,7 @@ public final class EpicSkillPlanChecks {
     private static void require(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     public static void main(String[] args){
         var ids=new HashSet<String>();
-        require(EpicSkillPlan.all().size()==5&&EpicSkillPlan.get(SONIC_LEAP)==null,"Only genuinely defined plans are enabled");
+        require(EpicSkillPlan.all().size()==6&&EpicSkillPlan.get(SONIC_LEAP).strikes().getFirst().clip()==EpicSkillPlan.Clip.ADVANCE,"All six plans, including the advancing clip");
         for(var plan:EpicSkillPlan.all()){
             var seq=new EpicStrikeSequence(plan.strikes().size());
             require(plan.strikes().size()==plan.skill().move.hits,"Actual hit count");
@@ -38,6 +38,14 @@ public final class EpicSkillPlanChecks {
         require(saved.recovery()>=78&&saved.cooldowns().get(HORIZONTAL_SQUARE.ordinal())==218,"Conservative recovery persists");
         var restored=new EpicSkillLedger(saved,HORIZONTAL_SQUARE,105);
         require(!restored.begin(105,9,100),"Reload cannot replay sequence");
+        require(!SonicLeapRules.validDisplacement(0,0,0,0,1,true),"Standing still cannot land a leap");
+        require(SonicLeapRules.validDisplacement(0,0,0,0,1,false),"Windup may begin before motion");
+        require(SonicLeapRules.validDisplacement(.1,0,1,0,1,true),"Real forward movement");
+        require(!SonicLeapRules.validDisplacement(1,0,.1,0,1,true),"Sideways movement is not a leap");
+        require(!SonicLeapRules.validDisplacement(0,0,-1,0,1,true),"Backward movement is not a leap");
+        require(!SonicLeapRules.validDisplacement(0,0,2.21,0,1,true),"Reject over-budget movement");
+        require(!SonicLeapRules.validDisplacement(0,.7,1,0,1,true),"Reject vertical bypass");
+        require(!SonicLeapRules.validDisplacement(Double.NaN,0,1,0,1,true),"Invalid movement rejected");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }

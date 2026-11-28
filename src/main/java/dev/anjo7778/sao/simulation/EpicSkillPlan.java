@@ -12,7 +12,8 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
     public enum Clip {
         SWEEP_A("sword_auto1",0,0,.10f,.40f),
         SWEEP_B("sword_auto2",.05f,.05f,.15f,.40f),
-        FINISH("sword_auto3",.05f,.05f,.15f,.60f);
+        FINISH("sword_auto3",.05f,.05f,.15f,.60f),
+        ADVANCE("sword_dash",.10f,.15f,.30f,.65f);
         public final String asset;
         public final float antic,pre,contact,recovery;
         Clip(String asset,float antic,float pre,float contact,float recovery){
@@ -43,6 +44,7 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
             define(Skill.HORIZONTAL,Clip.SWEEP_A),
             define(Skill.SLANT,Clip.SWEEP_B),
             define(Skill.VERTICAL,Clip.FINISH),
+            define(Skill.SONIC_LEAP,Clip.ADVANCE),
             define(Skill.HORIZONTAL_SQUARE,Clip.SWEEP_A,Clip.SWEEP_B,Clip.SWEEP_A,Clip.SWEEP_B),
             define(Skill.VERTICAL_SQUARE,Clip.FINISH,Clip.SWEEP_B,Clip.FINISH,Clip.FINISH))){
             if(map.put(plan.skill(),plan)!=null)throw new IllegalStateException("Duplicate skill");

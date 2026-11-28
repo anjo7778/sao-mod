@@ -145,3 +145,8 @@ Physical melee hunt prototype: prepared projected swordsmen, knights and assassi
 Class combat candidate: distinct melee intervals/reach, knight damage reduction, and archers using actual noncollectible vanilla arrows, charged against existing supply points. Arrows are restricted to their live quarry contract, expire after the encounter or owner unload, and cannot intentionally damage other actors. No magic, custom monsters or item-based ammunition yet. Runtime acceptance pending.
 
 First custom field monster candidate: Frenzy Boar (`sao:frenzy_boar`), with original cuboid geometry, a hand-authored procedural pixel-art atlas, walk/head/attack animation, vanilla melee goals and custom boar tusk (`sao:boar_tusk`) loot. Loaded wilderness spawn attempts are bounded and safe-zone aware. No third-party assets or external pack. Client rendering, real spawn and actual loot need runtime verification.
+
+
+## v0.2.64 — Sonic Leap candidate
+
+The sixth initial sword skill is being ported to the optional Epic Fight backend. At sword mastery 7, select Sonic Leap with M → Skills or cycle with B, then press X against a valid hostile with a clear ground approach. The action uses real collision-aware movement and the actual Epic Fight collider, with normal reach and measured advancement required at impact. No new skin changes. Build and runtime acceptance pending; see [RPG system design](docs/RPG_SYSTEM.md).

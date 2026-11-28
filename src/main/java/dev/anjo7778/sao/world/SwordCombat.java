@@ -128,14 +128,35 @@ public final class SwordCombat {
         double travel=Math.min(1.55,Math.max(.6,length-2.15));
         Vec3 dir=new Vec3(delta.x/length,0,delta.z/length);
         long floor=FloorTravel.currentFloor(level,actor.getBlockX(),actor.getBlockZ());
-        for(int i=1;i<=6;i++){
-            Vec3 step=dir.scale(travel*i/6);
-            BlockPos p=BlockPos.containing(actor.position().add(step));
-            if(!level.hasChunkAt(p)||!level.noCollision(actor,actor.getBoundingBox().move(step))
-                ||!level.getFluidState(p).isEmpty()||!level.getBlockState(p.below()).isFaceSturdy(level,p.below(),Direction.UP)
-                ||CityRules.isSafeZone(level,p.getX(),p.getZ())||FloorTravel.currentFloor(level,p.getX(),p.getZ())!=floor)return null;
-        }
+        if(!clearLeapCorridor(actor,level,dir.scale(travel),floor))return null;
         return dir.scale(Math.min(.62,travel*.40));
+    }
+    /** Sample the complete player footprint and collision box, including chunk
+     * boundaries. A missing chunk, cliff, liquid, obstruction or safe zone
+     * invalidates the route without forcing new terrain to load. */
+    private static boolean clearLeapCorridor(LivingEntity actor,ServerLevel level,Vec3 delta,long floor){
+        if(floor<1||delta.lengthSqr()>2.2*2.2||Math.abs(delta.y)>.001)return false;
+        int samples=Math.max(1,(int)Math.ceil(delta.length()/.15));
+        for(int i=0;i<=samples;i++){
+            var box=actor.getBoundingBox().move(delta.scale(i/(double)samples));
+            if(!level.getWorldBorder().isWithinBounds(box))return false;
+            for(double x:new double[]{box.minX+.01,(box.minX+box.maxX)*.5,box.maxX-.01})
+                for(double z:new double[]{box.minZ+.01,(box.minZ+box.maxZ)*.5,box.maxZ-.01}){
+                    BlockPos at=BlockPos.containing(x,box.minY+.01,z);
+                    if(!level.hasChunkAt(at)||!level.getFluidState(at).isEmpty()
+                        ||!level.getBlockState(at.below()).isFaceSturdy(level,at.below(),Direction.UP)
+                        ||CityRules.isSafeZone(level,at.getX(),at.getZ())
+                        ||FloorTravel.currentFloor(level,at.getX(),at.getZ())!=floor)return false;
+                }
+            if(!level.noCollision(actor,box))return false;
+        }
+        return true;
+    }
+    /** Guard a bounded next velocity segment during an Epic Fight advance. */
+    public static boolean clearSkillLeapStep(ServerPlayer p,Vec3 delta){
+        var level=p.serverLevel();
+        return eligible(p)&&clearLeapCorridor(p,level,new Vec3(delta.x,0,delta.z),
+            FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ()));
     }
     /** Shared real movement, with a supported, loaded corridor and no floor/safe-zone crossing. */
     private static boolean tryDodge(Session s,LivingEntity actor,ServerLevel level,int direction){
@@ -287,7 +308,15 @@ public final class SwordCombat {
     }
     /** A skill can select the real hostile intersected by the server's view ray.
      * This lets Sonic Leap aim beyond vanilla crosshair entity range without accepting a client hit claim. */
-    public static boolean validSkillTarget(ServerPlayer p,LivingEntity victim){return eligible(p)&&target(p,victim,p.serverLevel());}
+    public static boolean validSkillTarget(ServerPlayer p,LivingEntity victim){return eligible(p)&&victim!=null&&target(p,victim,p.serverLevel());}
+    /** Extended selection is not extended damage reach. Only a paid advancing skill
+     * may acquire the more distant hostile; the actual collider still uses normal reach. */
+    public static boolean validSkillApproach(ServerPlayer p,LivingEntity victim,Skill skill){
+        return eligible(p)&&victim!=null&&target(p,victim,p.serverLevel(),skill==Skill.SONIC_LEAP?4.1:REACH);
+    }
+    public static Vec3 prepareSkillLeap(ServerPlayer p,LivingEntity victim){
+        return validSkillApproach(p,victim,Skill.SONIC_LEAP)?leapMotion(p,victim,p.serverLevel()):null;
+    }
     public static LivingEntity aimedTarget(ServerPlayer p,ServerLevel level,Skill skill){
         double reach=skill==Skill.SONIC_LEAP?4.1:REACH;
         Vec3 eye=p.getEyePosition(),delta=p.getViewVector(1).scale(reach),end=eye.add(delta);
