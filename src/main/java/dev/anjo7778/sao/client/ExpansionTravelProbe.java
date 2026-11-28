@@ -21,10 +21,19 @@ public final class ExpansionTravelProbe {
     private static final boolean ENABLED=Boolean.getBoolean("sao.expansionTravelProbe");
     private static CompletableFuture<Void> pending;
     private static int stage,ticks;
+    private static boolean opened;
     private ExpansionTravelProbe(){}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==4)return;
         var c=Minecraft.getInstance();
+        if(!opened&&c.screen instanceof net.minecraft.client.gui.screens.TitleScreen title){
+            opened=true;
+            LOG.info("SAO_EXPANSION_OPEN_EXISTING");
+            c.createWorldOpenFlows().openWorld(ExpansionPersistenceProbe.WORLD,()->{
+                throw new IllegalStateException("Expansion test save open canceled");
+            });
+            return;
+        }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null)return;
         if(++ticks<40)return;

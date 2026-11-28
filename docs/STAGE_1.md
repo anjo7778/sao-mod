@@ -54,3 +54,6 @@ Build [46182306929](https://github.com/anjo7778/sao-mod/actions/runs/46182306929
 ### Expansion finalization safeguards (candidate)
 
 Preserved the latest HD skin/custom avatar roadmap from commit `fe05e3ab989cf6d2d22beb31ce4cc99c5ddceddc` without implementing or selecting additional avatar dependencies. Added a required JAR inspection to exclude the privileged expansion and Epic Fight probe classes and include the actual production catalog/loader. Added a negative restart of a copied expansion save with its installed expansion removed: the real startup loader must reject the missing range before the server-started probe and the saved progression file must remain byte-identical. The original successful expansion save is not modified by the negative fixture. These extra gates require CI acceptance; they do not expand the authored content scope of Stage 1.
+
+
+Expansion run [46183097133](https://github.com/anjo7778/sao-mod/actions/runs/46183097133) confirmed the dedicated restart, persisted terrain/gear/NPC/mastery, and safe generated landings at 1000, 1001, 10000. The client never entered the save before timeout. Replace Quick Play arguments with explicit WorldOpenFlows.openWorld from the title screen. Retain all previous gates and missing-pack rejection; live travel remains pending.

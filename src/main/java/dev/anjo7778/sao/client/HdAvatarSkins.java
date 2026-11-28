@@ -1,0 +1,131 @@
+package dev.anjo7778.sao.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.logging.LogUtils;
+import dev.anjo7778.sao.network.ProfileNetwork;
+import dev.anjo7778.sao.simulation.SkinPngRules;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.PlayerSkin;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.storage.LevelResource;
+import java.io.*;
+import java.nio.file.*;
+import java.util.UUID;
+import org.slf4j.Logger;
+
+/** Local singleplayer cosmetic only. No account skin modifications, packets,
+ * remote assets, texture allocation or filesystem I/O from render callbacks.
+ * One active RGBA texture (at most 4 MiB decoded) plus a bounded import candidate. */
+public final class HdAvatarSkins {
+    private static final Logger LOG=LogUtils.getLogger();
+    private static final int MAGIC=0x53414f01;
+    private static Path activePath;
+    private static ResourceLocation texture;
+    private static PlayerSkin.Model model=PlayerSkin.Model.WIDE;
+    private static int size;
+    private static byte[] current;
+    private static long serial;
+    private HdAvatarSkins(){}
+    public static boolean allowed(Minecraft c){
+        var s=ProfileNetwork.clientSnapshot();
+        return c.player!=null&&c.level!=null&&c.getSingleplayerServer()!=null
+            &&s!=null&&s.available()&&s.owner().equals(c.player.getUUID())
+            &&(c.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                ||c.level.dimension().equals(dev.anjo7778.sao.world.FloorTravel.UPPER));
+    }
+    private static Path path(Minecraft c){
+        UUID id=c.player.getUUID();
+        return c.getSingleplayerServer().getWorldPath(LevelResource.ROOT).resolve("sao-avatar").resolve(id+".avatar");
+    }
+    public static int size(){return size;}
+    public static PlayerSkin.Model model(){return model;}
+    public static ResourceLocation texture(){return texture;}
+    public static PlayerSkin override(AbstractClientPlayer entity,PlayerSkin original){
+        var c=Minecraft.getInstance();
+        if(entity!=c.player||!allowed(c)||texture==null)return original;
+        return new PlayerSkin(texture,null,original.capeTexture(),original.elytraTexture(),model,false);
+    }
+    /** Called on client ticks, not in render. Reload only on world/profile change. */
+    public static void sync(Minecraft c){
+        if(!allowed(c)){
+            if(activePath!=null||texture!=null){release(c);activePath=null;}
+            return;
+        }
+        Path next=path(c);
+        if(next.equals(activePath))return;
+        release(c);activePath=next;
+        if(!Files.isRegularFile(next))return;
+        try(var in=new DataInputStream(Files.newInputStream(next))){
+            if(in.readInt()!=MAGIC)throw new IOException("Invalid avatar format");
+            boolean slim=in.readBoolean();
+            int len=in.readInt();
+            if(len<33||len>SkinPngRules.MAX_BYTES)throw new IOException("Invalid saved skin size");
+            byte[] bytes=in.readNBytes(len);
+            if(bytes.length!=len||in.read()!=-1)throw new IOException("Truncated or oversized avatar");
+            install(c,bytes,slim?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
+        }catch(Exception ex){LOG.warn("Invalid saved SAO avatar; retaining normal skin",ex);}
+    }
+    public static void importSkin(Minecraft c,Path file,PlayerSkin.Model selected)throws IOException{
+        if(!allowed(c))throw new IOException("Open an Aincrad singleplayer world first");
+        if(!Files.isRegularFile(file)||!file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
+            throw new IOException("Select a PNG skin");
+        byte[] bytes;
+        try(var in=Files.newInputStream(file)){bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);}
+        sync(c);install(c,bytes,selected,true);
+    }
+    public static void changeModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
+        if(!allowed(c))throw new IOException("No active Aincrad avatar");
+        if(current!=null){persist(path(c),current,selected);model=selected;}
+    }
+    public static void reset(Minecraft c)throws IOException{
+        if(!allowed(c))throw new IOException("No active Aincrad avatar");
+        Files.deleteIfExists(path(c));release(c);activePath=path(c);
+    }
+    private static void install(Minecraft c,byte[] bytes,PlayerSkin.Model selected,boolean save)throws IOException{
+        int n=SkinPngRules.dimension(bytes);
+        NativeImage image=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes));
+        DynamicTexture candidate=null;
+        ResourceLocation id=ResourceLocation.fromNamespaceAndPath("sao","avatar/local/"+(++serial));
+        boolean registered=false;
+        try{
+            if(image.getWidth()!=n||image.getHeight()!=n)throw new IOException("Decoded dimensions differ from PNG header");
+            // Base face/torso pixels must not be entirely transparent. Overlay transparency is preserved.
+            int scale=n/64;
+            boolean face=false,body=false;
+            for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)
+                face|=(image.getPixelRGBA(x,y)>>>24)!=0;
+            for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)
+                body|=(image.getPixelRGBA(x,y)>>>24)!=0;
+            if(!face||!body)throw new IOException("Missing base face or torso; use a correctly UV-mapped Minecraft skin");
+            candidate=new DynamicTexture(image);
+            image=null; // owned by DynamicTexture
+            c.getTextureManager().register(id,candidate);registered=true;
+            if(save)persist(path(c),bytes,selected);
+            release(c);texture=id;model=selected;size=n;current=bytes;
+            registered=false;candidate=null;
+        }finally{
+            if(registered)c.getTextureManager().release(id);
+            else if(candidate!=null)candidate.close();
+            if(image!=null)image.close();
+        }
+    }
+    private static void persist(Path target,byte[] bytes,PlayerSkin.Model model)throws IOException{
+        Files.createDirectories(target.getParent());
+        Path tmp=Files.createTempFile(target.getParent(),"avatar-",".tmp");
+        try{
+            try(var out=new DataOutputStream(Files.newOutputStream(tmp))){
+                out.writeInt(MAGIC);out.writeBoolean(model==PlayerSkin.Model.SLIM);out.writeInt(bytes.length);out.write(bytes);
+            }
+            try{Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+            catch(AtomicMoveNotSupportedException ex){Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING);}
+        }finally{Files.deleteIfExists(tmp);}
+    }
+    private static void release(Minecraft c){
+        if(texture!=null)c.getTextureManager().release(texture);
+        texture=null;current=null;size=0;model=PlayerSkin.Model.WIDE;
+    }
+    /** Reload test and explicit recovery; no per-frame texture loading. */
+    static void reload(Minecraft c){release(c);activePath=null;sync(c);}
+}

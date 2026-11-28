@@ -107,6 +107,28 @@ public final class EpicFightClientProbe {
                 var snap=CombatNetwork.snapshot();
                 require(snap!=null&&snap.available()&&snap.pose()==0&&snap.combo()==0,"Skill snapshot has no native player animation/attack state");
                 require(Access.sword(c),"Steel sword resolved as actual Epic Fight sword capability");
+                require(HdAvatarSkins.allowed(c),"HD local avatar eligible");
+                try{
+                    var file=c.gameDirectory.toPath().resolve("hd-probe.png");
+                    try(var img=new com.mojang.blaze3d.platform.NativeImage(256,256,false)){
+                        for(int y=0;y<256;y++)for(int x=0;x<256;x++)img.setPixelRGBA(x,y,((x/2+y/2)%2==0?0xffb019ee:0xff15c8ec));
+                        img.writeToFile(file);
+                    }
+                    HdAvatarSkins.importSkin(c,file,net.minecraft.client.resources.PlayerSkin.Model.WIDE);
+                    require(HdAvatarSkins.size()==256&&c.player.getSkin().texture().equals(HdAvatarSkins.texture()),"Real player HD skin override");
+                    var actual=c.getTextureManager().getTexture(HdAvatarSkins.texture());
+                    require(actual instanceof net.minecraft.client.renderer.texture.DynamicTexture&&
+                        ((net.minecraft.client.renderer.texture.DynamicTexture)actual).getPixels().getWidth()==256,"GPU texture retains full resolution");
+                    var bad=c.gameDirectory.toPath().resolve("invalid-hd-probe.png");
+                    java.nio.file.Files.write(bad,new byte[33]);
+                    boolean rejected=false;
+                    try{HdAvatarSkins.importSkin(c,bad,net.minecraft.client.resources.PlayerSkin.Model.WIDE);}
+                    catch(Exception expected){rejected=true;}
+                    require(rejected&&HdAvatarSkins.size()==256,"Invalid import preserves previous avatar");
+                    HdAvatarSkins.reload(c);
+                    require(HdAvatarSkins.size()==256&&c.player.getSkin().texture().equals(HdAvatarSkins.texture()),"Persisted HD avatar reload");
+                    LOG.info("SAO_EF_HD_SKIN_OK resolution=256");
+                }catch(Exception ex){throw new IllegalStateException("HD skin probe",ex);}
                 previousPose=Access.pose(c);
                 capture(c,"01-epic-fight-idle");
                 LOG.info("SAO_EF_OWNER_OK");

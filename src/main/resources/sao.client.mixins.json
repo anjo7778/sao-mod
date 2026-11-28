@@ -9,7 +9,8 @@
     "FirstPersonSwordMixin",
     "NativeViewMotionMixin",
     "ArticulatedHandMixin",
-    "SkillWeaponLightMixin"
+    "SkillWeaponLightMixin",
+    "LocalAvatarSkinMixin"
   ],
   "injectors": {
     "defaultRequire": 1

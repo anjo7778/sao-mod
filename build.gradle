@@ -112,8 +112,6 @@ neoForge {
         expansionTravelProbe {
             client()
             gameDirectory = project.file('run-expansion-travel')
-            programArgument '--quickPlaySingleplayer'
-            programArgument 'mts-expansion-test'
             systemProperty 'sao.expansionTravelProbe', 'true'
         }
 
@@ -503,3 +501,10 @@ tasks.named('check') { dependsOn tasks.named('verifyFloorContent') }
 
 // These intentionally privileged disposable-world fixtures never ship in the mod.
 tasks.named('jar') { exclude('**/ExpansionPersistenceProbe*.class', '**/ExpansionTravelProbe*.class') }
+
+tasks.register('verifySkinPng', JavaExec) {
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.SkinPngChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifySkinPng') }

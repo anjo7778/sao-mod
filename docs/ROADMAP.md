@@ -123,3 +123,6 @@ Added 2026-11-28. This section is a forward-looking development plan, not an imp
 ### Execution and evidence
 
 The new roadmap is approved scope, not a completion record. Add small foundation slices during ongoing Stage 2 work, then implement dependent appearance/audio/world features where their authoritative systems land. Do not halt existing combat, NPC, economy or progression fixes for a complete cosmetic overhaul. Keep existing docs and acceptance evidence intact. For each slice track planned, implemented, compiled/packaged, Java verified, Minecraft runtime verified and visually verified separately. Require real client captures for visual changes, migration/restart tests for persisted data, and regression tests for solo play, populated cities and shader-disabled fallback. Use original or appropriately licensed assets and preserve credits.
+
+
+Implementation note: v0.2.60 candidate begins local HD skin import on the existing player rig. Full custom geometry, shared NPC avatar catalog and character creator remain distinct later slices; no new renderer dependencies selected.
