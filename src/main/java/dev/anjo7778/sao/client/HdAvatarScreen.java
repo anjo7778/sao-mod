@@ -56,6 +56,8 @@ public final class HdAvatarScreen extends Screen {
                     try{HdAvatarSkins.reset(minecraft);chosen=minecraft.player.getSkin().model();status="Account skin restored.";rebuildWidgets();}
                     catch(Exception e){status="Could not reset saved skin.";}
                 });
+                button("Skin depth: "+a.relief().label,rx+5,top+2*(rowHeight+4),rw-10,rowHeight,false,
+                    ()->update(old->old.withRelief(AvatarAppearance.step(old.relief(),1))));
             }
             case 1->choice("Body",a.body().label,top,d->update(old->old.withBody(AvatarAppearance.step(old.body(),d))));
             case 2->{
@@ -151,9 +153,8 @@ public final class HdAvatarScreen extends Screen {
         }
         int top=py+7;
         if(tab==0){
-            text(g,"PNG: 64 / 128 / 256 / 512 / 1024",rx+5,top+2*rowHeight+11,rw-10,INK);
-            text(g,"Drop onto this window",rx+5,top+2*rowHeight+22,rw-10,FAINT);
-            text(g,"Saved locally per world",rx+5,top+2*rowHeight+33,rw-10,FAINT);
+            text(g,"PNG: 64 / 128 / 256 / 512 / 1024",rx+5,top+3*rowHeight+14,rw-10,INK);
+            text(g,"Drop onto this window",rx+5,top+3*rowHeight+25,rw-10,FAINT);
         }else{
             String first=switch(tab){case 1->"BODY PROPORTIONS";case 2->"HAIRSTYLE";case 3->"SELECT ANCESTRY";default->"3D CLOTHING";};
             text(g,first,rx+5,top,rw-10,INK);

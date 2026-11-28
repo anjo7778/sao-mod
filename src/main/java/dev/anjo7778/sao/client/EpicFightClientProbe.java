@@ -122,7 +122,19 @@ public final class EpicFightClientProbe {
                     require(AvatarGeometry.epicFrames()>avatarEpicBefore,"Actual Epic Fight joint-attached appearance rendered");
                     require(AvatarGeometry.scaleFrames()>avatarScaleBefore,"Body proportion visual transformation rendered");
                     require(HdAvatarSkins.size()==1024,"HD skin remains intact");
+                    require(SkinReliefRenderer.epicParts().size()==6,"Actual classic relief submitted for all six overlay parts");
+                    capture(c,"avatar-relief-classic");
+                    try{HdAvatarSkins.changeModel(c,net.minecraft.client.resources.PlayerSkin.Model.SLIM);}
+                    catch(Exception e){throw new IllegalStateException("Slim relief switch",e);}
+                    avatarPhase=3;ticks=0;return;
+                }
+                if(avatarPhase==3){
+                    require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM,"Slim skin model selected");
+                    require(SkinReliefRenderer.epicParts().size()==6,"Actual slim relief submitted for all six overlay parts");
+                    require(HdAvatarSkins.size()==1024,"HD resolution preserved across model switch");
+                    capture(c,"avatar-relief-slim");
                     capture(c,"avatar-epic-fight-world");
+                    LOG.info("SAO_EF_SKIN_RELIEF_OK classic=6 slim=6");
                     LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");
@@ -138,6 +150,12 @@ public final class EpicFightClientProbe {
                     var file=c.gameDirectory.toPath().resolve("hd-probe.png");
                     try(var img=new com.mojang.blaze3d.platform.NativeImage(1024,1024,false)){
                         for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)img.setPixelRGBA(x,y,((x/2+y/2)%2==0?0xffb019ee:0xff15c8ec));
+                        // All six outer layers contain alpha cutouts, with opaque
+                        // base face and torso preserved; this is not a real user skin.
+                        int[][] boxes={{32,0,32,16},{16,32,24,16},{40,32,16,16},{48,48,16,16},{0,32,16,16},{0,48,16,16}};
+                        for(int[] box:boxes)for(int y=box[1]*16;y<(box[1]+box[3])*16;y++)
+                            for(int x=box[0]*16;x<(box[0]+box[2])*16;x++)
+                                if((x/32+y/32)%4==0)img.setPixelRGBA(x,y,0);
                         img.writeToFile(file);
                     }
                     HdAvatarSkins.importSkin(c,file,net.minecraft.client.resources.PlayerSkin.Model.WIDE);

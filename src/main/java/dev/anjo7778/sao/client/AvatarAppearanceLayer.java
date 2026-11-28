@@ -6,6 +6,8 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.world.entity.EquipmentSlot;
+import dev.anjo7778.sao.simulation.SkinReliefMesh.Part;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -25,9 +27,23 @@ public final class AvatarAppearanceLayer extends RenderLayer<AbstractClientPlaye
     @Override public void render(PoseStack pose,MultiBufferSource buffers,int light,AbstractClientPlayer actor,
             float swing,float amount,float partial,float age,float yaw,float pitch){
         if(AvatarGeometry.insideEpicLayers())return;
+        var model=getParentModel();
+        if(SkinReliefRenderer.allowed(actor)){
+            if(actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty())
+                SkinReliefRenderer.nativePart(actor,Part.HAT,model.hat,pose,buffers,light);
+            if(actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()){
+                SkinReliefRenderer.nativePart(actor,Part.JACKET,model.jacket,pose,buffers,light);
+                SkinReliefRenderer.nativePart(actor,Part.RIGHT_SLEEVE,model.rightSleeve,pose,buffers,light);
+                SkinReliefRenderer.nativePart(actor,Part.LEFT_SLEEVE,model.leftSleeve,pose,buffers,light);
+            }
+            if(actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()&&actor.getItemBySlot(EquipmentSlot.FEET).isEmpty()){
+                SkinReliefRenderer.nativePart(actor,Part.RIGHT_PANTS,model.rightPants,pose,buffers,light);
+                SkinReliefRenderer.nativePart(actor,Part.LEFT_PANTS,model.leftPants,pose,buffers,light);
+            }
+        }
         var a=AvatarLooks.forActor(actor);
         if(!a.hasGeometry())return;
-        var model=getParentModel();boolean drawn=false;
+        boolean drawn=false;
         pose.pushPose();
         try{model.head.translateAndRotate(pose);drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
         finally{pose.popPose();}

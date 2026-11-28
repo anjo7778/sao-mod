@@ -1,0 +1,158 @@
+package dev.anjo7778.sao.client;
+
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.logging.LogUtils;
+import dev.anjo7778.sao.simulation.SkinReliefMesh;
+import dev.anjo7778.sao.simulation.SkinReliefMesh.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.entity.LivingEntity;
+import org.joml.Vector3f;
+import java.util.*;
+
+/** UV relief is bound to the actual source triangles. Native and Epic Fight
+ * share masks and geometry; no second skeleton or per-frame texture reads. */
+public final class SkinReliefRenderer {
+    private static final org.slf4j.Logger LOG=LogUtils.getLogger();
+    public record Source(Uv a,Uv b,Uv c){}
+    public record Bound(int triangle,List<Triangle> triangles){}
+    private record Sample(float x,float y,float z,float u,float v,float nx,float ny,float nz){}
+    private record NativeSurface(List<Sample> vertices,boolean articulated,List<Bound> high,List<Bound> low){}
+    public record Prepared(EnumMap<Part,List<Patch>> high,EnumMap<Part,List<Patch>> low){}
+    private static Prepared active;
+    private static long generation;
+    private static final Map<ModelPart,NativeSurface> NATIVE=new WeakHashMap<>();
+    private static int nativeFrames,epicFrames,submitted;
+    private static final EnumSet<Part> EPIC_PARTS=EnumSet.noneOf(Part.class);
+    private SkinReliefRenderer(){}
+    public static Prepared prepare(NativeImage image,boolean slim){
+        return new Prepared(SkinReliefMesh.build(image.getWidth(),slim,2,(x,y)->image.getPixelRGBA(x,y)>>>24),
+            SkinReliefMesh.build(image.getWidth(),slim,1,(x,y)->image.getPixelRGBA(x,y)>>>24));
+    }
+    public static void activate(Prepared p){active=p;generation++;NATIVE.clear();EPIC_PARTS.clear();}
+    public static long generation(){return generation;}
+    public static int nativeFrames(){return nativeFrames;}
+    public static int epicFrames(){return epicFrames;}
+    public static int submitted(){return submitted;}
+    public static void noteEpic(Part part){epicFrames++;EPIC_PARTS.add(part);}
+    public static Set<Part> epicParts(){return Set.copyOf(EPIC_PARTS);}
+    public static boolean allowed(LivingEntity actor){
+        var c=Minecraft.getInstance();
+        return active!=null&&HdAvatarSkins.texture()!=null&&actor==c.player&&HdAvatarSkins.allowed(c)
+            &&!actor.isInvisible()&&!actor.isSpectator()&&AvatarLooks.current().relief().pixels>0
+            &&(c.screen instanceof HdAvatarScreen||c.gameRenderer.getMainCamera().getPosition().distanceToSqr(actor.position())<=24*24);
+    }
+    public static boolean near(LivingEntity actor){
+        var c=Minecraft.getInstance();
+        return c.screen instanceof HdAvatarScreen||c.gameRenderer.getMainCamera().getPosition().distanceToSqr(actor.position())<=9*9;
+    }
+    public static boolean has(Part part){return active!=null&&!active.high.get(part).isEmpty();}
+    public static List<Bound> bind(Part part,List<Source> source,boolean near){
+        if(active==null)return List.of();
+        var patches=(near?active.high:active.low).get(part);
+        List<Bound> result=new ArrayList<>();int count=0;
+        for(int i=0;i<source.size();i++){
+            var t=source.get(i);var bound=SkinReliefMesh.bind(patches,t.a,t.b,t.c);
+            if(!bound.isEmpty()){count+=bound.size();if(count>SkinReliefMesh.MAX_TRIANGLES)return List.of();result.add(new Bound(i,bound));}
+        }
+        return List.copyOf(result);
+    }
+    public static VertexConsumer consumer(MultiBufferSource buffers){return buffers.getBuffer(RenderType.entityCutoutNoCull(HdAvatarSkins.texture()));}
+    /** Use the current animated triangle, interpolate its surface and normals,
+     * and emit the cutout relief with the unmodified HD texture. */
+    public static void draw(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+            Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
+        if(faces.isEmpty())return;
+        float depth=AvatarLooks.current().relief().pixels/16;
+        Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
+        var matrix=pose.last();
+        for(var face:faces){
+            interpolate(face.a(),p0,p1,p2,n0,n1,n2,depth,a,scratch);
+            interpolate(face.b(),p0,p1,p2,n0,n1,n2,depth,b,scratch);
+            interpolate(face.c(),p0,p1,p2,n0,n1,n2,depth,c,scratch);
+            boolean front=face.a().height()==1&&face.b().height()==1&&face.c().height()==1;
+            if(front){normal.set(n0).add(n1).add(n2);}
+            else{normal.set(b).sub(a).cross(scratch.set(c).sub(a));}
+            if(normal.lengthSquared()<1e-12f)continue;
+            normal.normalize();
+            if(front&&normal.dot(n0)<0)normal.negate();
+            emit(matrix,out,face.a(),a,normal,light);
+            emit(matrix,out,face.b(),b,normal,light);
+            emit(matrix,out,face.c(),c,normal,light);
+            // Entity cutout uses quads; a repeated final vertex is a degenerate
+            // second triangle, preserving the first triangle's exact geometry.
+            emit(matrix,out,face.c(),c,normal,light);submitted++;
+        }
+    }
+    private static void interpolate(Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
+            float depth,Vector3f dest,Vector3f n){
+        dest.set(p0).mul(v.a()).fma(v.b(),p1).fma(v.c(),p2);
+        n.set(n0).mul(v.a()).fma(v.b(),n1).fma(v.c(),n2);
+        if(n.lengthSquared()>1e-10f)dest.fma(v.height()*depth,n.normalize());
+    }
+    private static void emit(PoseStack.Pose matrix,VertexConsumer out,Vertex v,Vector3f p,Vector3f n,int light){
+        out.addVertex(matrix,p.x,p.y,p.z).setColor(0xffffffff).setUv(v.u(),v.v())
+            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(matrix,n.x,n.y,n.z);
+    }
+    public static void nativePart(LivingEntity actor,Part part,ModelPart model,PoseStack pose,MultiBufferSource buffers,int light){
+        if(!allowed(actor)||!has(part)||!model.visible||model.skipDraw)return;
+        var rig=ArticulatedRig.reliefSource(model);
+        boolean articulated=rig!=null;
+        NativeSurface surface=NATIVE.get(model);
+        if(surface==null||surface.articulated!=articulated){
+            try{
+                Collector collector=new Collector();
+                if(articulated){for(var v:rig)collector.vertices.add(sample(v));}
+                else model.visit(new PoseStack(),(matrix,path,index,cube)->cube.compile(new PoseStack().last(),collector,0,0,0xffffffff));
+                List<Sample> samples=new ArrayList<>();
+                for(int i=0;i+3<collector.vertices.size();i+=4){
+                    var s=collector.vertices;
+                    samples.add(s.get(i));samples.add(s.get(i+1));samples.add(s.get(i+2));
+                    samples.add(s.get(i));samples.add(s.get(i+2));samples.add(s.get(i+3));
+                }
+                List<Source> source=new ArrayList<>();
+                for(int i=0;i<samples.size();i+=3)source.add(new Source(uv(samples.get(i)),uv(samples.get(i+1)),uv(samples.get(i+2))));
+                surface=new NativeSurface(List.copyOf(samples),articulated,bind(part,source,true),bind(part,source,false));NATIVE.put(model,surface);
+            }catch(RuntimeException ex){LOG.warn("Unsupported native skin relief part {}",part,ex);NATIVE.put(model,new NativeSurface(List.of(),articulated,List.of(),List.of()));return;}
+        }
+        var list=near(actor)?surface.high:surface.low;if(list.isEmpty())return;
+        var out=consumer(buffers);int before=submitted;
+        pose.pushPose();
+        try{
+            model.translateAndRotate(pose);
+            for(var bound:list){
+                int i=bound.triangle*3;
+                var a=surface.vertices.get(i);var b=surface.vertices.get(i+1);var c=surface.vertices.get(i+2);
+                if(articulated){
+                    int base=bound.triangle/2*4;boolean second=bound.triangle%2!=0;
+                    a=sample(ArticulatedRig.reliefVertex(model,base));
+                    b=sample(ArticulatedRig.reliefVertex(model,base+(second?2:1)));
+                    c=sample(ArticulatedRig.reliefVertex(model,base+(second?3:2)));
+                }
+                draw(pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c));
+            }
+        }finally{pose.popPose();}
+        if(submitted>before)nativeFrames++;
+    }
+    private static Sample sample(dev.anjo7778.sao.simulation.LimbMesh.Vertex v){
+        return new Sample(v.x()/16f,v.y()/16f,v.z()/16f,v.u(),v.v(),v.nx(),v.ny(),v.nz());
+    }
+    private static Uv uv(Sample s){return new Uv(s.u,s.v);}
+    private static Vector3f pos(Sample s){return new Vector3f(s.x,s.y,s.z);}
+    private static Vector3f norm(Sample s){return new Vector3f(s.nx,s.ny,s.nz);}
+    private static final class Collector implements VertexConsumer {
+        final List<Sample> vertices=new ArrayList<>();
+        float x,y,z,u,v;
+        @Override public VertexConsumer addVertex(float x,float y,float z){this.x=x;this.y=y;this.z=z;return this;}
+        @Override public VertexConsumer setColor(int r,int g,int b,int a){return this;}
+        @Override public VertexConsumer setUv(float u,float v){this.u=u;this.v=v;return this;}
+        @Override public VertexConsumer setUv1(int u,int v){return this;}
+        @Override public VertexConsumer setUv2(int u,int v){return this;}
+        @Override public VertexConsumer setNormal(float x,float y,float z){vertices.add(new Sample(this.x,this.y,this.z,u,v,x,y,z));return this;}
+    }
+}

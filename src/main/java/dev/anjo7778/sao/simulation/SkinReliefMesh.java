@@ -1,0 +1,132 @@
+package dev.anjo7778.sao.simulation;
+
+import java.util.*;
+
+/** Bounded alpha mask -> UV relief -> clipped source-triangle geometry.
+ * Full resolution texture coordinates are retained; the mask alone is sampled.
+ * All clipping/binding happens once per asset/model, not per animation frame. */
+public final class SkinReliefMesh {
+    public enum Part {HAT,JACKET,RIGHT_SLEEVE,LEFT_SLEEVE,RIGHT_PANTS,LEFT_PANTS}
+    @FunctionalInterface public interface Alpha {int at(int x,int y);}
+    public record Uv(float u,float v){}
+    public record Patch(float u0,float v0,float u1,float v1,boolean wall,float sampleU,float sampleV){}
+    public record Vertex(float a,float b,float c,float height,float u,float v){}
+    public record Triangle(Vertex a,Vertex b,Vertex c){}
+    private record Rect(int x,int y,int w,int h){}
+    private SkinReliefMesh(){}
+    public static final int MAX_TRIANGLES=36000;
+    private static List<Rect> faces(Part part,boolean slim){
+        int x,y,w,h,d;
+        switch(part){
+            case HAT->{x=32;y=0;w=8;h=8;d=8;}
+            case JACKET->{x=16;y=32;w=8;h=12;d=4;}
+            case RIGHT_SLEEVE->{x=40;y=32;w=slim?3:4;h=12;d=4;}
+            case LEFT_SLEEVE->{x=48;y=48;w=slim?3:4;h=12;d=4;}
+            case RIGHT_PANTS->{x=0;y=32;w=4;h=12;d=4;}
+            case LEFT_PANTS->{x=0;y=48;w=4;h=12;d=4;}
+            default->throw new IllegalArgumentException("Unknown overlay");
+        }
+        return List.of(new Rect(x+d,y,w,d),new Rect(x+d+w,y,w,d),
+            new Rect(x,y+d,d,h),new Rect(x+d,y+d,w,h),
+            new Rect(x+d+w,y+d,d,h),new Rect(x+2*d+w,y+d,w,h));
+    }
+    public static EnumMap<Part,List<Patch>> build(int size,boolean slim,int density,Alpha alpha){
+        if(size<64||size>1024||size%64!=0||(density!=1&&density!=2))throw new IllegalArgumentException("Invalid relief resolution");
+        density=Math.min(density,size/64);
+        var result=new EnumMap<Part,List<Patch>>(Part.class);
+        for(Part part:Part.values()){
+            List<Patch> out=new ArrayList<>();
+            for(Rect face:faces(part,slim)){
+                int w=face.w*density,h=face.h*density,step=size/(64*density);
+                boolean[][] cells=new boolean[h][w],done=new boolean[h][w];
+                float[][] sampleU=new float[h][w],sampleV=new float[h][w];
+                for(int j=0;j<h;j++)for(int i=0;i<w;i++){
+                    int px=(face.x*density+i)*step,py=(face.y*density+j)*step;
+                    outer:for(int v=0;v<step;v++)for(int u=0;u<step;u++)if(alpha.at(px+u,py+v)>=128){cells[j][i]=true;sampleU[j][i]=(px+u+.5f)/size;sampleV[j][i]=(py+v+.5f)/size;break outer;}
+                }
+                float unit=1f/(64*density),u0=face.x/64f,v0=face.y/64f;
+                // Greedy rectangular fronts preserve all original image UVs.
+                for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(cells[j][i]&&!done[j][i]){
+                    int end=i+1;while(end<w&&cells[j][end]&&!done[j][end])end++;
+                    int bottom=j+1;
+                    outer:while(bottom<h){
+                        for(int k=i;k<end;k++)if(!cells[bottom][k]||done[bottom][k])break outer;
+                        bottom++;
+                    }
+                    for(int v=j;v<bottom;v++)Arrays.fill(done[v],i,end,true);
+                    out.add(new Patch(u0+i*unit,v0+j*unit,u0+end*unit,v0+bottom*unit,false,0,0));
+                }
+                // Only the silhouette and transparent cutout edges acquire side walls.
+                for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(cells[j][i]){
+                    float a=u0+i*unit,b=v0+j*unit,c=a+unit,d=b+unit,cu=sampleU[j][i],cv=sampleV[j][i];
+                    if(i==0||!cells[j][i-1])out.add(new Patch(a,b,a,d,true,cu,cv));
+                    if(i==w-1||!cells[j][i+1])out.add(new Patch(c,d,c,b,true,cu,cv));
+                    if(j==0||!cells[j-1][i])out.add(new Patch(c,b,a,b,true,cu,cv));
+                    if(j==h-1||!cells[j+1][i])out.add(new Patch(a,d,c,d,true,cu,cv));
+                }
+            }
+            result.put(part,List.copyOf(out));
+        }
+        return result;
+    }
+    private static float[] weights(Uv p,Uv a,Uv b,Uv c,float det){
+        float x=((b.v-c.v)*(p.u-c.u)+(c.u-b.u)*(p.v-c.v))/det;
+        float y=((c.v-a.v)*(p.u-c.u)+(a.u-c.u)*(p.v-c.v))/det;
+        return new float[]{x,y,1-x-y};
+    }
+    private static Uv mix(Uv a,Uv b,float t){return new Uv(a.u+(b.u-a.u)*t,a.v+(b.v-a.v)*t);}
+    private static Vertex vertex(Uv p,Uv a,Uv b,Uv c,float det,float height,float u,float v){
+        var w=weights(p,a,b,c,det);
+        return new Vertex(w[0],w[1],w[2],height,u,v);
+    }
+    private static Vertex faceVertex(Uv p,Uv a,Uv b,Uv c,float det){return vertex(p,a,b,c,det,1,p.u,p.v);}
+    public static List<Triangle> bind(List<Patch> patches,Uv a,Uv b,Uv c){
+        float det=(b.v-c.v)*(a.u-c.u)+(c.u-b.u)*(a.v-c.v);
+        if(Math.abs(det)<1e-10f||patches.isEmpty())return List.of();
+        float minU=Math.min(a.u,Math.min(b.u,c.u)),maxU=Math.max(a.u,Math.max(b.u,c.u));
+        float minV=Math.min(a.v,Math.min(b.v,c.v)),maxV=Math.max(a.v,Math.max(b.v,c.v));
+        List<Triangle> out=new ArrayList<>();
+        for(Patch p:patches){
+            if(Math.max(p.u0,p.u1)<minU-1e-7f||Math.min(p.u0,p.u1)>maxU+1e-7f||
+                Math.max(p.v0,p.v1)<minV-1e-7f||Math.min(p.v0,p.v1)>maxV+1e-7f)continue;
+            if(p.wall){
+                Uv s=new Uv(p.u0,p.v0),e=new Uv(p.u1,p.v1);
+                float[] ws=weights(s,a,b,c,det),we=weights(e,a,b,c,det);
+                float start=0,end=1;
+                for(int k=0;k<3;k++){
+                    float delta=we[k]-ws[k];
+                    if(Math.abs(delta)<1e-7f){if(ws[k]<-1e-6f){start=1;end=0;break;}}
+                    else if(delta>0)start=Math.max(start,-ws[k]/delta);
+                    else end=Math.min(end,-ws[k]/delta);
+                }
+                if(end-start<=1e-5f)continue;
+                Uv x=mix(s,e,start),y=mix(s,e,end);
+                var v0=vertex(x,a,b,c,det,0,p.sampleU,p.sampleV);var v1=vertex(y,a,b,c,det,0,p.sampleU,p.sampleV);
+                var v2=vertex(y,a,b,c,det,1,p.sampleU,p.sampleV);var v3=vertex(x,a,b,c,det,1,p.sampleU,p.sampleV);
+                out.add(new Triangle(v0,v1,v2));out.add(new Triangle(v0,v2,v3));
+            }else{
+                List<Uv> poly=new ArrayList<>(List.of(new Uv(p.u0,p.v0),new Uv(p.u1,p.v0),new Uv(p.u1,p.v1),new Uv(p.u0,p.v1)));
+                for(int k=0;k<3&&!poly.isEmpty();k++){
+                    List<Uv> next=new ArrayList<>();
+                    Uv prev=poly.getLast();float wp=weights(prev,a,b,c,det)[k];
+                    for(Uv cur:poly){
+                        float wc=weights(cur,a,b,c,det)[k];
+                        if((wp>=-1e-6f)!=(wc>=-1e-6f))next.add(mix(prev,cur,Math.max(0,Math.min(1,wp/(wp-wc)))));
+                        if(wc>=-1e-6f)next.add(cur);
+                        prev=cur;wp=wc;
+                    }
+                    poly=next;
+                }
+                if(poly.size()<3)continue;
+                Uv x=poly.getFirst();
+                for(int k=1;k+1<poly.size();k++){
+                    Uv y=poly.get(k),z=poly.get(k+1);
+                    float area=(y.u-x.u)*(z.v-x.v)-(z.u-x.u)*(y.v-x.v);
+                    if(Math.abs(area)>1e-10f)out.add(new Triangle(faceVertex(x,a,b,c,det),faceVertex(y,a,b,c,det),faceVertex(z,a,b,c,det)));
+                }
+            }
+            if(out.size()>MAX_TRIANGLES)throw new IllegalArgumentException("Relief binding exceeds budget");
+        }
+        return List.copyOf(out);
+    }
+}

@@ -77,7 +77,7 @@ public final class HdAvatarSkins {
     }
     public static void changeModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
-        if(current!=null){persist(path(c),current,selected);model=selected;}
+        if(current!=null&&selected!=model)install(c,current,selected,true);
     }
     public static void reset(Minecraft c)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
@@ -99,11 +99,12 @@ public final class HdAvatarSkins {
             for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)
                 body|=(image.getPixelRGBA(x,y)>>>24)!=0;
             if(!face||!body)throw new IOException("Missing base face or torso; use a correctly UV-mapped Minecraft skin");
+            var relief=SkinReliefRenderer.prepare(image,selected==PlayerSkin.Model.SLIM);
             candidate=new DynamicTexture(image);
             image=null; // owned by DynamicTexture
             c.getTextureManager().register(id,candidate);registered=true;
             if(save)persist(path(c),bytes,selected);
-            release(c);texture=id;model=selected;size=n;current=bytes;
+            release(c);texture=id;model=selected;size=n;current=bytes;SkinReliefRenderer.activate(relief);
             registered=false;candidate=null;
         }finally{
             if(registered)c.getTextureManager().release(id);
@@ -124,7 +125,7 @@ public final class HdAvatarSkins {
     }
     private static void release(Minecraft c){
         if(texture!=null)c.getTextureManager().release(texture);
-        texture=null;current=null;size=0;model=PlayerSkin.Model.WIDE;
+        texture=null;current=null;size=0;model=PlayerSkin.Model.WIDE;SkinReliefRenderer.activate(null);
     }
     /** Reload test and explicit recovery; no per-frame texture loading. */
     static void reload(Minecraft c){release(c);activePath=null;sync(c);}

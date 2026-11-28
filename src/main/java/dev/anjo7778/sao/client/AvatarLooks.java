@@ -33,7 +33,8 @@ public final class AvatarLooks {
             if(!"1".equals(p.getProperty("schema")))throw new IOException("Unknown cosmetic schema");
             current=new AvatarAppearance(Body.valueOf(p.getProperty("body")),Hair.valueOf(p.getProperty("hair")),
                 Ancestry.valueOf(p.getProperty("ancestry")),Outfit.valueOf(p.getProperty("outfit")),
-                Tone.valueOf(p.getProperty("hairTone")),Tone.valueOf(p.getProperty("accessoryTone")));
+                Tone.valueOf(p.getProperty("hairTone")),Tone.valueOf(p.getProperty("accessoryTone")),
+                Relief.valueOf(p.getProperty("relief","NORMAL")));
         }catch(Exception e){LOG.warn("Invalid local cosmetic profile; using default geometry",e);}
     }
     public static AvatarAppearance current(){return current;}
@@ -49,6 +50,7 @@ public final class AvatarLooks {
         p.setProperty("schema","1");p.setProperty("body",appearance.body().name());p.setProperty("hair",appearance.hair().name());
         p.setProperty("ancestry",appearance.ancestry().name());p.setProperty("outfit",appearance.outfit().name());
         p.setProperty("hairTone",appearance.hairTone().name());p.setProperty("accessoryTone",appearance.accessoryTone().name());
+        p.setProperty("relief",appearance.relief().name());
         Path temp=Files.createTempFile(target.getParent(),"looks-",".tmp");
         try{
             try(var out=Files.newOutputStream(temp)){p.store(out,"SAO local cosmetics");}

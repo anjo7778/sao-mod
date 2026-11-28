@@ -3,6 +3,8 @@ package dev.anjo7778.sao.client.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anjo7778.sao.client.AvatarGeometry;
 import dev.anjo7778.sao.client.AvatarLooks;
+import dev.anjo7778.sao.client.EpicSkinRelief;
+import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.LivingEntity;
@@ -36,6 +38,7 @@ public abstract class EpicAvatarGeometryMixin {
     private void sao$geometry(LivingEntityRenderer<?,?> renderer,LivingEntityPatch<?> patch,LivingEntity actor,OpenMatrix4f[] poses,
             MultiBufferSource buffers,PoseStack pose,int light,float partial,CallbackInfo ci){
         try{
+            if(actor instanceof AbstractClientPlayer player&&!EpicSkinRelief.failed())EpicSkinRelief.render(player,patch.getArmature(),poses,pose,buffers,light);
             var a=AvatarLooks.forActor(actor);
             if(!a.hasGeometry()||poses==null||poses.length<=9||poses[8]==null||poses[9]==null)return;
             boolean drawn=false;

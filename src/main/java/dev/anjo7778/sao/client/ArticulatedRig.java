@@ -52,6 +52,12 @@ public final class ArticulatedRig {
         if(g==null||o==null)return;
         ACTIVE.put(base,new Active(g,bend,wrist));ACTIVE.put(outer,new Active(o,bend,wrist));
     }
+    static List<Vertex> reliefSource(ModelPart part){var a=ACTIVE.get(part);return a==null?null:a.mesh.vertices();}
+    static Vertex reliefVertex(ModelPart part,int index){
+        var a=ACTIVE.get(part);if(a==null)return null;
+        var source=a.mesh.vertices().get(index);
+        return LimbMesh.transform(source.y(),a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist).apply(source);
+    }
     public static boolean rendered(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.drawn;}
     public static boolean handAttached(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.attached;}
     public static float flexion(ModelPart part){var a=ACTIVE.get(part);return a==null?0:a.bend;}
