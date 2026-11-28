@@ -61,12 +61,19 @@ public final class LimbMesh {
     /** Bend in the part's local X axis. Distal vertices have the exact rigid hand
      * transform; transition rings avoid detached cuboids at the elbow/knee. */
     public static Vertex bend(Vertex p,float joint,float bend,float wrist,float wristBend){
-        float w=wristBend*smooth((p.y-wrist+.75f)/1.5f);
-        float a=bend*smooth((p.y-joint+1)/2);
-        float cw=(float)Math.cos(w),sw=(float)Math.sin(w),ca=(float)Math.cos(a),sa=(float)Math.sin(a);
-        float y=wrist+(p.y-wrist)*cw-p.z*sw,z=(p.y-wrist)*sw+p.z*cw;
-        float yy=joint+(y-joint)*ca-z*sa,zz=(y-joint)*sa+z*ca;
-        float c=(float)Math.cos(w+a),s=(float)Math.sin(w+a);
-        return new Vertex(p.x,yy,zz,p.u,p.v,p.nx,p.ny*c-p.nz*s,p.ny*s+p.nz*c);
+        return transform(p.y,joint,bend,wrist,wristBend).apply(p);
+    }
+    /** One transform per height ring, reused across all faces of the skin/sleeve. */
+    public record Transform(float joint,float wrist,float cw,float sw,float ca,float sa,float c,float s){
+        public Vertex apply(Vertex p){
+            float y=wrist+(p.y-wrist)*cw-p.z*sw,z=(p.y-wrist)*sw+p.z*cw;
+            return new Vertex(p.x,joint+(y-joint)*ca-z*sa,(y-joint)*sa+z*ca,p.u,p.v,p.nx,p.ny*c-p.nz*s,p.ny*s+p.nz*c);
+        }
+    }
+    public static Transform transform(float y,float joint,float bend,float wrist,float wristBend){
+        float w=wristBend*smooth((y-wrist+.75f)/1.5f);
+        float a=bend*smooth((y-joint+1)/2);
+        return new Transform(joint,wrist,(float)Math.cos(w),(float)Math.sin(w),(float)Math.cos(a),(float)Math.sin(a),
+            (float)Math.cos(w+a),(float)Math.sin(w+a));
     }
 }
