@@ -57,11 +57,13 @@ public final class EpicFightClientProbe {
     private static int durability;
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
-    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL};
+    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
     private static int skillIndex;
     private static UUID bystander;
     private static boolean skillVisual,skillPaid,skillConfirmed;
-    private static float skillLoss;
+    private static float skillLoss,interruptHealth;
+    private static int interruptWear;
+    private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
     private EpicFightClientProbe(){}
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
@@ -82,7 +84,7 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage<12)return;
+        if(c.screen!=null&&stage!=12&&stage!=13)return;
         ticks++;
         require(ticks<240,"Epic Fight integration timed out at stage "+stage);
         switch(stage){
@@ -152,7 +154,7 @@ public final class EpicFightClientProbe {
             }
             case 7->{
                 if(ticks<12)return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;
+                skillVisual=false;skillPaid=false;skillConfirmed=false;renderedStrikes.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
@@ -167,18 +169,22 @@ public final class EpicFightClientProbe {
                 Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
                 if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
                     if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
-                    if(snap.landedHits()==1)skillConfirmed=true;
+                    if(snap.landedHits()==skill.move.hits)skillConfirmed=true;
                 }
-                if(!skillVisual&&Access.skillAction(c,skill)){
-                    skillVisual=true;capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT));
+                for(int i=0;i<skill.move.hits;i++){
+                    if(Access.skillAction(c,skill,i)&&renderedStrikes.add(i)){
+                        skillVisual=true;
+                        capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
+                    }
                 }
-                if(ticks<40)return;
-                require(skillVisual&&skillPaid&&skillConfirmed,"Synchronized paid skill, stamina and real hit confirmation: "+skill);
+                if(ticks<(skill.move.hits>1?100:40))return;
+                require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits,
+                    "Every synchronized paid clip, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" confirmed="+skillConfirmed);
                 action(c,p->{
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
                     require(other.getHealth()==100,"No collateral damage to bystander");
-                    require(p.getMainHandItem().getDamageValue()==durability+1,"Exactly one real weapon wear per paid skill");
+                    require(p.getMainHandItem().getDamageValue()==durability+skill.move.hits,"Exactly one real weapon wear per confirmed strike");
                     var key=new SwordCombatData.Key(false,p.getUUID());
                     var paid=SwordCombatData.get(level.getServer()).entry(key);
                     require(paid!=null&&paid.selected()==skill&&paid.clock().cooldowns().get(skill.ordinal())>0,"Paid cooldown and selected skill persisted");
@@ -199,7 +205,43 @@ public final class EpicFightClientProbe {
                     mob.discard();other.discard();
                 });
                 skillIndex++;
-                stage=skillIndex<PORTED.length?7:11;ticks=0;
+                stage=skillIndex<PORTED.length?7:15;ticks=0;
+            }
+            case 15->{
+                if(ticks<12)return;
+                action(c,p->prepareSkill(p,Skill.HORIZONTAL_SQUARE));
+                stage=16;ticks=0;
+            }
+            case 16->{
+                var snap=CombatNetwork.snapshot();
+                if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
+                    ||snap.selectedSkill()!=Skill.HORIZONTAL_SQUARE.ordinal()||snap.skillCooldown()!=0)return;
+                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                stage=17;ticks=0;
+            }
+            case 17->{
+                var snap=CombatNetwork.snapshot();
+                if(snap==null||snap.landedHits()!=1)return;
+                action(c,p->{
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null&&mob.getHealth()<targetHealth,"First real strike confirmed");
+                    interruptHealth=mob.getHealth();interruptWear=p.getMainHandItem().getDamageValue();
+                    require(interruptWear==durability+1,"Interrupted fixture began with one genuine hit");
+                    mob.moveTo(p.getX(),p.getY(),p.getZ()+8,180,0);
+                });
+                stage=18;ticks=0;
+            }
+            case 18->{
+                if(ticks<100)return;
+                action(c,p->{
+                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
+                    require(mob!=null&&mob.getHealth()==interruptHealth&&p.getMainHandItem().getDamageValue()==interruptWear,
+                        "Out-of-reach target stops remaining animated strikes");
+                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+                    require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL_SQUARE.ordinal())>0,"Interruption does not refund cooldown");
+                    require(other!=null&&other.getHealth()==100,"No substitute target on interruption");
+                    mob.discard();other.discard();LOG.info("SAO_EF_CHAIN_INTERRUPT_OK");
+                });
+                stage=11;ticks=0;
             }
             case 11->{
                 if(ticks<8)return;
@@ -250,9 +292,9 @@ public final class EpicFightClientProbe {
         var level=p.serverLevel();var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
         var progress=CharacterProgressData.get(level.getServer());
         // Isolated test fixture only: seed mastery for acceptance after the earlier locked-skill check.
-        if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<5)
+        if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<11)
             require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,4000),"Fixture mastery");
-        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=5,"Three skills unlocked");
+        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=11,"All five tested skills unlocked");
         prepareTarget(p);
         var mob=(Husk)level.getEntity(target);require(mob!=null,"Skill target");
         mob.moveTo(p.getX(),p.getY(),p.getZ()+1.25,180,0);
@@ -316,9 +358,9 @@ public final class EpicFightClientProbe {
             require(patch!=null&&patch.isEpicFightMode()&&!patch.getEntityState().inaction(),"Ready for paid skill");
             patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(mob);
         }
-        static boolean skillAction(Minecraft c,Skill skill){
+        static boolean skillAction(Minecraft c,Skill skill,int strike){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
-            var animation=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill);
+            var animation=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
             return patch!=null&&animation!=null&&patch.getAnimator().getPlayer(animation).isPresent();
         }
         static void vanilla(ServerPlayer p){
