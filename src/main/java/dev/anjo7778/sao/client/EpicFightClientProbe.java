@@ -7,6 +7,9 @@ import dev.anjo7778.sao.item.SaoItems;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.CityPlan;
+import dev.anjo7778.sao.simulation.CharacterProgress;
+import dev.anjo7778.sao.simulation.SwordActions;
+import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.*;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -54,10 +57,15 @@ public final class EpicFightClientProbe {
     private static int durability;
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
+    private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL};
+    private static int skillIndex;
+    private static UUID bystander;
+    private static boolean skillVisual,skillPaid,skillConfirmed;
+    private static float skillLoss;
     private EpicFightClientProbe(){}
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        if(!ENABLED||stage==10)return;
+        if(!ENABLED||stage==14)return;
         var c=Minecraft.getInstance();
         if(stage==0&&c.screen instanceof TitleScreen title){
             require(CombatBackend.epicFightLoaded()&&net.neoforged.fml.ModList.get().isLoaded("geckolib"),"Pinned runtime mods must actually load");
@@ -74,7 +82,7 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage<8)return;
+        if(c.screen!=null&&stage<12)return;
         ticks++;
         require(ticks<240,"Epic Fight integration timed out at stage "+stage);
         switch(stage){
@@ -88,7 +96,7 @@ public final class EpicFightClientProbe {
                 if(ticks<24||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
                 require(!HumanoidMotionRenderer.enabled(c.player),"Native player motion must be disabled");
                 var snap=CombatNetwork.snapshot();
-                require(snap==null||!snap.available(),"No native player combat snapshot");
+                require(snap!=null&&snap.available()&&snap.pose()==0&&snap.combo()==0,"Skill snapshot has no native player animation/attack state");
                 require(Access.sword(c),"Steel sword resolved as actual Epic Fight sword capability");
                 previousPose=Access.pose(c);
                 capture(c,"01-epic-fight-idle");
@@ -143,20 +151,71 @@ public final class EpicFightClientProbe {
                 c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=7;ticks=0;
             }
             case 7->{
-                if(ticks<8)return;
-                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_M));
+                if(ticks<12)return;
+                skillVisual=false;skillPaid=false;skillConfirmed=false;
+                action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
             case 8->{
-                if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
-                capture(c,"06-epic-fight-sao-menu");LOG.info("SAO_EF_MENU_OK");
-                c.setScreen(null);action(c,p->Access.vanilla(p));stage=9;ticks=0;
+                var snap=CombatNetwork.snapshot();
+                if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
+                    ||snap.selectedSkill()!=PORTED[skillIndex].ordinal()||snap.skillCooldown()!=0)return;
+                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                stage=9;ticks=0;
             }
             case 9->{
+                Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
+                if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
+                    if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
+                    if(snap.landedHits()==1)skillConfirmed=true;
+                }
+                if(!skillVisual&&Access.skillAction(c,skill)){
+                    skillVisual=true;capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT));
+                }
+                if(ticks<40)return;
+                require(skillVisual&&skillPaid&&skillConfirmed,"Synchronized paid skill, stamina and real hit confirmation: "+skill);
+                action(c,p->{
+                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
+                    require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
+                    require(other.getHealth()==100,"No collateral damage to bystander");
+                    require(p.getMainHandItem().getDamageValue()==durability+1,"Exactly one real weapon wear per paid skill");
+                    var key=new SwordCombatData.Key(false,p.getUUID());
+                    var paid=SwordCombatData.get(level.getServer()).entry(key);
+                    require(paid!=null&&paid.selected()==skill&&paid.clock().cooldowns().get(skill.ordinal())>0,"Paid cooldown and selected skill persisted");
+                    require(!SwordCombat.authorizedPlayerHit(p),"Native attack resolver remains disabled");
+                    skillLoss=targetHealth-mob.getHealth();
+                    float after=mob.getHealth();
+                    SwordCombat.intent(p,4,0);
+                    require(mob.getHealth()==after&&java.util.Objects.equals(paid,SwordCombatData.get(level.getServer()).entry(key)),"Cooldown rejection cannot spend or damage");
+                    LOG.info("SAO_EF_SKILL_{}_OK loss={} wear={}",skill.name(),skillLoss,p.getMainHandItem().getDamageValue()-durability);
+                });
+                stage=10;ticks=0;
+            }
+            case 10->{
+                if(ticks<12)return;
+                action(c,p->{
+                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
+                    require(mob!=null&&other!=null&&Math.abs(mob.getHealth()-(targetHealth-skillLoss))<.0001,"No delayed replay during cooldown");
+                    mob.discard();other.discard();
+                });
+                skillIndex++;
+                stage=skillIndex<PORTED.length?7:11;ticks=0;
+            }
+            case 11->{
+                if(ticks<8)return;
+                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_M));
+                stage=12;ticks=0;
+            }
+            case 12->{
+                if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
+                capture(c,"06-epic-fight-sao-menu");LOG.info("SAO_EF_MENU_OK");
+                c.setScreen(null);action(c,p->Access.vanilla(p));stage=13;ticks=0;
+            }
+            case 13->{
                 if(ticks<30)return;
                 require(!Access.mode(c),"Bridge must not force battle mode every tick");
                 LOG.info("SAO_EF_MODE_TOGGLE_OK");
-                LOG.info("SAO_EF_PROBE_PASS");stage=10;
+                LOG.info("SAO_EF_PROBE_PASS");stage=14;
             }
             default->{}
         }
@@ -186,6 +245,27 @@ public final class EpicFightClientProbe {
         mob.moveTo(p.getX(),p.getY(),p.getZ()+1.6,180,0);
         require(level.addFreshEntity(mob)&&p.hasLineOfSight(mob),"Hostile in reach");
         target=mob.getUUID();
+    }
+    private static void prepareSkill(ServerPlayer p,Skill skill){
+        var level=p.serverLevel();var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
+        var progress=CharacterProgressData.get(level.getServer());
+        // Isolated test fixture only: seed mastery for acceptance after the earlier locked-skill check.
+        if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<5)
+            require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,4000),"Fixture mastery");
+        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=5,"Three skills unlocked");
+        prepareTarget(p);
+        var mob=(Husk)level.getEntity(target);require(mob!=null,"Skill target");
+        mob.moveTo(p.getX(),p.getY(),p.getZ()+1.25,180,0);
+        var other=EntityType.HUSK.create(level);require(other!=null,"Collateral fixture");
+        other.setNoAi(true);other.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        other.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);other.setHealth(100);
+        other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+1.25,180,0);
+        require(level.addFreshEntity(other),"Spawn bystander");bystander=other.getUUID();
+        Access.prepareSkill(p,mob);
+        SwordCombat.intent(p,5,skill.ordinal());
+        var entry=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+        require(entry!=null&&entry.selected()==skill,"Server accepted learned selection");
+        targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
     }
     private static void release(Minecraft c){
         c.options.keyUp.setDown(false);c.options.keySprint.setDown(false);
@@ -229,6 +309,16 @@ public final class EpicFightClientProbe {
             require(patch!=null&&patch.isEpicFightMode()&&patch.getEntityState().canBasicAttack(),"Server battle patch ready");
             patch.setAttackTarget(mob);
             patch.playAnimationSynchronized(yesman.epicfight.gameasset.Animations.SWORD_AUTO1,0);
+        }
+        static void prepareSkill(ServerPlayer p,Husk mob){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null&&patch.isEpicFightMode()&&!patch.getEntityState().inaction(),"Ready for paid skill");
+            patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(mob);
+        }
+        static boolean skillAction(Minecraft c,Skill skill){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            var animation=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill);
+            return patch!=null&&animation!=null&&patch.getAnimator().getPlayer(animation).isPresent();
         }
         static void vanilla(ServerPlayer p){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
