@@ -3,6 +3,7 @@ package dev.anjo7778.sao.client;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.entity.CityNpc;
 import dev.anjo7778.sao.simulation.NpcRoster;
+import dev.anjo7778.sao.simulation.HudLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.gui.GuiGraphics;
@@ -62,14 +63,16 @@ public final class AincradHud {
         int x=9,y=8,w=AincradHealthGauge.width(width);
         String value=number(p.getHealth())+"/"+number(p.getMaxHealth());
         AincradHealthGauge.draw(g,x,y,w,s.name(),s.level(),value,hp,hpTrail,ratio(p.getAbsorptionAmount(),p.getMaxHealth()));
-        int info=y+AincradHealthGauge.height(w)+4;
+        var size=MenuPreferences.hudSize;
+        int info=y+AincradHealthGauge.height(w)+3;
+        int rowStep=size.rowStep;
+        w=HudLayout.statusWidth(w,size);
         if(p.getAbsorptionAmount()>0){
-            small(g,x,info,Math.min(w,150),"ABSORB","+"+number(p.getAbsorptionAmount()),ratio(p.getAbsorptionAmount(),p.getMaxHealth()),AMBER);info+=16;
+            small(g,x,info,w,"ABSORB","+"+number(p.getAbsorptionAmount()),ratio(p.getAbsorptionAmount(),p.getMaxHealth()),AMBER);info+=rowStep;
         }
-        w=Math.min(w,150);
         var combat=dev.anjo7778.sao.network.CombatNetwork.snapshot();
         if(combat!=null&&combat.available()&&combat.owner().equals(p.getUUID())){
-            small(g,x,info,w,"STA",combat.stamina()+"/100",ratio(combat.stamina(),100),combat.stamina()<24?RED:BLUE);info+=16;
+            small(g,x,info,w,"STA",combat.stamina()+"/100",ratio(combat.stamina(),100),combat.stamina()<24?RED:BLUE);info+=rowStep;
             var phase=dev.anjo7778.sao.simulation.SwordActions.Phase.values()[combat.phase()];
             var pose=dev.anjo7778.sao.simulation.SwordPose.kind(combat.pose());
             if(phase==dev.anjo7778.sao.simulation.SwordActions.Phase.WINDUP||phase==dev.anjo7778.sao.simulation.SwordActions.Phase.RECOVERY){
@@ -91,10 +94,10 @@ public final class AincradHud {
         }
         int food=p.getFoodData().getFoodLevel();
         if(food<20){
-            small(g,x,info,w,"HUNGER",food+"/20",ratio(food,20),food<=6?RED:AMBER);info+=16;
+            small(g,x,info,w,"HUNGER",food+"/20",ratio(food,20),food<=6?RED:AMBER);info+=rowStep;
         }
         if(p.getAirSupply()<p.getMaxAirSupply()){
-            small(g,x,info,w,"AIR",Math.max(0,p.getAirSupply())+"/"+p.getMaxAirSupply(),ratio(p.getAirSupply(),p.getMaxAirSupply()),BLUE);info+=16;
+            small(g,x,info,w,"AIR",Math.max(0,p.getAirSupply())+"/"+p.getMaxAirSupply(),ratio(p.getAirSupply(),p.getMaxAirSupply()),BLUE);info+=rowStep;
         }
         if(now<noticeUntil){
             int n=Math.min(w,AincradType.width(c.font,notice)+12);chamfer(g,x,info,n,13,4,DARK);text(g,notice,x+5,info+2,WHITE,n-10);
@@ -103,7 +106,7 @@ public final class AincradHud {
             hotbar(g,width,height,p);
             if(c.hitResult instanceof EntityHitResult hit&&hit.getEntity() instanceof LivingEntity target
                 &&(target instanceof Enemy||target instanceof CityNpc)&&target.isAlive()){
-                int tw=Math.min(150,Math.max(78,width/3)),tx=width-tw-9,ty=36;
+                int tw=HudLayout.targetWidth(width,size),tx=width-tw-9,ty=size==HudLayout.Size.CLASSIC?36:8;
                 boolean resident=target instanceof CityNpc npc&&npc.displayOccupation()!=null;
                 int ph=resident?34:25;
                 chamfer(g,tx,ty,tw,ph,5,PALE);
@@ -153,9 +156,10 @@ public final class AincradHud {
         g.renderItemDecorations(Minecraft.getInstance().font,stack,x,y);
     }
     private static void small(GuiGraphics g,int x,int y,int w,String label,String value,float r,int color){
-        chamfer(g,x,y,w,13,4,PALE);
+        int h=MenuPreferences.hudSize==HudLayout.Size.COMPACT?11:13;
+        chamfer(g,x,y,w,h,3,PALE);
         text(g,label,x+4,y+2,INK,36);int start=x+41,end=x+w-36;
-        if(end>start){g.fill(start,y+5,end,y+9,0xffa1aeb0);g.fill(start,y+5,start+(int)((end-start)*r),y+9,color);}
+        if(end>start){g.fill(start,y+4,end,y+h-3,0xffa1aeb0);g.fill(start,y+4,start+(int)((end-start)*r),y+h-3,color);}
         right(g,value,x+w-5,y+2,INK,33);
     }
     static int healthColor(float hp){return hp<=.30f?RED:hp<=.50f?YELLOW:GREEN;}
