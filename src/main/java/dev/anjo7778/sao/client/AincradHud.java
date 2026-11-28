@@ -76,7 +76,10 @@ public final class AincradHud {
             var phase=dev.anjo7778.sao.simulation.SwordActions.Phase.values()[combat.phase()];
             var pose=dev.anjo7778.sao.simulation.SwordPose.kind(combat.pose());
             if(phase==dev.anjo7778.sao.simulation.SwordActions.Phase.WINDUP||phase==dev.anjo7778.sao.simulation.SwordActions.Phase.RECOVERY){
-                text(g,(pose==null?"":pose.name().replace('_',' ')+" / ")+phase.name(),x+4,info+1,WHITE,w-8);info+=12;
+                var reaction=dev.anjo7778.sao.simulation.DefensiveMotion.decode(combat.reaction(),c.level.getGameTime());
+                boolean stagger=phase==dev.anjo7778.sao.simulation.SwordActions.Phase.RECOVERY
+                    &&reaction!=null&&reaction.reaction()==dev.anjo7778.sao.simulation.DefensiveMotion.Reaction.STAGGER;
+                text(g,stagger?"STAGGER":(pose==null?"":pose.name().replace('_',' ')+" / ")+phase.name(),x+4,info+1,stagger?RED:WHITE,w-8);info+=12;
             }else if(phase!=dev.anjo7778.sao.simulation.SwordActions.Phase.IDLE){
                 text(g,phase.name(),x+4,info+1,WHITE,w-8);info+=12;
             }
