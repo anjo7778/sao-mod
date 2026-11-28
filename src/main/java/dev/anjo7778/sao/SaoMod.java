@@ -65,6 +65,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::playerTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::npcTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.SwordCombat::damage);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::afterDamage);
         NeoForge.EVENT_BUS.addListener(BoarSpawns::tick);
         NeoForge.EVENT_BUS.addListener(RpgEvents::discover);
         NeoForge.EVENT_BUS.addListener(RpgEvents::crafted);
