@@ -49,6 +49,12 @@ public final class SaoItems {
     public static Item raw(dev.anjo7778.sao.simulation.MaterialRules.Material m){return RAW.get(m).get();}
     public static Item refined(dev.anjo7778.sao.simulation.MaterialRules.Material m){return REFINED.get(m).get();}
     public static final Supplier<Item> STEEL_SWORD=ITEMS.register("steel_sword",NativeSteelSword::new);
+    private static final java.util.Map<dev.anjo7778.sao.simulation.SteelWeaponSpec,Supplier<Item>> STEEL_WEAPONS=new java.util.EnumMap<>(dev.anjo7778.sao.simulation.SteelWeaponSpec.class);
+    static{
+        for(var spec:dev.anjo7778.sao.simulation.SteelWeaponSpec.values())
+            STEEL_WEAPONS.put(spec,ITEMS.register(spec.id(),()->new NativeSteelWeapon(spec)));
+    }
+    public static Item steelWeapon(dev.anjo7778.sao.simulation.SteelWeaponSpec spec){return STEEL_WEAPONS.get(spec).get();}
     private SaoItems(){}
     public static void creativeTabs(net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent e){
         if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.INGREDIENTS)){
@@ -58,7 +64,9 @@ public final class SaoItems {
         if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.NATURAL_BLOCKS)){
             e.accept(TIN_ORE.get());e.accept(DEEPSLATE_TIN_ORE.get());EXTRA_BLOCKS.forEach(i->e.accept(i.get()));
         }
-        if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.COMBAT))e.accept(STEEL_SWORD.get());
+        if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.COMBAT)){
+            e.accept(STEEL_SWORD.get());STEEL_WEAPONS.values().forEach(item->e.accept(item.get()));
+        }
     }
     public static void register(IEventBus bus){ITEMS.register(bus);}
 }

@@ -24,7 +24,8 @@ with zipfile.ZipFile(jars[0]) as jar:
     assert json.loads(jar.read(LOCK_PATH)) == lock
     assert "META-INF/neoforge.mods.toml" in jar.namelist()
 pins = {p["project"]: p["version"] for p in lock["mods"]}
-assert pins == {"vu3NZ5Ma": "8HHhJt6i", "8BmcQJ2H": "RVIo5f6E"}
+assert pins == {"vu3NZ5Ma": "8HHhJt6i", "8BmcQJ2H": "RVIo5f6E", "Fsvx2bdR": "ZgAHzqRi", "NfOLe8St": "Uq0vPJIE"}
+assert len(lock["mods"]) == len(pins)
 assert all(p["provider"] == "modrinth" for p in lock["mods"])
 gradle = (ROOT / "build.gradle").read_text()
 for project, version in pins.items():

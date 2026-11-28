@@ -155,6 +155,8 @@ dependencies {
     if (providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false)) {
         localRuntime('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
         localRuntime('maven.modrinth:8BmcQJ2H:RVIo5f6E') { transitive = false }
+        localRuntime('maven.modrinth:Fsvx2bdR:ZgAHzqRi') { transitive = false }
+        localRuntime('maven.modrinth:NfOLe8St:Uq0vPJIE') { transitive = false }
     }
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
@@ -468,3 +470,11 @@ tasks.register('verifyEpicSkillPlan', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.EpicSkillPlanChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyEpicSkillPlan') }
+
+tasks.register('verifySteelWeaponSpec', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.SteelWeaponSpecChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifySteelWeaponSpec') }

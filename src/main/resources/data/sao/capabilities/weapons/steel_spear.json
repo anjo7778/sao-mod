@@ -1,0 +1,9 @@
+{
+  "type": "epicfight:spear",
+  "attributes": {
+    "common": {
+      "impact": 1.15,
+      "max_strikes": 1
+    }
+  }
+}

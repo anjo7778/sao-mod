@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "S",
+    "H"
+  ],
+  "key": {
+    "S": {
+      "item": "sao:steel_ingot"
+    },
+    "H": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "sao:steel_dagger",
+    "count": 1
+  }
+}

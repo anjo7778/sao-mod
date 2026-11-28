@@ -96,5 +96,17 @@
   "skill.sao.vertical_square": "Vertical Square",
   "message.sao.control.epicfight_pending": "This SAO sword skill has not yet been ported to Epic Fight.",
   "message.sao.control.epicfight_controls": "Use Epic Fight's native guard and dodge controls.",
-  "message.sao.control.epicfight_equip": "Enter Epic Fight mode and equip a compatible single sword."
+  "message.sao.control.epicfight_equip": "Enter Epic Fight mode and equip a compatible single sword.",
+  "item.sao.steel_dagger": "Steel Dagger",
+  "tooltip.sao.weapon_family.dagger": "Quick close-range attacks",
+  "item.sao.steel_longsword": "Steel Longsword",
+  "tooltip.sao.weapon_family.longsword": "Versatile balanced sword",
+  "item.sao.steel_greatsword": "Steel Greatsword",
+  "tooltip.sao.weapon_family.greatsword": "Heavy two-handed strikes",
+  "item.sao.steel_spear": "Steel Spear",
+  "tooltip.sao.weapon_family.spear": "Long-reaching thrusts",
+  "tooltip.sao.starter_weapon": "Standard steel equipment",
+  "tooltip.sao.weapon_grip.one_handed": "One-handed",
+  "tooltip.sao.weapon_grip.two_handed": "Two-handed",
+  "tooltip.sao.weapon_grip.versatile": "Versatile grip"
 }

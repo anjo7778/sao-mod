@@ -7,6 +7,8 @@ import dev.anjo7778.sao.item.SaoItems;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.CityPlan;
+import dev.anjo7778.sao.simulation.SteelWeaponSpec;
+import dev.anjo7778.sao.world.WeaponItems;
 import dev.anjo7778.sao.simulation.CharacterProgress;
 import dev.anjo7778.sao.simulation.SwordActions;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
@@ -58,7 +60,10 @@ public final class EpicFightClientProbe {
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
     private static final Skill[] PORTED={Skill.HORIZONTAL,Skill.SLANT,Skill.VERTICAL,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL_SQUARE};
-    private static int skillIndex;
+    private static int skillIndex,weaponIndex;
+    private static long weaponMasteryBefore;
+    private static boolean weaponActionRendered;
+    private static final SteelWeaponSpec[] WEAPONS=SteelWeaponSpec.values();
     private static UUID bystander;
     private static boolean skillVisual,skillPaid,skillConfirmed;
     private static float skillLoss,interruptHealth;
@@ -71,6 +76,8 @@ public final class EpicFightClientProbe {
         var c=Minecraft.getInstance();
         if(stage==0&&c.screen instanceof TitleScreen title){
             require(CombatBackend.epicFightLoaded()&&net.neoforged.fml.ModList.get().isLoaded("geckolib"),"Pinned runtime mods must actually load");
+            require(net.neoforged.fml.ModList.get().isLoaded("parcool")&&net.neoforged.fml.ModList.get().isLoaded("epicparcool"),"Both pinned parkour mods must load");
+            LOG.info("SAO_EF_PARKOUR_STACK_OK");
             require(!Files.exists(c.gameDirectory.toPath().resolve("saves/sao-epic-fight-test")),"Fresh isolated world required");
             c.options.renderDistance().set(6);c.options.simulationDistance().set(5);
             var rules=new GameRules();
@@ -241,7 +248,65 @@ public final class EpicFightClientProbe {
                     require(other!=null&&other.getHealth()==100,"No substitute target on interruption");
                     mob.discard();other.discard();LOG.info("SAO_EF_CHAIN_INTERRUPT_OK");
                 });
-                stage=11;ticks=0;
+                stage=19;ticks=0;
+            }
+            case 19->{
+                if(ticks<12)return;
+                weaponActionRendered=false;
+                action(c,p->{
+                    SteelWeaponSpec spec=WEAPONS[weaponIndex];
+                    prepareTarget(p);
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"New weapon target");
+                    mob.moveTo(p.getX(),p.getY(),p.getZ()+(spec==SteelWeaponSpec.DAGGER?.90:1.35),180,0);
+                    mob.setHealth(2);
+                    var stack=new ItemStack(SaoItems.steelWeapon(spec));
+                    require(WeaponItems.classify(stack)==spec.family&&stack.isDamageableItem(),"Real distinct native weapon");
+                    p.setItemInHand(InteractionHand.MAIN_HAND,stack);
+                    durability=stack.getDamageValue();
+                    weaponMasteryBefore=CharacterProgressData.get(p.serverLevel().getServer())
+                        .state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).masteryExperience(spec.family.mastery);
+                    targetHealth=mob.getHealth();
+                });
+                stage=20;ticks=0;
+            }
+            case 20->{
+                SteelWeaponSpec spec=WEAPONS[weaponIndex];
+                if(ticks<20||!c.player.getMainHandItem().is(SaoItems.steelWeapon(spec)))return;
+                require(Access.weapon(c,spec),"Epic Fight category and actual moveset: "+spec);
+                var model=c.getItemRenderer().getModel(c.player.getMainHandItem(),c.level,c.player,0);
+                require(model.isGui3d()&&model!=c.getModelManager().getMissingModel(),"Actual 3D weapon model: "+spec);
+                capture(c,"weapon-"+spec.id()+"-stance");
+                action(c,p->{
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"New weapon quarry");
+                    Access.weaponAttack(p,mob,spec);
+                });
+                stage=21;ticks=0;
+            }
+            case 21->{
+                if(!weaponActionRendered&&Access.action(c)){
+                    weaponActionRendered=true;capture(c,"weapon-"+WEAPONS[weaponIndex].id()+"-attack");
+                }
+                if(ticks<70)return;
+                require(weaponActionRendered,"Real synchronized family attack animation");
+                action(c,p->{
+                    SteelWeaponSpec spec=WEAPONS[weaponIndex];
+                    var state=CharacterProgressData.get(p.serverLevel().getServer())
+                        .state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID()));
+                    require(state.masteryExperience(spec.family.mastery)>weaponMasteryBefore,"Real kill earns correct distinct mastery: "+spec);
+                    require(p.getMainHandItem().getDamageValue()==durability+1,"Real weapon durability: "+spec);
+                    require(!SwordCombat.authorizedPlayerHit(p),"No duplicate native sword attack");
+                    LOG.info("SAO_EF_WEAPON_{}_OK",spec.name());
+                });
+                stage=22;ticks=0;
+            }
+            case 22->{
+                if(ticks<12)return;
+                weaponIndex++;
+                if(weaponIndex<WEAPONS.length){stage=19;ticks=0;}
+                else{
+                    action(c,p->p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(SaoItems.STEEL_SWORD.get())));
+                    stage=11;ticks=0;
+                }
             }
             case 11->{
                 if(ticks<8)return;
@@ -362,6 +427,22 @@ public final class EpicFightClientProbe {
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
             var animation=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
             return patch!=null&&animation!=null&&patch.getAnimator().getPlayer(animation).isPresent();
+        }
+        static boolean weapon(Minecraft c,SteelWeaponSpec spec){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            if(patch==null)return false;
+            var cap=patch.getHoldingItemCapability(InteractionHand.MAIN_HAND);
+            var category=yesman.epicfight.world.capabilities.item.CapabilityItem.WeaponCategories.valueOf(spec.family.name());
+            return cap.getWeaponCategory()==category&&!cap.getAutoAttackMotion(patch).isEmpty();
+        }
+        static void weaponAttack(ServerPlayer p,Husk mob,SteelWeaponSpec spec){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null&&patch.isEpicFightMode()&&patch.getEntityState().canBasicAttack(),"Ready for family attack");
+            var cap=patch.getHoldingItemCapability(InteractionHand.MAIN_HAND);
+            require(cap.getWeaponCategory()==yesman.epicfight.world.capabilities.item.CapabilityItem.WeaponCategories.valueOf(spec.family.name()),"Server weapon category");
+            var moves=cap.getAutoAttackMotion(patch);
+            require(!moves.isEmpty(),"Real family moveset");
+            patch.setAttackTarget(mob);patch.playAnimationSynchronized(moves.getFirst(),0);
         }
         static void vanilla(ServerPlayer p){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
