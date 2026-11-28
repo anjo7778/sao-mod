@@ -419,3 +419,11 @@ tasks.register('verifyHudLayout', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.HudLayoutChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyHudLayout') }
+
+tasks.register('verifyArticulatedMotion', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.ArticulatedMotionChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyArticulatedMotion') }
