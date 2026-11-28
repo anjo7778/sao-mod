@@ -5,6 +5,7 @@ import dev.anjo7778.sao.item.SaoItems;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.CityPlan;
 import dev.anjo7778.sao.simulation.HumanoidMotion;
+import dev.anjo7778.sao.simulation.HudLayout;
 import dev.anjo7778.sao.world.ExpeditionGround;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -47,7 +48,7 @@ public final class MotionClientProbe {
     private static boolean airborne,landed;
     private MotionClientProbe(){}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        if(!ENABLED||phase==10)return;
+        if(!ENABLED||phase==15)return;
         var c=Minecraft.getInstance();
         if(phase==0&&c.screen instanceof TitleScreen title){
             require(!Files.exists(c.gameDirectory.toPath().resolve("saves/sao-motion-test")),"Fresh isolated world required");
@@ -62,7 +63,7 @@ public final class MotionClientProbe {
             phase=1;return;
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
-        if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null)return;
+        if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null&&phase<11)return;
         ticks++;
         if(phase==1){
             var profile=ProfileNetwork.clientSnapshot();
@@ -74,7 +75,12 @@ public final class MotionClientProbe {
         switch(phase){
             case 2->{
                 if(ticks<24||!c.player.onGround()||!seen.contains(IDLE))return;
+                require(AincradHud.active()&&MenuPreferences.hudSize==HudLayout.Size.COMPACT,"Default compact HUD active");
+                int screen=c.getWindow().getGuiScaledWidth(),gauge=AincradHealthGauge.width(screen);
+                require(gauge<=Math.ceil(HudLayout.width(screen,HudLayout.Size.CLASSIC)*.68),"Compact HUD footprint");
                 origin=c.player.position();capture(c,"01-idle-sword");
+                capture(c,"07-compact-hud-full");requireGaugeColor(c,"07-compact-hud-full",AincradHud.GREEN);
+                LOG.info("SAO_MOTION_HUD_COMPACT_OK width={} screen={}",gauge,screen);
                 release(c);c.options.keyUp.setDown(true);phase=3;ticks=0;
             }
             case 3->{
@@ -115,11 +121,75 @@ public final class MotionClientProbe {
                 LOG.info("SAO_MOTION_AIR_AND_LAND_OK");
                 release(c);
                 c.options.setCameraType(CameraType.FIRST_PERSON);
-                capture(c,"06-first-person");
-                LOG.info("SAO_MOTION_PROBE_PASS");phase=10;
+                action(c,p->{p.setHealth(5);p.getFoodData().setFoodLevel(6);p.getFoodData().setSaturation(0);});
+                phase=10;ticks=0;
+            }
+            case 10->{
+                if(ticks<24||c.player.getHealth()>6||c.player.getFoodData().getFoodLevel()>6)return;
+                capture(c,"06-first-person");capture(c,"08-compact-hud-low");
+                requireGaugeColor(c,"08-compact-hud-low",AincradHud.RED);
+                LOG.info("SAO_MOTION_HUD_LOW_OK");
+                c.setScreen(new AincradMenu());phase=11;ticks=0;
+            }
+            case 11->{
+                if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
+                clickMenu(c,92,167);phase=12;ticks=0;
+            }
+            case 12->{
+                if(ticks<8)return;
+                clickMenu(c,294,170);
+                require(MenuPreferences.hudSize==HudLayout.Size.STANDARD,"Select Standard through Controls");
+                requireSavedSize("STANDARD");
+                phase=13;ticks=0;
+            }
+            case 13->{
+                if(ticks<10)return;
+                capture(c,"09-hud-size-controls");
+                clickMenu(c,294,170);
+                require(MenuPreferences.hudSize==HudLayout.Size.CLASSIC,"Select Classic through Controls");
+                requireSavedSize("CLASSIC");
+                c.setScreen(null);phase=14;ticks=0;
+            }
+            case 14->{
+                if(ticks<14)return;
+                require(AincradHealthGauge.width(c.getWindow().getGuiScaledWidth())>
+                    HudLayout.width(c.getWindow().getGuiScaledWidth(),HudLayout.Size.COMPACT),"Classic size larger");
+                capture(c,"10-classic-hud-low");
+                MenuPreferences.cycle(5);
+                require(MenuPreferences.hudSize==HudLayout.Size.COMPACT,"Cycle returns to compact");
+                requireSavedSize("COMPACT");
+                LOG.info("SAO_MOTION_HUD_SIZE_OK");
+                LOG.info("SAO_MOTION_PROBE_PASS");phase=15;
             }
             default->{}
         }
+    }
+    private static void clickMenu(Minecraft c,double x,double y){
+        require(c.screen instanceof AincradMenu,"Controls menu missing");
+        int w=c.getWindow().getGuiScaledWidth(),h=c.getWindow().getGuiScaledHeight();
+        double scale=Math.max(.1,Math.min(1.15,Math.min(w*.90/AincradMenu.W,h*.74/AincradMenu.H)));
+        require(c.screen.mouseClicked((w-AincradMenu.W*scale)/2+x*scale,
+            (h-AincradMenu.H*scale)/2+Math.min(10,h*.035)+y*scale,0),"HUD Controls click "+x+","+y);
+    }
+    private static void requireSavedSize(String expected){
+        var path=net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("sao-menu.properties");
+        var properties=new java.util.Properties();
+        try(var input=Files.newInputStream(path)){properties.load(input);}
+        catch(Exception ex){throw new IllegalStateException(ex);}
+        require(expected.equals(properties.getProperty("hudSize")),"HUD size persists");
+    }
+    private static void requireGaugeColor(Minecraft c,String name,int color){
+        try{
+            var image=javax.imageio.ImageIO.read(c.gameDirectory.toPath().resolve("motion-probe/"+name+".png").toFile());
+            double sx=image.getWidth()/(double)c.getWindow().getGuiScaledWidth(),sy=image.getHeight()/(double)c.getWindow().getGuiScaledHeight();
+            int count=0;
+            for(int y=(int)(21*sy);y<Math.min(image.getHeight(),(int)(29*sy));y++)
+                for(int x=(int)(16*sx);x<Math.min(image.getWidth(),(int)((9+AincradHealthGauge.width(c.getWindow().getGuiScaledWidth())-8)*sx));x++){
+                    int v=image.getRGB(x,y);
+                    if(Math.abs((v>>16&255)-(color>>16&255))<=12&&Math.abs((v>>8&255)-(color>>8&255))<=12&&Math.abs((v&255)-(color&255))<=12)count++;
+                }
+            require(count>=10,"Actual "+name+" gauge color not rendered: "+count);
+        }catch(java.io.IOException ex){throw new IllegalStateException(ex);}
     }
     private static void release(Minecraft c){
         for(var key:new net.minecraft.client.KeyMapping[]{c.options.keyUp,c.options.keyDown,c.options.keyLeft,
