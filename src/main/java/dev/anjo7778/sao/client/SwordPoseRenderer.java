@@ -3,6 +3,7 @@ package dev.anjo7778.sao.client;
 import dev.anjo7778.sao.entity.CityNpc;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.SwordPose;
+import dev.anjo7778.sao.simulation.DefensiveMotion;
 import dev.anjo7778.sao.simulation.WeaponRules;
 import dev.anjo7778.sao.world.WeaponItems;
 import net.minecraft.client.Minecraft;
@@ -19,17 +20,33 @@ public final class SwordPoseRenderer {
     private SwordPoseRenderer(){}
     public static void markGlowing(LivingEntity actor){GLOW_RENDERED.put(actor,actor.tickCount);}
     public static boolean glowRendered(LivingEntity actor){return GLOW_RENDERED.getOrDefault(actor,-100)==actor.tickCount;}
+    public static int stamp(LivingEntity actor){
+        if(actor instanceof CityNpc npc)return npc.combatPose();
+        if(actor==Minecraft.getInstance().player){
+            var snapshot=CombatNetwork.snapshot();
+            if(snapshot!=null&&snapshot.available()&&snapshot.owner().equals(actor.getUUID()))return snapshot.pose();
+        }
+        return 0;
+    }
+    public static DefensiveMotion.Hit reaction(LivingEntity actor){
+        int stamp=0;
+        if(actor instanceof CityNpc npc)stamp=npc.reactionPose();
+        else if(actor==Minecraft.getInstance().player){
+            var s=CombatNetwork.snapshot();
+            if(s!=null&&s.owner().equals(actor.getUUID()))stamp=s.reaction();
+        }
+        return DefensiveMotion.decode(stamp,actor.level().getGameTime());
+    }
+    public static DefensiveMotion.Direction dodgeDirection(LivingEntity actor){
+        int stamp=stamp(actor);var kind=SwordPose.kind(stamp);
+        if(kind==null||SwordPose.age(stamp,actor.level().getGameTime())<0)return null;
+        return DefensiveMotion.dodgeDirection(kind);
+    }
     public static SwordPose.Frame frame(LivingEntity actor,float partial){
         if(!actor.isAlive()||actor.isUsingItem()
             ||WeaponItems.classify(actor.getMainHandItem())!=WeaponRules.Family.SWORD
             ||WeaponItems.resolve(actor.getMainHandItem(),actor.getOffhandItem()).style()!=WeaponRules.Style.SINGLE)return null;
-        int stamp;
-        if(actor instanceof CityNpc npc)stamp=npc.combatPose();
-        else if(actor==Minecraft.getInstance().player){
-            var snapshot=CombatNetwork.snapshot();
-            if(snapshot==null||!snapshot.available()||!snapshot.owner().equals(actor.getUUID()))return null;
-            stamp=snapshot.pose();
-        }else return null;
+        int stamp=stamp(actor);
         int age=SwordPose.age(stamp,actor.level().getGameTime());
         if(age<0)return null;
         return SwordPose.sample(SwordPose.kind(stamp),age+Math.max(0,Math.min(1,partial)));
