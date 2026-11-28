@@ -8,7 +8,8 @@
     "ModelPartGestureMixin",
     "FirstPersonSwordMixin",
     "NativeViewMotionMixin",
-    "ArticulatedHandMixin"
+    "ArticulatedHandMixin",
+    "SkillWeaponLightMixin"
   ],
   "injectors": {
     "defaultRequire": 1
