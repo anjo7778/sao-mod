@@ -15,7 +15,10 @@ public final class SwordPose {
         VERTICAL(10,28,-2.90f,.04f,.06f,-.25f,.02f,-.12f),
         SONIC_LEAP(9,29,-.95f,-.25f,.08f,-1.58f,.05f,.02f),
         HORIZONTAL_SQUARE(8,68,-1.05f,-1.10f,.40f,-1.10f,1.10f,-.55f),
-        VERTICAL_SQUARE(10,72,-2.30f,-.65f,.45f,-.45f,.60f,-.45f);
+        VERTICAL_SQUARE(10,72,-2.30f,-.65f,.45f,-.45f,.60f,-.45f),
+        DODGE_LEFT(3,18,-.75f,-.45f,.50f,-.90f,-.25f,.40f),
+        DODGE_RIGHT(3,18,-.75f,.45f,-.30f,-.90f,.25f,-.20f),
+        DODGE_FORWARD(3,18,-.95f,0,.20f,-1.15f,0,.10f);
         public final int impact,duration;
         final float wx,wy,wz,hx,hy,hz;
         Kind(int impact,int duration,float wx,float wy,float wz,float hx,float hy,float hz){
