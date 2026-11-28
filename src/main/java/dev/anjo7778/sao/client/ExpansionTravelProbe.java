@@ -5,6 +5,12 @@ import dev.anjo7778.sao.world.ExpansionPersistenceProbe;
 import dev.anjo7778.sao.world.FloorTravel;
 import dev.anjo7778.sao.world.SaoWorldData;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import java.nio.file.Files;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -21,7 +27,9 @@ public final class ExpansionTravelProbe {
     private static final boolean ENABLED=Boolean.getBoolean("sao.expansionTravelProbe");
     private static CompletableFuture<Void> pending;
     private static int stage,ticks;
-    private static boolean opened;
+    private static boolean opened, confirmedBackupWarning;
+    private static Screen lastScreen;
+    private static int screenTicks;
     private ExpansionTravelProbe(){}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==4)return;
@@ -34,6 +42,36 @@ public final class ExpansionTravelProbe {
             });
             return;
         }
+        // The client is opening a disposable copy of the dedicated-server fixture.
+        // A custom-world backup prompt is normal here; do not bypass unrelated errors,
+        // safe mode, version downgrade warnings or the actual travel assertions.
+        if(opened&&c.screen!=null){
+            Screen screen=c.screen;
+            if(screen!=lastScreen){
+                lastScreen=screen;screenTicks=0;
+                LOG.info("SAO_EXPANSION_SCREEN {} title={}",screen.getClass().getName(),screen.getTitle().getString());
+            }
+            if(!confirmedBackupWarning&&screen instanceof BackupConfirmScreen&&
+                (key(screen.getTitle(),"selectWorld.backupQuestion.experimental")||
+                 key(screen.getTitle(),"selectWorld.backupQuestion.customized"))){
+                for(var child:screen.children())if(child instanceof Button button&&button.active&&button.visible&&
+                    key(button.getMessage(),"selectWorld.backupJoinSkipButton")){
+                    confirmedBackupWarning=true;
+                    LOG.info("SAO_EXPANSION_FIXTURE_BACKUP_PROMPT_CONFIRMED");
+                    button.onPress();return;
+                }
+            }
+            if(++screenTicks==200){
+                LOG.warn("SAO_EXPANSION_SCREEN_WAIT stage={} title={} buttons={}",stage,screen.getTitle().getString(),
+                    screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                        .map(button->button.getMessage().getString()).toList());
+                try{
+                    var target=c.gameDirectory.toPath().resolve("logs/expansion-screen-stage-"+stage+".png");
+                    Files.createDirectories(target.getParent());
+                    try(var img=Screenshot.takeScreenshot(c.getMainRenderTarget())){img.writeToFile(target);}
+                }catch(Exception ex){LOG.warn("Expansion screen evidence capture failed",ex);}
+            }
+        }else{lastScreen=null;screenTicks=0;}
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null)return;
         if(++ticks<40)return;
@@ -82,6 +120,9 @@ public final class ExpansionTravelProbe {
         pending=CompletableFuture.runAsync(()->{
             var p=server.getPlayerList().getPlayer(id);require(p!=null,"Actual player missing");a.accept(p);
         },server::execute);
+    }
+    private static boolean key(net.minecraft.network.chat.Component value,String key){
+        return value.getContents() instanceof TranslatableContents contents&&contents.getKey().equals(key);
     }
     private static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 }

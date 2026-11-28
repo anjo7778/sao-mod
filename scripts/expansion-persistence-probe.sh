@@ -62,7 +62,7 @@ after=$(sha256sum "$negative/data/sao_world.dat" | cut -d' ' -f1)
 test "$before" = "$after"
 printf '%s\n' 'SAO_EXPANSION_REMOVAL_REJECTED_OK saved progression unchanged' | tee "$out/removal-result.txt"
 cp -a "$world" "$client/saves/mts-expansion-test"
-printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:4' 'simulationDistance:4' 'maxFps:30' 'tutorialStep:none' > "$client/options.txt"
+printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:4' 'simulationDistance:5' 'maxFps:30' 'tutorialStep:none' > "$client/options.txt"
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
 log="$out/travel.log"
 setsid bash ./gradlew --no-daemon --no-configuration-cache runExpansionTravelProbe > "$log" 2>&1 &
