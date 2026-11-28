@@ -1,0 +1,238 @@
+package dev.anjo7778.sao.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.logging.LogUtils;
+import dev.anjo7778.sao.compat.CombatBackend;
+import dev.anjo7778.sao.item.SaoItems;
+import dev.anjo7778.sao.network.CombatNetwork;
+import dev.anjo7778.sao.network.ProfileNetwork;
+import dev.anjo7778.sao.simulation.CityPlan;
+import dev.anjo7778.sao.world.*;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Husk;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.*;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import java.nio.file.Files;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/** Opt-in fresh-world integration probe. No test classes in the release JAR.
+ * This verifies a real Epic Fight attack, not an animation plus an independent hit. */
+@EventBusSubscriber(modid="sao",value=Dist.CLIENT)
+public final class EpicFightClientProbe {
+    private static final Logger LOG=LogUtils.getLogger();
+    private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
+    private static int stage,ticks;
+    private static CompletableFuture<Void> pending;
+    private static Vec3 origin;
+    private static String previousPose;
+    private static UUID target;
+    private static float targetHealth;
+    private static int durability;
+    private static boolean actionRendered;
+    private static SwordCombatData.Entry beforeClock;
+    private EpicFightClientProbe(){}
+
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event){
+        if(!ENABLED||stage==10)return;
+        var c=Minecraft.getInstance();
+        if(stage==0&&c.screen instanceof TitleScreen title){
+            require(CombatBackend.epicFightLoaded()&&net.neoforged.fml.ModList.get().isLoaded("geckolib"),"Pinned runtime mods must actually load");
+            require(!Files.exists(c.gameDirectory.toPath().resolve("saves/sao-epic-fight-test")),"Fresh isolated world required");
+            c.options.renderDistance().set(6);c.options.simulationDistance().set(5);
+            var rules=new GameRules();
+            rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false,null);
+            rules.getRule(GameRules.RULE_DAYLIGHT).set(false,null);
+            var preset=ResourceKey.create(Registries.WORLD_PRESET,ResourceLocation.fromNamespaceAndPath("sao","aincrad"));
+            c.createWorldOpenFlows().createFreshLevel("sao-epic-fight-test",
+                new LevelSettings("SAO Epic Fight integration",GameType.SURVIVAL,false,Difficulty.NORMAL,true,rules,WorldDataConfiguration.DEFAULT),
+                new WorldOptions(42L,true,false),access->access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(preset).createWorldDimensions(),title);
+            stage=1;return;
+        }
+        if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
+        if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
+        if(c.screen!=null&&stage<8)return;
+        ticks++;
+        require(ticks<240,"Epic Fight integration timed out at stage "+stage);
+        switch(stage){
+            case 1->{
+                var profile=ProfileNetwork.clientSnapshot();
+                if(ticks<80||profile==null||!profile.available()||!Access.mode(c))return;
+                action(c,EpicFightClientProbe::setup);
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=2;ticks=0;
+            }
+            case 2->{
+                if(ticks<24||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
+                require(!HumanoidMotionRenderer.enabled(c.player),"Native player motion must be disabled");
+                var snap=CombatNetwork.snapshot();
+                require(snap==null||!snap.available(),"No native player combat snapshot");
+                require(Access.sword(c),"Steel sword resolved as actual Epic Fight sword capability");
+                previousPose=Access.pose(c);
+                capture(c,"01-epic-fight-idle");
+                LOG.info("SAO_EF_OWNER_OK");
+                origin=c.player.position();release(c);c.options.keyUp.setDown(true);stage=3;ticks=0;
+            }
+            case 3->{
+                if(ticks<22||c.player.position().distanceTo(origin)<1)return;
+                require(!Access.pose(c).equals(previousPose),"Actual animated skeleton changes while walking");
+                capture(c,"02-epic-fight-walk");LOG.info("SAO_EF_WALK_OK");
+                origin=c.player.position();previousPose=Access.pose(c);
+                c.options.keySprint.setDown(true);stage=4;ticks=0;
+            }
+            case 4->{
+                if(ticks<18||c.player.position().distanceTo(origin)<1||!c.player.isSprinting())return;
+                require(!Access.pose(c).equals(previousPose),"Actual animated skeleton changes while sprinting");
+                capture(c,"03-epic-fight-run");LOG.info("SAO_EF_RUN_OK");
+                release(c);c.options.setCameraType(CameraType.FIRST_PERSON);
+                action(c,EpicFightClientProbe::prepareTarget);
+                stage=5;ticks=0;
+            }
+            case 5->{
+                if(ticks<24)return;
+                capture(c,"04-epic-fight-first-person-idle");
+                action(c,p->{
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"Quarry present");
+                    targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
+                    var key=new SwordCombatData.Key(false,p.getUUID());
+                    beforeClock=SwordCombatData.get(p.serverLevel().getServer()).entry(key);
+                    SwordCombat.intent(p,4,0);
+                    require(java.util.Objects.equals(beforeClock,SwordCombatData.get(p.serverLevel().getServer()).entry(key)),"Legacy packet must not spend native stamina or arm an attack");
+                    require(mob.getHealth()==targetHealth,"No legacy hit");
+                    Access.attack(p,mob);
+                });
+                stage=6;ticks=0;
+            }
+            case 6->{
+                if(!actionRendered&&Access.action(c)){
+                    actionRendered=true;capture(c,"05-epic-fight-first-person-action");
+                }
+                if(ticks<45)return;
+                require(actionRendered,"Synchronized Epic Fight action reached the client");
+                action(c,p->{
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null&&mob.getHealth()<targetHealth,"Epic Fight must deal actual damage through its attack animation");
+                    require(p.getMainHandItem().getDamageValue()>durability,"Actual weapon wear");
+                    var key=new SwordCombatData.Key(false,p.getUUID());
+                    require(java.util.Objects.equals(beforeClock,SwordCombatData.get(p.serverLevel().getServer()).entry(key)),"No second native attack ledger");
+                    require(!SwordCombat.authorizedPlayerHit(p),"Native charge override disabled");
+                    LOG.info("SAO_EF_ATTACK_OK loss={} wear={}",targetHealth-mob.getHealth(),p.getMainHandItem().getDamageValue()-durability);
+                    mob.discard();
+                });
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=7;ticks=0;
+            }
+            case 7->{
+                if(ticks<8)return;
+                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_M));
+                stage=8;ticks=0;
+            }
+            case 8->{
+                if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
+                capture(c,"06-epic-fight-sao-menu");LOG.info("SAO_EF_MENU_OK");
+                c.setScreen(null);action(c,p->Access.vanilla(p));stage=9;ticks=0;
+            }
+            case 9->{
+                if(ticks<30)return;
+                require(!Access.mode(c),"Bridge must not force battle mode every tick");
+                LOG.info("SAO_EF_MODE_TOGGLE_OK");
+                LOG.info("SAO_EF_PROBE_PASS");stage=10;
+            }
+            default->{}
+        }
+    }
+    private static void setup(ServerPlayer p){
+        var level=p.serverLevel();level.setDayTime(4000);
+        int x=CityPlan.half(1)+58,z=0;
+        for(int cx=(x-12)>>4;cx<=(x+12)>>4;cx++)for(int cz=(z-4)>>4;cz<=(z+36)>>4;cz++)level.getChunk(cx,cz);
+        var start=ExpeditionGround.walkable(level,1,x,z);require(start!=null,"Fixture ground");
+        int y=start.getY();
+        for(int dx=-12;dx<=12;dx++)for(int dz=-4;dz<=36;dz++){
+            var at=new BlockPos(x+dx,y,z+dz);
+            level.setBlock(at.below(),Blocks.STONE.defaultBlockState(),2);
+            for(int dy=0;dy<3;dy++)level.setBlock(at.above(dy),Blocks.AIR.defaultBlockState(),2);
+        }
+        require(p.teleportTo(level,x+.5,y,z+.5,Set.of(),0,0),"Place on test lane");
+        p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(SaoItems.STEEL_SWORD.get()));
+        p.getFoodData().setFoodLevel(20);
+    }
+    private static void prepareTarget(ServerPlayer p){
+        var level=p.serverLevel();
+        p.setSprinting(false);p.setDeltaMovement(Vec3.ZERO);
+        require(p.teleportTo(level,p.getX(),p.getY(),p.getZ(),Set.of(),0,0),"Face the target");
+        var mob=EntityType.HUSK.create(level);require(mob!=null,"Real hostile fixture");
+        mob.setNoAi(true);mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);mob.setHealth(100);
+        mob.moveTo(p.getX(),p.getY(),p.getZ()+1.6,180,0);
+        require(level.addFreshEntity(mob)&&p.hasLineOfSight(mob),"Hostile in reach");
+        target=mob.getUUID();
+    }
+    private static void release(Minecraft c){
+        c.options.keyUp.setDown(false);c.options.keySprint.setDown(false);
+    }
+    private static void action(Minecraft c,java.util.function.Consumer<ServerPlayer> a){
+        var server=c.getSingleplayerServer();var uuid=c.player.getUUID();
+        pending=CompletableFuture.runAsync(()->{var p=server.getPlayerList().getPlayer(uuid);require(p!=null,"Player missing");a.accept(p);},server::execute);
+    }
+    private static void capture(Minecraft c,String name){
+        try{
+            var dir=c.gameDirectory.toPath().resolve("epic-fight-probe");Files.createDirectories(dir);
+            try(var img=Screenshot.takeScreenshot(c.getMainRenderTarget())){img.writeToFile(dir.resolve(name+".png"));}
+        }catch(Exception ex){throw new IllegalStateException(ex);}
+    }
+    private static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
+
+    /** Separate optional API linkage, loaded only by the explicitly enabled probe. */
+    private static final class Access {
+        static boolean mode(Minecraft c){
+            var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            return p!=null&&p.isEpicFightMode();
+        }
+        static String pose(Minecraft c){
+            var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            require(p!=null,"Local player patch");
+            var pose=p.getAnimator().getPose(.5f);
+            require(pose.getJointTransformData().size()>=8,"Actually sampled skeletal animation");
+            return pose.toString();
+        }
+        static boolean sword(Minecraft c){
+            var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            return p!=null&&p.getHoldingItemCapability(InteractionHand.MAIN_HAND).getWeaponCategory()
+                ==yesman.epicfight.world.capabilities.item.CapabilityItem.WeaponCategories.SWORD;
+        }
+        static boolean action(Minecraft c){
+            var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            return p!=null&&p.getEntityState().inaction();
+        }
+        static void attack(ServerPlayer p,Husk mob){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null&&patch.isEpicFightMode()&&patch.getEntityState().canBasicAttack(),"Server battle patch ready");
+            patch.setAttackTarget(mob);
+            patch.playAnimationSynchronized(yesman.epicfight.gameasset.Animations.SWORD_AUTO1,0);
+        }
+        static void vanilla(ServerPlayer p){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null,"Server patch");patch.toVanillaMode(true);
+        }
+    }
+}
