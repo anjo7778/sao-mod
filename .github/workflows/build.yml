@@ -79,6 +79,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Prepare expansion graphical acceptance
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') == '' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+
+      - name: Require real expansion save, reopen and player travel
+        timeout-minutes: 20
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/expansion-persistence-probe.sh
+
+      - name: Upload expansion evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-expansion-evidence-${{ github.run_number }}
+          path: |
+            build/expansion-probe/
+            run-expansion-persistence/logs/
+            run-expansion-persistence/crash-reports/
+            run-expansion-travel/logs/
+            run-expansion-travel/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:

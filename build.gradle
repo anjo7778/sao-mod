@@ -102,6 +102,21 @@ neoForge {
             systemProperty 'sao.epicFightProbe', 'true'
         }
 
+        expansionPersistenceProbe {
+            server()
+            gameDirectory = project.file('run-expansion-persistence')
+            programArgument '--nogui'
+            systemProperty 'sao.expansionPhase', providers.gradleProperty('expansionPhase').getOrElse('off')
+        }
+
+        expansionTravelProbe {
+            client()
+            gameDirectory = project.file('run-expansion-travel')
+            programArgument '--quickPlaySingleplayer'
+            programArgument 'mts-expansion-test'
+            systemProperty 'sao.expansionTravelProbe', 'true'
+        }
+
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -485,3 +500,6 @@ tasks.register('verifyFloorContent', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.FloorContentChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyFloorContent') }
+
+// These intentionally privileged disposable-world fixtures never ship in the mod.
+tasks.named('jar') { exclude('**/ExpansionPersistenceProbe*.class', '**/ExpansionTravelProbe*.class') }
