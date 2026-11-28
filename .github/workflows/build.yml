@@ -50,6 +50,35 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      # A dependency-bearing preview is never published from compilation alone.
+      - name: Verify packaged dependency lock and publisher metadata
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        run: python3 scripts/verify-preview-lock.py
+
+      - name: Prepare Epic Fight graphical acceptance
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+
+      - name: Require real Epic Fight client acceptance before publishing preview
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        timeout-minutes: 15
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/epic-fight-probe.sh
+
+      - name: Upload Epic Fight preview evidence
+        if: ${{ always() && hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-epic-fight-preview-evidence-${{ github.run_number }}
+          path: |
+            build/epic-fight-probe/
+            run-epic-fight/epic-fight-probe/
+            run-epic-fight/logs/
+            run-epic-fight/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Upload mod JAR
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
