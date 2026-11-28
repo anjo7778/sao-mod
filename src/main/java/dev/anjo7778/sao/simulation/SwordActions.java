@@ -124,10 +124,12 @@ public final class SwordActions {
         stamina-=GUARD_COST;landedHits=0;pose=SwordPose.Kind.GUARD;phase=Phase.GUARD;start=now;activeAt=now+8;end=activeAt+6;
         counterUntil=-1;breakCombo();return true;
     }
-    public boolean dodge(long now){
+    public boolean dodge(long now){return dodge(now,0);}
+    public boolean dodge(long now,int direction){
         advance(now);
-        if(phase!=Phase.IDLE||stamina<DODGE_COST)return false;
-        stamina-=DODGE_COST;landedHits=0;pose=SwordPose.Kind.DODGE;phase=Phase.DODGE;start=now;activeAt=now+5;end=activeAt+13;
+        var d=DefensiveMotion.direction(direction);
+        if(d==null||phase!=Phase.IDLE||stamina<DODGE_COST)return false;
+        stamina-=DODGE_COST;landedHits=0;pose=DefensiveMotion.dodgeKind(d);phase=Phase.DODGE;start=now;activeAt=now+5;end=activeAt+13;
         counterUntil=-1;breakCombo();return true;
     }
     /** Caller validates source type, direction, equipment and real dodge displacement. */
@@ -172,6 +174,12 @@ public final class SwordActions {
         clock.globalSkillReady=now+Math.max(0,saved.globalCooldown()-elapsed);
         for(var skill:Skill.values())clock.skillReady[skill.ordinal()]=now+Math.max(0,saved.cooldowns().get(skill.ordinal())-elapsed);
         return clock;
+    }
+    /** A confirmed heavy hit interrupts unfinished strikes; never refunds cost or cooldown. */
+    public void stagger(long now){
+        advance(now);
+        phase=Phase.RECOVERY;end=Math.max(end,now+12);
+        claimTick=-1;counterUntil=-1;pose=null;breakCombo();landedHits=0;
     }
     /** Cancel without refunding the cost or resetting recovery or skill cooldowns. */
     public void cancel(long now){
