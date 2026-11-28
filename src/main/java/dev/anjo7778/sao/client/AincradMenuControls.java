@@ -57,6 +57,7 @@ public final class AincradMenuControls {
     }
     private static void open(Minecraft c){
         latched=true;armed=false;
+        LocalTestCapture.trigger("menu");
         c.setScreen(new AincradMenu());
         ProfileNetwork.request();
     }
@@ -107,7 +108,7 @@ public final class AincradMenuControls {
             else if(dodge){
                 int direction=c.options.keyLeft.isDown()?1:c.options.keyRight.isDown()?2:c.options.keyUp.isDown()?3:0;
                 CombatNetwork.intent(1,direction);lastCombat=ticks;
-            }else if(skill){CombatNetwork.intent(4,0);lastCombat=ticks;}
+            }else if(skill){LocalTestCapture.trigger("skill");CombatNetwork.intent(4,0);lastCombat=ticks;}
         }
         boolean both=chord(c);
         if(!both){armed=false;latched=false;}
