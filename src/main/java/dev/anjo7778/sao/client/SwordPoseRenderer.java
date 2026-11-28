@@ -15,7 +15,10 @@ import net.minecraft.world.entity.LivingEntity;
 /** Original client pose curves driven only by synchronized server action stamps.
  * Rendering never changes collision, damage, inventory or action timing. */
 public final class SwordPoseRenderer {
+    private static final java.util.Map<LivingEntity,Integer> GLOW_RENDERED=new java.util.WeakHashMap<>();
     private SwordPoseRenderer(){}
+    public static void markGlowing(LivingEntity actor){GLOW_RENDERED.put(actor,actor.tickCount);}
+    public static boolean glowRendered(LivingEntity actor){return GLOW_RENDERED.getOrDefault(actor,-100)==actor.tickCount;}
     public static SwordPose.Frame frame(LivingEntity actor,float partial){
         if(!actor.isAlive()||actor.isUsingItem()
             ||WeaponItems.classify(actor.getMainHandItem())!=WeaponRules.Family.SWORD
