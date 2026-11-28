@@ -235,11 +235,17 @@ public final class AincradMenu extends Screen {
             p.text(v,x+w-7-p.width(v),ry,FAINT,58);if(s.experience(m)>0)p.rect(x+7,ry+10,w-14,1,EDGE);
         }
     }
+    private static final int SETTINGS_COUNT=6,SETTINGS_Y=24,SETTINGS_STEP=24,SETTING_BUTTON_Y=10,SETTING_BUTTON_H=13;
     private void settings(Painter p,int x,int y,int w,double mx,double my){
-        String[] names={"Opening method","Gesture sensitivity","Combat lock","NPC menus","Aincrad HUD"};
-        String[] values={label(MenuPreferences.mode.name()),label(MenuPreferences.sensitivity.name()),MenuPreferences.combatGuard?"On":"Off",MenuPreferences.npcMenus?"On":"Off",MenuPreferences.hud?"On":"Vanilla"};
-        for(int i=0;i<5;i++){int ry=y+26+i*25;p.text(names[i],x+7,ry,FAINT,w-14);p.rect(x+7,ry+10,w-14,16,inside(mx,my,x+7,ry+10,w-14,16)?ORANGE:0xffdce6e7);center(p,values[i],x+7,ry+14,w-14,INK);}
-        p.text("M: default key / ESC",x+7,y+158,FAINT,w-14);
+        String[] names={"Opening method","Gesture sensitivity","Combat lock","NPC menus","Aincrad HUD","HUD size"};
+        String[] values={label(MenuPreferences.mode.name()),label(MenuPreferences.sensitivity.name()),MenuPreferences.combatGuard?"On":"Off",MenuPreferences.npcMenus?"On":"Off",MenuPreferences.hud?"On":"Vanilla",label(MenuPreferences.hudSize.name())};
+        for(int i=0;i<SETTINGS_COUNT;i++){
+            int ry=y+SETTINGS_Y+i*SETTINGS_STEP;
+            p.text(names[i],x+7,ry,FAINT,w-14);
+            p.rect(x+7,ry+SETTING_BUTTON_Y,w-14,SETTING_BUTTON_H,
+                inside(mx,my,x+7,ry+SETTING_BUTTON_Y,w-14,SETTING_BUTTON_H)?ORANGE:0xffdce6e7);
+            center(p,values[i],x+7,ry+SETTING_BUTTON_Y+2,w-14,INK);
+        }
     }
     private static String label(String v){v=v.toLowerCase(Locale.ROOT).replace('_',' ');return Character.toUpperCase(v.charAt(0))+v.substring(1);}
     @Override public boolean mouseClicked(double x,double y,int button){
@@ -255,7 +261,7 @@ public final class AincradMenu extends Screen {
             else minecraft.setScreen(new AincradInventoryScreen(minecraft.player,this));
             return true;
         }
-        if(group==4)for(int i=0;i<5;i++)if(inside(mx,my,228,46+i*25,133,16)){MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
+        if(group==4)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
         var s=ProfileNetwork.clientSnapshot();
         if(group==0&&page==2&&s!=null&&s.available()){
             if(inside(mx,my,228,167,133,13)){weaponMasteryView=!weaponMasteryView;scroll=0;AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
