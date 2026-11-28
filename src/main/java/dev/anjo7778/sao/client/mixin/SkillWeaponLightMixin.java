@@ -23,8 +23,11 @@ public abstract class SkillWeaponLightMixin {
             case FIRST_PERSON_RIGHT_HAND,FIRST_PERSON_LEFT_HAND,THIRD_PERSON_RIGHT_HAND,THIRD_PERSON_LEFT_HAND->true;
             default->false;
         };
-        if(held&&!stack.isEmpty()&&ItemStack.matches(stack,actor.getMainHandItem())
-            &&SwordPoseRenderer.skillGlowing(actor,0))return LightTexture.FULL_BRIGHT;
+        if(held&&actor!=null&&leftHand==(actor.getMainArm()==net.minecraft.world.entity.HumanoidArm.LEFT)
+            &&!stack.isEmpty()&&ItemStack.matches(stack,actor.getMainHandItem())
+            &&SwordPoseRenderer.skillGlowing(actor,0)){
+            SwordPoseRenderer.markGlowing(actor);return LightTexture.FULL_BRIGHT;
+        }
         return light;
     }
 }
