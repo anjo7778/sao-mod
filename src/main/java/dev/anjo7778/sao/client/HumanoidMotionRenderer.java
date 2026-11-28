@@ -27,9 +27,9 @@ public final class HumanoidMotionRenderer {
     private HumanoidMotionRenderer(){}
 
     public static boolean enabled(LivingEntity actor){
-        if(actor instanceof CityNpc)return true;
+        if(actor instanceof CityNpc)return actor.isAlive();
         var c=Minecraft.getInstance();var s=ProfileNetwork.clientSnapshot();
-        return actor==c.player&&s!=null&&s.available()&&s.owner().equals(actor.getUUID());
+        return actor==c.player&&actor.isAlive()&&!actor.isSpectator()&&s!=null&&s.available()&&s.owner().equals(actor.getUUID());
     }
     public static HumanoidMotion.Mode mode(LivingEntity actor){
         var c=ACTORS.get(actor);return c==null?null:c.mode();
@@ -37,6 +37,14 @@ public final class HumanoidMotionRenderer {
     /** Returns whether a sword action owns the pose this frame. */
     public static boolean apply(PlayerModel<?> model,LivingEntity actor,float partial,float headYaw,float headPitch){
         if(!enabled(actor))return false;
+        Pose base=sample(actor,partial);
+        Pose combat=SwordPoseRenderer.overlay(base,actor,partial);
+        Pose pose=combat!=null?combat:interactions(base,actor,partial,headYaw,headPitch);
+        write(model,pose,headYaw,headPitch);
+        return combat!=null;
+    }
+    /** Shared by third-person models, first-person sword transforms and camera sway. */
+    public static Pose sample(LivingEntity actor,float partial){
         double dx=actor.getX()-actor.xo,dz=actor.getZ()-actor.zo,dy=actor.getY()-actor.yo;
         // Ignore teleport/interpolation spikes instead of playing a sudden sprint.
         if(dx*dx+dz*dz>1.44){dx=0;dz=0;}
@@ -49,12 +57,9 @@ public final class HumanoidMotionRenderer {
             actor.isSwimming(),actor.onClimbable(),actor.getPose()==net.minecraft.world.entity.Pose.SWIMMING&&!actor.isSwimming(),
             actor.isPassenger(),actor.isSleeping(),actor.isFallFlying(),sword,left);
         var graph=ACTORS.computeIfAbsent(actor,a->new HumanoidMotion.Controller());
-        Pose base=graph.update(actor.tickCount,input,partial);
-        Pose combat=SwordPoseRenderer.overlay(base,actor,partial);
-        Pose pose=combat!=null?combat:interactions(base,actor,partial,headYaw,headPitch);
-        write(model,pose,headYaw,headPitch);
-        return combat!=null;
+        return graph.update(actor.tickCount,input,partial);
     }
+    public static double phase(LivingEntity actor){var c=ACTORS.get(actor);return c==null?0:c.phase();}
     private static Pose interactions(Pose base,LivingEntity actor,float partial,float yaw,float pitch){
         Joint right=base.rightArm(),left=base.leftArm(),body=base.body();
         if(actor.isUsingItem()){
