@@ -280,7 +280,7 @@ The original six skill ordinals, costs, unlock thresholds and animations remain 
 | Cross Slash | 16 | Vertical Square rank II | 2 | 42 | 10s |
 | Tempest | 22 | Twin Fang rank II | 3 | 54 | 14s |
 | Rising Arc | 28 | Cross Slash rank II | 4 | 65 | 16s |
-| Starfall | 36 | Rising Arc rank III | 5 | 78 | 20s |
+| Starfall | 38 | Rising Arc rank III | 5 | 78 | 20s |
 | Eclipse | 45 | Tempest rank III | 6 | 90 | 24s |
 
 The native scheduler uses separate 16-tick hit windows and reuses existing pose vocabulary per strike, preserving the 4-bit pose format. Epic Fight uses distinct registered strike identities with provisional sequences of its installed verified sword clips, not new authored anime animation assets. Expand sequence bound from four to six, charge full cost once, advance only after actual confirmed health loss, natural animation end, actual wear and unchanged equipment/quarry. No AOE, hit immunity bypass, teleportation, or free replacement targets. NPC native skill selection only considers learned affordable skills. Every extended rank-I unlock requires its parent rank and mastery; higher proficiency continues to require actual full successful sequences and higher mastery. Existing base skills remain unlocked solely by their original mastery thresholds.
@@ -288,3 +288,6 @@ The native scheduler uses separate 16-tick hit windows and reuses existing pose 
 Skill screen adds a second page via the page button or wheel. Hover locked nodes to see mastery and prerequisite. B cycles all learned skills. Creative developer mode defaults to temporary mastery 100 and bypasses real branch practice for testing, while the normal saved ledger and proficiency remain isolated. Existing /sao test rank/play commands discover the appended enum values automatically. Test Studio's current dropdown remains the six-skill version; commands for additional IDs work directly in-game. Combat save schema 3 accepts old four- and six-timer schemas by zero-padding appended timers; technique save remains namespaced by skill name, no historical practice fabricated. Network payload versions updated.
 
 Extend pure native action, pose, plan, prerequisite and persistence tests and the graphical Epic Fight gate to all twelve skills. Disposable fixture seeds mastery and parent uses only after asserting server rejection before the prerequisite; it then demands actual animations, all strikes, one proficiency completion, cost, wear, no collateral and preserved cooldown. Extend client deadline for the larger suite. These gates are new requirements, not successful test evidence. No new skin changes or dependencies. Values and names are provisional.
+
+### v0.2.67 correction
+Build 436 compiled but failed the branch-progression check: Starfall's advertised mastery 36 was below Rising Arc rank III's required mastery 38. Set Starfall's entry mastery to 38 and enforce consistency between each extended technique's mastery threshold and its prerequisite rank. No prerequisite, hit sequence or existing skill is weakened. New full CI acceptance required.

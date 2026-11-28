@@ -16,7 +16,7 @@ public final class SwordActions {
         // Append only: existing skill ordinals are durable save and network IDs.
         TWIN_FANG(Move.TWIN_FANG,14,180), CROSS_SLASH(Move.CROSS_SLASH,16,200),
         TEMPEST(Move.TEMPEST,22,280), RISING_ARC(Move.RISING_ARC,28,320),
-        STARFALL(Move.STARFALL,36,400), ECLIPSE(Move.ECLIPSE,45,480);
+        STARFALL(Move.STARFALL,38,400), ECLIPSE(Move.ECLIPSE,45,480);
         public final Move move;
         public final int mastery,cooldown;
         Skill(Move move,int mastery,int cooldown){this.move=move;this.mastery=mastery;this.cooldown=cooldown;}

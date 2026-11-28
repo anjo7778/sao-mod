@@ -30,8 +30,13 @@ public final class SwordSkillProgressChecks{
             for(int i=0;i<target;i++)branch=SwordSkillProgress.complete(branch,parent,100,stamp++);
             require(SwordSkillProgress.rank(branch,parent,100)>=(target==15?3:2),"Sequential proficiency for "+parent);
         }
-        require(SwordSkillProgress.learned(branch,STARFALL,36)&&SwordSkillProgress.learned(branch,ECLIPSE,45),"Master techniques require advanced rank III");
-        require(!SwordSkillProgress.learned(branch,STARFALL,35)&&!SwordSkillProgress.learned(branch,ECLIPSE,44),"Mastery still gates master techniques");
+        for(var skill:SwordActions.Skill.values()){
+            var parent=SwordSkillProgress.prerequisite(skill);
+            int gate=SwordSkillProgress.entryRank(skill);
+            if(gate>0)require(skill.mastery>=SwordSkillProgress.masteryRequired(parent,gate),"Entry mastery must be reachable at its advertised threshold: "+skill);
+        }
+        require(SwordSkillProgress.learned(branch,STARFALL,38)&&SwordSkillProgress.learned(branch,ECLIPSE,45),"Master techniques require advanced rank III");
+        require(!SwordSkillProgress.learned(branch,STARFALL,37)&&!SwordSkillProgress.learned(branch,ECLIPSE,44),"Mastery still gates master techniques");
         require(SwordSkillProgress.rank(branch,ECLIPSE,100)==1,"New master technique has no invented practice");
         require(SwordSkillProgress.multiplier(0)==1&&SwordSkillProgress.multiplier(1)==1&&
             Math.abs(SwordSkillProgress.multiplier(100)-1.12)<.0001,"Bounded damage");
