@@ -11,7 +11,7 @@ trap 'kill -TERM -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
 deadline=$((SECONDS+540))
 while ((SECONDS<deadline)); do
     if grep -q 'SAO_MOTION_PROBE_PASS' "$log"; then
-        for mark in WALK_OK RUN_OK STRAFE_OK BACKPEDAL_OK CROUCH_OK AIR_AND_LAND_OK HUD_COMPACT_OK HUD_LOW_OK HUD_SIZE_OK ARTICULATED_OK; do grep -q "SAO_MOTION_$mark" "$log"; done
+        for mark in WALK_OK RUN_OK STRAFE_OK BACKPEDAL_OK CROUCH_OK AIR_AND_LAND_OK HUD_COMPACT_OK HUD_LOW_OK HUD_SIZE_OK ARTICULATED_OK DODGE_OK FLINCH_OK STAGGER_OK; do grep -q "SAO_MOTION_$mark" "$log"; done
         grep 'SAO_MOTION_' "$log"
         exit 0
     fi
