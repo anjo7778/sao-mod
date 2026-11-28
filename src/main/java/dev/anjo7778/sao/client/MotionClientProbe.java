@@ -3,6 +3,13 @@ package dev.anjo7778.sao.client;
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.item.SaoItems;
 import dev.anjo7778.sao.network.ProfileNetwork;
+import dev.anjo7778.sao.network.CombatNetwork;
+import dev.anjo7778.sao.simulation.DefensiveMotion;
+import dev.anjo7778.sao.simulation.SwordActions;
+import dev.anjo7778.sao.world.SwordCombat;
+import dev.anjo7778.sao.world.SwordCombatData;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Husk;
 import dev.anjo7778.sao.simulation.CityPlan;
 import dev.anjo7778.sao.simulation.HumanoidMotion;
 import dev.anjo7778.sao.simulation.HudLayout;
@@ -45,10 +52,12 @@ public final class MotionClientProbe {
     private static CompletableFuture<Void> pending;
     private static Vec3 origin;
     private static final EnumSet<HumanoidMotion.Mode> seen=EnumSet.noneOf(HumanoidMotion.Mode.class);
-    private static boolean airborne,landed;
+    private static boolean airborne,landed,dodgeVisual,flinchVisual,staggerVisual;
+    private static java.util.UUID dummyId;
+    private static float beforeHit,quarryHealth;
     private MotionClientProbe(){}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        if(!ENABLED||phase==15)return;
+        if(!ENABLED||phase==21)return;
         var c=Minecraft.getInstance();
         if(phase==0&&c.screen instanceof TitleScreen title){
             require(!Files.exists(c.gameDirectory.toPath().resolve("saves/sao-motion-test")),"Fresh isolated world required");
@@ -159,7 +168,73 @@ public final class MotionClientProbe {
                 require(MenuPreferences.hudSize==HudLayout.Size.COMPACT,"Cycle returns to compact");
                 requireSavedSize("COMPACT");
                 LOG.info("SAO_MOTION_HUD_SIZE_OK");
-                LOG.info("SAO_MOTION_PROBE_PASS");phase=15;
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                action(c,p->{setup(p);p.setHealth(p.getMaxHealth());});
+                phase=15;ticks=0;
+            }
+            case 15->{
+                if(ticks<24||!c.player.onGround())return;
+                var snapshot=CombatNetwork.snapshot();
+                if(snapshot==null||!snapshot.available()||snapshot.phase()!=SwordActions.Phase.IDLE.ordinal()||snapshot.stamina()<100)return;
+                origin=c.player.position();
+                CombatNetwork.intent(1,1);phase=16;ticks=0;
+            }
+            case 16->{
+                if(ticks<20)return;
+                require(dodgeVisual,"Actual directional dodge pose not rendered");
+                require(c.player.getX()-origin.x>=.25&&Math.abs(c.player.getZ()-origin.z)<.35,"Actual lateral dodge displacement");
+                LOG.info("SAO_MOTION_DODGE_OK");phase=17;ticks=0;
+            }
+            case 17->{
+                if(ticks<35)return;
+                action(c,p->{
+                    var level=p.serverLevel();
+                    Husk dummy=EntityType.HUSK.create(level);
+                    require(dummy!=null,"Damage fixture mob");
+                    dummy.setNoAi(true);
+                    dummy.moveTo(p.getX(),p.getY(),p.getZ()+1.8,180,0);
+                    require(level.addFreshEntity(dummy),"Damage fixture spawned");
+                    dummyId=dummy.getUUID();beforeHit=p.getHealth();
+                    require(p.hurt(level.damageSources().mobAttack(dummy),2)&&p.getHealth()<beforeHit,"Actual light hostile health loss");
+                });
+                phase=18;ticks=0;
+            }
+            case 18->{
+                if(ticks<25)return;
+                require(flinchVisual,"Confirmed light hit did not render a flinch");
+                LOG.info("SAO_MOTION_FLINCH_OK");phase=19;ticks=0;
+            }
+            case 19->{
+                if(ticks<20)return;
+                action(c,p->{
+                    var level=p.serverLevel();var dummy=(Husk)level.getEntity(dummyId);
+                    require(dummy!=null&&dummy.isAlive(),"Existing hostile target");
+                    dummy.moveTo(p.getX(),p.getY(),p.getZ()+1.8,180,0);
+                    p.setYRot(0);p.setXRot(0);p.setHealth(p.getMaxHealth());
+                    quarryHealth=dummy.getHealth();beforeHit=p.getHealth();
+                    p.attack(dummy);
+                    var key=new SwordCombatData.Key(false,p.getUUID());
+                    var armed=SwordCombatData.get(level.getServer()).entry(key);
+                    require(armed!=null&&armed.clock().recovery()>0&&armed.clock().stamina()<100&&dummy.getHealth()==quarryHealth,"Actual paid sword windup");
+                    require(p.hurt(level.damageSources().mobAttack(dummy),Math.max(6,p.getMaxHealth()*.30f))&&p.getHealth()<beforeHit,"Actual heavy hostile health loss");
+                    var interrupted=SwordCombatData.get(level.getServer()).entry(key);
+                    require(interrupted.clock().stamina()==armed.clock().stamina()&&interrupted.clock().recovery()>=12,"Stagger preserves cost and imposes recovery");
+                });
+                phase=20;ticks=0;
+            }
+            case 20->{
+                if(ticks<24)return;
+                require(staggerVisual,"Confirmed heavy hit did not render a stagger");
+                action(c,p->{
+                    var dummy=(Husk)p.serverLevel().getEntity(dummyId);
+                    require(dummy!=null&&dummy.getHealth()==quarryHealth,"Interrupted attack cannot land later");
+                    dummy.discard();
+                });
+                LOG.info("SAO_MOTION_STAGGER_OK");
+                phase=22;ticks=0;
+            }
+            case 22->{
+                LOG.info("SAO_MOTION_PROBE_PASS");phase=21;
             }
             default->{}
         }
@@ -213,7 +288,11 @@ public final class MotionClientProbe {
         p.getFoodData().setFoodLevel(20);
     }
     @SubscribeEvent public static void rendered(RenderPlayerEvent.Post event){
-        if(!ENABLED||phase<2||phase>=10||event.getEntity()!=Minecraft.getInstance().player)return;
+        if(!ENABLED||event.getEntity()!=Minecraft.getInstance().player)return;
+        if(phase>=15&&phase<=20){
+            defensivePose(event);return;
+        }
+        if(phase<2||phase>=10)return;
         var mode=HumanoidMotionRenderer.mode(event.getEntity());
         if(mode==null)return;
         var m=event.getRenderer().getModel();
@@ -237,6 +316,24 @@ public final class MotionClientProbe {
             if(pose&&!seen.contains(mode))LOG.info("SAO_MOTION_ARTICULATED_OK mode={}",mode);
         }
         if(pose&&seen.add(mode))LOG.info("SAO_MOTION_RENDERED mode={} torso={} legs={}/{}",mode,m.body.xRot,m.rightLeg.xRot,m.leftLeg.xRot);
+    }
+    private static void defensivePose(RenderPlayerEvent.Post event){
+        var actor=event.getEntity();var model=event.getRenderer().getModel();
+        var d=SwordPoseRenderer.dodgeDirection(actor);
+        if(phase==16&&!dodgeVisual&&d==DefensiveMotion.Direction.LEFT&&model.body.zRot>.15f
+            &&ArticulatedRig.rendered(model.rightLeg)&&ArticulatedRig.flexion(model.rightLeg)>.4f){
+            dodgeVisual=true;capture(Minecraft.getInstance(),"11-left-dodge");
+        }
+        var hit=SwordPoseRenderer.reaction(actor);
+        if(hit==null||hit.age()<2)return;
+        if(phase==18&&!flinchVisual&&hit.reaction()==DefensiveMotion.Reaction.FLINCH
+            &&model.body.xRot<-.01f){
+            flinchVisual=true;capture(Minecraft.getInstance(),"12-light-flinch");
+        }
+        if(phase==20&&!staggerVisual&&hit.reaction()==DefensiveMotion.Reaction.STAGGER
+            &&model.body.xRot<-.12f){
+            staggerVisual=true;capture(Minecraft.getInstance(),"13-heavy-stagger");
+        }
     }
     private static void action(Minecraft c,java.util.function.Consumer<ServerPlayer> a){
         var server=c.getSingleplayerServer();var uuid=c.player.getUUID();
