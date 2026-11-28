@@ -10,7 +10,9 @@
     "NativeViewMotionMixin",
     "ArticulatedHandMixin",
     "SkillWeaponLightMixin",
-    "LocalAvatarSkinMixin"
+    "LocalAvatarSkinMixin",
+    "AvatarBodyScaleMixin",
+    "EpicAvatarGeometryMixin"
   ],
   "injectors": {
     "defaultRequire": 1

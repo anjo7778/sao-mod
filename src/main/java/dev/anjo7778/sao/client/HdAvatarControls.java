@@ -21,6 +21,7 @@ public final class HdAvatarControls {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var c=Minecraft.getInstance();
         HdAvatarSkins.sync(c);
+        AvatarLooks.sync(c);
         while(KEY.consumeClick()){
             if(c.screen==null&&HdAvatarSkins.allowed(c))c.setScreen(new HdAvatarScreen(null));
             else if(c.player!=null&&c.screen==null)c.player.displayClientMessage(Component.literal("Avatar customization requires an Aincrad singleplayer world."),true);

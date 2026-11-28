@@ -54,6 +54,7 @@ public final class EpicFightClientProbe {
     private static CompletableFuture<Void> pending;
     private static Vec3 origin;
     private static String previousPose;
+    private static int avatarPhase,avatarUiAge,avatarFramesBefore,avatarEpicBefore,avatarScaleBefore;
     private static UUID target;
     private static float targetHealth;
     private static int durability;
@@ -91,7 +92,7 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage!=12&&stage!=13)return;
+        if(c.screen!=null&&stage!=12&&stage!=13&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
         require(ticks<240,"Epic Fight integration timed out at stage "+stage);
         switch(stage){
@@ -103,6 +104,31 @@ public final class EpicFightClientProbe {
             }
             case 2->{
                 if(ticks<24||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
+                if(avatarPhase==1){
+                    if(!(c.screen instanceof HdAvatarScreen screen))return;
+                    if(++avatarUiAge==1){
+                        int margin=Math.max(5,(screen.width-Math.min(screen.width-12,480))/2);
+                        double x=margin+Math.max(48,(screen.width-2*margin)*43/100)/2.0,y=37+Math.max(30,screen.height-82)/2.0;
+                        require(screen.mouseClicked(x,y,0)&&screen.mouseDragged(x,y,0,48,0)&&screen.mouseReleased(x,y,0)
+                            &&screen.mouseScrolled(x,y,0,1),"Preview rotation and zoom input");
+                    }
+                    if(avatarUiAge<12)return;
+                    require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");
+                    capture(c,"avatar-creator-rotated");
+                    avatarEpicBefore=AvatarGeometry.epicFrames();avatarScaleBefore=AvatarGeometry.scaleFrames();
+                    c.setScreen(null);avatarPhase=2;ticks=0;return;
+                }
+                if(avatarPhase==2){
+                    require(AvatarGeometry.epicFrames()>avatarEpicBefore,"Actual Epic Fight joint-attached appearance rendered");
+                    require(AvatarGeometry.scaleFrames()>avatarScaleBefore,"Body proportion visual transformation rendered");
+                    require(HdAvatarSkins.size()==1024,"HD skin remains intact");
+                    capture(c,"avatar-epic-fight-world");
+                    LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
+                    previousPose=Access.pose(c);
+                    capture(c,"01-epic-fight-idle");
+                    LOG.info("SAO_EF_OWNER_OK");
+                    origin=c.player.position();release(c);c.options.keyUp.setDown(true);stage=3;ticks=0;return;
+                }
                 require(!HumanoidMotionRenderer.enabled(c.player),"Native player motion must be disabled");
                 var snap=CombatNetwork.snapshot();
                 require(snap!=null&&snap.available()&&snap.pose()==0&&snap.combo()==0,"Skill snapshot has no native player animation/attack state");
@@ -129,10 +155,21 @@ public final class EpicFightClientProbe {
                     require(HdAvatarSkins.size()==1024&&c.player.getSkin().texture().equals(HdAvatarSkins.texture()),"Persisted HD avatar reload");
                     LOG.info("SAO_EF_HD_SKIN_OK resolution=1024");
                 }catch(Exception ex){throw new IllegalStateException("HD skin probe",ex);}
-                previousPose=Access.pose(c);
-                capture(c,"01-epic-fight-idle");
-                LOG.info("SAO_EF_OWNER_OK");
-                origin=c.player.position();release(c);c.options.keyUp.setDown(true);stage=3;ticks=0;
+                try{
+                    var chosen=new dev.anjo7778.sao.simulation.AvatarAppearance(
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Body.LITHE,
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Hair.LONG,
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Ancestry.FOX,
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Outfit.COAT,
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Tone.OBSIDIAN,
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Tone.CRIMSON);
+                    AvatarLooks.save(c,chosen);AvatarLooks.reload(c);
+                    require(chosen.equals(AvatarLooks.current()),"Cosmetic profile persists independently of PNG");
+                    require(HdAvatarSkins.size()==1024,"Cosmetic change keeps HD skin");
+                }catch(Exception ex){throw new IllegalStateException("Appearance persistence probe",ex);}
+                avatarFramesBefore=AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames();
+                KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F8));
+                avatarPhase=1;ticks=24;return;
             }
             case 3->{
                 if(ticks<22||c.player.position().distanceTo(origin)<1)return;
