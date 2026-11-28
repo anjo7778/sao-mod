@@ -58,6 +58,7 @@ public final class DefensiveMotion {
     private static Joint j(float x,float y,float z){return new Joint(x,y,z);}
     public static Frame evade(Pose base,LimbBends.Frame bends,Direction direction,float age){
         float t=weight(age,18);
+        if(t<=0)return new Frame(base,bends);
         float side=direction==Direction.LEFT?1:direction==Direction.RIGHT?-1:0;
         float forward=direction==Direction.FORWARD?1:direction==Direction.BACK?-1:0;
         Pose target=new Pose(j(.40f+.20f*forward,.10f*side,.44f*side),
@@ -68,6 +69,7 @@ public final class DefensiveMotion {
     public static Frame react(Pose base,LimbBends.Frame bends,Hit hit,float partial){
         if(hit==null)return new Frame(base,bends);
         float t=weight(hit.age()+Math.max(0,Math.min(1,partial)),hit.reaction().duration);
+        if(t<=0)return new Frame(base,bends);
         boolean heavy=hit.reaction()==Reaction.STAGGER;
         float power=heavy?1:.48f;
         float side=hit.direction()==Direction.LEFT?-1:hit.direction()==Direction.RIGHT?1:0;
