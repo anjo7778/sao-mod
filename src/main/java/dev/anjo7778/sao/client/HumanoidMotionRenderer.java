@@ -49,7 +49,7 @@ public final class HumanoidMotionRenderer {
         // Ignore teleport/interpolation spikes instead of playing a sudden sprint.
         if(dx*dx+dz*dz>1.44){dx=0;dz=0;}
         if(Math.abs(dy)>1.2)dy=0;
-        double yaw=Math.toRadians(actor.yBodyRot);
+        double yaw=Math.toRadians(actor instanceof CityNpc?actor.yBodyRot:actor.getYRot());
         boolean sword=WeaponItems.classify(actor.getMainHandItem())==WeaponRules.Family.SWORD;
         boolean left=actor.getMainArm()==HumanoidArm.LEFT;
         var input=new HumanoidMotion.Input(-Math.sin(yaw)*dx+Math.cos(yaw)*dz,
