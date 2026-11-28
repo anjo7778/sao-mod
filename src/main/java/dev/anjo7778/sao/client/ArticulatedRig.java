@@ -17,7 +17,7 @@ import java.util.*;
 /** Deform baked skin and clothing cuboids using their exact native UVs.
  * Shared models are re-bound each setupAnim; unsupported geometry/armor stays rigid. */
 public final class ArticulatedRig {
-    private record Geometry(List<Vertex> vertices,float joint,float wrist){}
+    private record Geometry(List<Vertex> vertices,float joint,float wrist,float[] heights,int[] ring){}
     private static final class Active{
         final Geometry mesh;final float bend,wrist;
         boolean drawn,attached;
@@ -71,7 +71,16 @@ public final class ArticulatedRig {
                     float joint=(min+max)/2,wrist=joint+4;
                     var mesh=arm?LimbMesh.split(collector.vertices,joint-1,joint,joint+1,wrist-.75f,wrist,wrist+.75f)
                         :LimbMesh.split(collector.vertices,joint-1,joint,joint+1);
-                    result=new Geometry(mesh,joint,wrist);
+                    var heights=new ArrayList<Float>();
+                    int[] ring=new int[mesh.size()];
+                    for(int i=0;i<mesh.size();i++){
+                        float y=mesh.get(i).y();int k=heights.indexOf(y);
+                        if(k<0){k=heights.size();heights.add(y);}
+                        ring[i]=k;
+                    }
+                    float[] values=new float[heights.size()];
+                    for(int i=0;i<values.length;i++)values[i]=heights.get(i);
+                    result=new Geometry(mesh,joint,wrist,values,ring);
                 }
             }
         }catch(IllegalArgumentException ignored){/* Nonstandard baked model; keep its normal rendering. */}
@@ -85,8 +94,10 @@ public final class ArticulatedRig {
         try{
             part.translateAndRotate(pose);
             var transform=pose.last();
-            for(Vertex original:a.mesh.vertices()){
-                var v=LimbMesh.bend(original,a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist);
+            var transforms=new LimbMesh.Transform[a.mesh.heights().length];
+            for(int i=0;i<transforms.length;i++)transforms[i]=LimbMesh.transform(a.mesh.heights()[i],a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist);
+            for(int i=0;i<a.mesh.vertices().size();i++){
+                var v=transforms[a.mesh.ring()[i]].apply(a.mesh.vertices().get(i));
                 out.addVertex(transform,v.x()/16f,v.y()/16f,v.z()/16f).setColor(color).setUv(v.u(),v.v())
                     .setOverlay(overlay).setLight(light).setNormal(transform,v.nx(),v.ny(),v.nz());
             }
