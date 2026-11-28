@@ -65,7 +65,9 @@ public final class FloorTravel {
         if (currentFloor(player.serverLevel(), player.getBlockX(), player.getBlockZ()) == 0)
             return reject(player, "Return to an Aincrad floor before using travel.");
         if (!FloorLayout.supported(floor)) return reject(player, "Floor is outside the current world layout.");
-        if (!SaoWorldData.get(server).isUnlocked(floor)) return reject(player, "Floor " + floor + " is locked.");
+        var progress=SaoWorldData.get(server);
+        if(floor>progress.availableLimit())return reject(player,"Floor "+floor+" is not part of the installed campaign.");
+        if(!progress.isUnlocked(floor))return reject(player,"Floor "+floor+" is locked.");
         if (player.isPassenger() || player.isSleeping() || !player.isAlive())
             return reject(player, "Travel is unavailable in your current state.");
         return teleport(player, floor);

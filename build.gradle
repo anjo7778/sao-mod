@@ -478,3 +478,10 @@ tasks.register('verifySteelWeaponSpec', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SteelWeaponSpecChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySteelWeaponSpec') }
+
+tasks.register('verifyFloorContent', JavaExec) {
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.FloorContentChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyFloorContent') }

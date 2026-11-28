@@ -13,8 +13,8 @@ public final class SaoCommands {
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("sao")
             .then(Commands.literal("progress").executes(ctx -> {
-                long unlocked = SaoWorldData.get(ctx.getSource().getServer()).highestUnlocked();
-                ctx.getSource().sendSuccess(() -> Component.literal("SAO: highest unlocked floor " + unlocked), false);
+                var data=SaoWorldData.get(ctx.getSource().getServer());
+                ctx.getSource().sendSuccess(()->Component.literal("SAO: highest unlocked floor "+data.highestUnlocked()+" / "+data.availableLimit()+(data.contentComplete()?" | Current campaign cleared":"")),false);
                 return 1;
             }))
             .then(Commands.literal("profile").executes(ctx->{

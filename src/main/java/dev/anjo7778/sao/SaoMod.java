@@ -84,6 +84,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(AdventureSimulationData::onTick);
         NeoForge.EVENT_BUS.addListener(CitySocial::tick);
         NeoForge.EVENT_BUS.addListener(SaoCommands::register);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.FloorContentLoader::start);
         NeoForge.EVENT_BUS.addListener(FloorTravel::guard);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,FloorGuardian::death);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,HuntService::death);

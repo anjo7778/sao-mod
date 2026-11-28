@@ -32,6 +32,38 @@ public final class FoundationTests {
         helper.succeed();
     }
 
+    @GameTest(template="empty")
+    public static void expansionContinuity(GameTestHelper helper){
+        var regs=helper.getLevel().registryAccess();
+        var legacy=new CompoundTag();legacy.putInt("schema",2);legacy.putLong("highest_unlocked",1000);legacy.putBoolean("npc_unlocks",true);
+        var id=new java.util.UUID(1000,1);legacy.putUUID("active_guardian",id);
+        var data=SaoWorldData.load(legacy,regs);
+        helper.assertTrue(data.completeGuardian(1000,id),"Legacy active encounter clears terminal floor");
+        helper.assertTrue(data.contentComplete()&&data.highestUnlocked()==1000&&!data.isUnlocked(1001),"No unavailable unlock");
+        data=SaoWorldData.load(data.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(data.contentComplete()&&!data.beginGuardian(1000,id)&&!data.recordVictory(1000,FloorProgress.Victor.PLAYER),"Completion survives save; no duplicate victory");
+        var base=dev.anjo7778.sao.simulation.FloorContentCatalog.base();
+        var range=dev.anjo7778.sao.world.FloorContentLoader.parse("test:expansion",new java.io.StringReader("{\"schema\":1,\"first\":1001,\"last\":10000}"));
+        var expanded=new dev.anjo7778.sao.simulation.FloorContentCatalog(java.util.List.of(dev.anjo7778.sao.simulation.FloorContentCatalog.BASE,range));
+        data.installContent(expanded);
+        helper.assertTrue(data.highestUnlocked()==1001&&!data.contentComplete()&&!data.isUnlocked(1002),"First expansion floor only");
+        data=SaoWorldData.load(data.save(new CompoundTag(),regs),regs);
+        data.installContent(expanded);
+        helper.assertTrue(data.highestUnlocked()==1001&&data.availableLimit()==10000,"Reload and reinstall are idempotent");
+        boolean removed=false;try{data.installContent(base);}catch(IllegalArgumentException expected){removed=true;}
+        helper.assertTrue(removed&&data.availableLimit()==10000&&data.highestUnlocked()==1001,"Removed pack rejected without mutating save");
+        helper.assertFalse(data.completeGuardian(1000,id),"Old guardian cannot clear again");
+        legacy.putLong("highest_unlocked",1200);legacy.remove("active_guardian");
+        var grandfathered=SaoWorldData.load(legacy,regs);
+        helper.assertTrue(grandfathered.isUnlocked(1200)&&grandfathered.availableLimit()==1200,"Legacy unlocked floors retained");
+        grandfathered.installContent(expanded);
+        helper.assertTrue(grandfathered.highestUnlocked()==1200&&grandfathered.availableLimit()==10000,"Legacy high frontier not skipped");
+        boolean invalid=false;
+        try{dev.anjo7778.sao.world.FloorContentLoader.parse("test:bad",new java.io.StringReader("{\"schema\":1,\"first\":1001.5,\"last\":10000}"));}
+        catch(IllegalArgumentException expected){invalid=true;}
+        helper.assertTrue(invalid,"Fractional floor rejected");
+        helper.succeed();
+    }
     @GameTest(template = "empty")
     public static void floorShape(GameTestHelper helper) {
         var access = helper.getLevel().registryAccess();

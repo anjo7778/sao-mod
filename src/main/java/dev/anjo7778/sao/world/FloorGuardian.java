@@ -25,7 +25,8 @@ public final class FloorGuardian {
         if(!FloorTravel.isAincrad(server)||server.getLevel(FloorTravel.UPPER)==null) return reply(p,"A fresh Aincrad world with upper floors is required.");
         long floor=FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ());
         var data=SaoWorldData.get(server);
-        if(floor!=data.highestUnlocked()||floor>=FloorLayout.MAX_FLOOR) return reply(p,"Challenge the guardian on your highest unlocked floor.");
+        if(data.contentComplete())return reply(p,"All currently available floors cleared. Install a compatible expansion to continue.");
+        if(!data.canChallenge(floor))return reply(p,"Challenge the guardian on your highest unlocked floor.");
         if(p.isSpectator()||!p.isAlive()||level.getDifficulty()==Difficulty.PEACEFUL) return reply(p,"Guardians require a living player and non-Peaceful difficulty.");
         var c=FloorLayout.center(floor);
         long distance=Math.max(Math.abs((long)p.getBlockX()-c.x()),Math.abs((long)p.getBlockZ()-c.z()));
@@ -89,7 +90,9 @@ public final class FloorGuardian {
             && p.serverLevel()==level && FloorTravel.currentFloor(level,boss.getBlockX(),boss.getBlockZ())==floor
             && FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ())==floor
             && data.completeGuardian(floor,id)) {
-            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal("Floor "+floor+" cleared! Floor "+(floor+1)+" is now unlocked."),false);
+            String message=data.contentComplete()?"Floor "+floor+" cleared! All currently available floors completed.":
+                "Floor "+floor+" cleared! Floor "+(floor+1)+" is now unlocked.";
+            level.getServer().getPlayerList().broadcastSystemMessage(Component.literal(message),false);
         } else data.clearGuardian(id);
     }
 
@@ -99,7 +102,7 @@ public final class FloorGuardian {
         long floor=boss.getPersistentData().getLong(TAG);
         if(floor<1||!FloorTravel.isAincrad(level.getServer()))return;
         var data=SaoWorldData.get(level.getServer());
-        if(!boss.getUUID().equals(data.activeGuardian())||floor!=data.highestUnlocked()){boss.discard();return;}
+        if(!boss.getUUID().equals(data.activeGuardian())||!data.canChallenge(floor)){boss.discard();return;}
         BlockPos home=BlockPos.of(boss.getPersistentData().getLong(HOME));
         if(CityRules.isSafeZone(level,boss.getBlockX(),boss.getBlockZ())||boss.blockPosition().distSqr(home)>96*96 || boss.getY()<level.getMinBuildHeight()+4
             || FloorTravel.currentFloor(level,boss.getBlockX(),boss.getBlockZ())!=floor){
