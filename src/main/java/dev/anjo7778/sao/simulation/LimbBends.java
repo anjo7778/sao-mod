@@ -48,6 +48,20 @@ public final class LimbBends {
         }
         return new Frame(clamp(re,-1.5f,0),clamp(le,-1.5f,0),rk,lk,rw,lw);
     }
+    /** Smooth changes of flexion once per actor tick; repeated render passes never advance it. */
+    public static final class Controller{
+        private long tick=Long.MIN_VALUE;
+        private Frame previous=STRAIGHT,current=STRAIGHT;
+        public Frame update(long now,Frame target,float partial){
+            if(now!=tick){
+                boolean reset=tick==Long.MIN_VALUE||now<tick||now-tick>8;
+                previous=reset?target:current;
+                current=reset?target:current.blend(target,.48f);
+                tick=now;
+            }
+            return previous.blend(current,partial);
+        }
+    }
     public static Frame combat(Frame base,SwordPose.Frame action,boolean leftHand,boolean grounded){
         if(action==null||action.weight()<=0)return base;
         float elbow=clamp(-.30f-Math.abs(action.y())*.44f,-1.2f,0);
