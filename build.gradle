@@ -395,3 +395,11 @@ tasks.register('verifySwordActions', JavaExec) {
 tasks.named('check') { dependsOn tasks.named('verifySwordActions') }
 
 tasks.named('jar') { exclude('**/SwordComboProbe.class') }
+
+tasks.register('verifyHumanoidMotion', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.HumanoidMotionChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyHumanoidMotion') }
