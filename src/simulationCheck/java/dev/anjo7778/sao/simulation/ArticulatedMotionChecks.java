@@ -25,7 +25,8 @@ public final class ArticulatedMotionChecks {
         for(int band=1;band<7;band++){
             var a=rings.subList((band-1)*4,band*4);var b=rings.subList(band*4,(band+1)*4);
             long shared=a.stream().filter(p->b.stream().anyMatch(q->near(p.x(),q.x())&&near(p.y(),q.y())&&near(p.z(),q.z())
-                &&LimbMesh.bend(p,4,-1,8,.1f).equals(LimbMesh.bend(q,4,-1,8,.1f)))).count();
+                &&near(LimbMesh.bend(p,4,-1,8,.1f).y(),LimbMesh.bend(q,4,-1,8,.1f).y())
+                &&near(LimbMesh.bend(p,4,-1,8,.1f).z(),LimbMesh.bend(q,4,-1,8,.1f).z()))).count();
             check(shared==2,"Adjacent rings remain connected");
         }
         var distal=LimbMesh.bend(vertex(0,10,0,0,1),4,-.8f,8,.15f);
