@@ -78,7 +78,7 @@ public final class SwordCombat {
         return scope(e,level)&&!CityRules.isSafeZone(level,e.getBlockX(),e.getBlockZ());
     }
     private static boolean eligible(ServerPlayer p){
-        return !p.isCreative()&&!p.isSpectator()&&!p.isPassenger()&&scope(p,p.serverLevel());
+        return (!p.isCreative()||DeveloperSwordTest.enabled(p))&&!p.isSpectator()&&!p.isPassenger()&&scope(p,p.serverLevel());
     }
     private static SwordCombatData.Key key(LivingEntity e){return new SwordCombatData.Key(e instanceof CityNpc,e.getUUID());}
     private static Session session(LivingEntity e){
@@ -109,6 +109,9 @@ public final class SwordCombat {
         return target(actor,victim,level,REACH);
     }
     private static boolean target(LivingEntity actor,LivingEntity victim,ServerLevel level,double reach){
+        if(actor instanceof ServerPlayer p&&DeveloperSwordTest.enabled(p)){
+            if(!DeveloperSwordTest.owns(p,victim))return false;
+        }else if(DeveloperSwordTest.isDummy(victim))return false;
         return actor!=victim&&victim instanceof Enemy&&victim.level()==level&&outside(actor,level)&&outside(victim,level)
             &&FloorTravel.currentFloor(level,actor.getBlockX(),actor.getBlockZ())==FloorTravel.currentFloor(level,victim.getBlockX(),victim.getBlockZ())
             &&actor.distanceToSqr(victim)<=reach*reach&&actor.hasLineOfSight(victim)&&facing(actor,victim,.20);
@@ -455,6 +458,12 @@ public final class SwordCombat {
     }
     public static void damage(LivingIncomingDamageEvent event){
         if(event.isCanceled()||!(event.getEntity().level() instanceof ServerLevel level))return;
+        if(DeveloperSwordTest.isDummy(event.getEntity())){
+            if(!(event.getSource().getEntity() instanceof ServerPlayer owner)||!DeveloperSwordTest.owns(owner,event.getEntity())
+                ||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()||!EpicFightSkillBridge.isSkillDamage(event.getSource())){
+                event.setCanceled(true);return;
+            }
+        }
         if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicFightSkillBridge.incoming(event);
         if(event.isCanceled())return;
         var actor=event.getEntity();var source=event.getSource();

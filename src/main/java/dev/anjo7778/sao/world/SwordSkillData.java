@@ -30,10 +30,11 @@ public final class SwordSkillData extends SavedData {
     }
     static double damageMultiplier(LivingEntity actor,ServerLevel level,Skill skill){
         if(skill==null)return 1;
+        if(actor instanceof ServerPlayer p){var test=DeveloperSwordTest.session(p);if(test!=null)return SwordSkillProgress.multiplier(test.rank(skill));}
         return SwordSkillProgress.multiplier(SwordSkillProgress.rank(get(level.getServer()).state(owner(actor)),skill,mastery(actor,level)));
     }
     static void complete(LivingEntity actor,ServerLevel level,Skill skill){
-        if(!(actor instanceof ServerPlayer||actor instanceof CityNpc)||skill==null)return;
+        if(!(actor instanceof ServerPlayer||actor instanceof CityNpc)||skill==null||actor instanceof ServerPlayer p&&p.isCreative())return;
         var data=get(level.getServer());
         var id=owner(actor);
         long mastery=mastery(actor,level);

@@ -194,9 +194,9 @@ public final class AincradMenu extends Screen {
         center(p,title,x+7,y+159,w-14,INK);
     }
     private void swordSkills(Painter p,ProfileNetwork.Snapshot s,int x,int y,int w,double mx,double my){
-        long level=s.mastery(Mastery.SWORD);var combat=combat();
+        long level=s.effectiveSwordMastery();var combat=combat();
         Skill selected=combat==null?null:Skill.fromIndex(combat.selectedSkill());
-        p.text("SWORD MASTERY  "+level,x+7,y+26,FAINT,w-14);
+        p.text((s.swordTest()?"TEST MASTERY  ":"SWORD MASTERY  ")+level,x+7,y+26,FAINT,w-14);
         // Horizontal branch and diagonal/vertical branch; Sonic Leap is independent.
         for(int i:new int[]{0,1,3}){
             int bx=nodeX(x,i)+NODE_W/2;
@@ -218,16 +218,19 @@ public final class AincradMenu extends Screen {
                 p.text(title,bx+3,by+3,INK,NODE_W-6);
                 p.text(skill.move.cost+" STA",bx+3,by+12,FAINT,NODE_W-6);
             }
-            int rank=SwordSkillProgress.rank(s.swordUses(),skill,level);
+            int rank=s.effectiveSwordRank(skill);
             p.text(!ported?"Port pending":!unlocked?"Lv. "+skill.mastery:(active?"> ":"")+"Rank "+rank,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
         }
         String detail=hovered!=null?(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(hovered)?"Epic Fight port pending":hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s")
             :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"X: ":"R: ")+label(selected.name());
         Skill focus=hovered==null?selected:hovered;
         if(focus!=null&&focus.unlocked(level)){
-            int rank=SwordSkillProgress.rank(s.swordUses(),focus,level);
+            int rank=s.effectiveSwordRank(focus);
             int uses=s.swordUses().get(focus.ordinal());
-            if(rank<SwordSkillProgress.MAX_RANK){
+            if(s.swordTest()){
+                p.text("TEST Rank "+rank+" | +"+(3*(rank-1))+"%",x+7,y+139,INK,w-14);
+                p.text("No saved progression",x+7,y+148,FAINT,w-14);
+            }else if(rank<SwordSkillProgress.MAX_RANK){
                 int next=rank+1;
                 p.text("R"+next+": "+uses+"/"+SwordSkillProgress.usesRequired(next)+" uses | Lv "+SwordSkillProgress.masteryRequired(focus,next),x+7,y+139,INK,w-14);
                 Skill parent= SwordSkillProgress.prerequisite(focus);
@@ -288,7 +291,7 @@ public final class AincradMenu extends Screen {
                 if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill)){
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
                 }
-                if(!skill.unlocked(s.mastery(Mastery.SWORD))){
+                if(!skill.unlocked(s.effectiveSwordMastery())){
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.mastery",skill.mastery),true);
                 }else if(combat==null||!combat.available()){
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.equip"),true);

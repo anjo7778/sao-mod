@@ -33,7 +33,7 @@ public final class RpgEvents {
     }
     public static void playerKill(LivingDeathEvent event){
         if(event.isCanceled()||!(event.getEntity() instanceof Mob victim)||!HuntService.allowedType(victim.getType())
-            ||!(victim.level() instanceof ServerLevel level)||!(event.getSource().getEntity() instanceof ServerPlayer p)
+            ||DeveloperSwordTest.isDummy(victim)||!(victim.level() instanceof ServerLevel level)||!(event.getSource().getEntity() instanceof ServerPlayer p)
             ||p.serverLevel()!=level||!eligible(p)||victim.getPersistentData().getBoolean(KILL_CREDIT)
             ||CityRules.isSafeZone(level,victim.getBlockX(),victim.getBlockZ()))return;
         long floor=FloorTravel.currentFloor(level,victim.getBlockX(),victim.getBlockZ());

@@ -12,6 +12,7 @@ public final class SaoCommands {
     private SaoCommands() {}
     public static void register(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("sao")
+            .then(DeveloperSwordTest.commands())
             .then(Commands.literal("progress").executes(ctx -> {
                 var data=SaoWorldData.get(ctx.getSource().getServer());
                 ctx.getSource().sendSuccess(()->Component.literal("SAO: highest unlocked floor "+data.highestUnlocked()+" / "+data.availableLimit()+(data.contentComplete()?" | Current campaign cleared":"")),false);

@@ -38,10 +38,15 @@ public final class EpicSkillLedger {
             &&Float.isFinite(percent)&&percent>=selected.move.cost;
     }
     /** Called once by the server immediately before the paid Epic Fight animation. */
-    public boolean begin(long now,long mastery,float percent){
-        if(!canStart(now,mastery,percent))return false;
-        ready[selected.ordinal()]=now+selected.cooldown;
-        global=now+SwordActions.GLOBAL_SKILL_DELAY;
+    public boolean begin(long now,long mastery,float percent){return begin(now,mastery,percent,false);}
+    /** Isolated developer ledger may ignore cooldown, never action recovery. */
+    public boolean begin(long now,long mastery,float percent,boolean ignoreCooldown){
+        if(!supported(selected)||!selected.unlocked(mastery)||recovering(now)||!ignoreCooldown&&cooldown(selected,now)>0
+            ||!Float.isFinite(percent)||percent<selected.move.cost)return false;
+        if(!ignoreCooldown){
+            ready[selected.ordinal()]=now+selected.cooldown;
+            global=now+SwordActions.GLOBAL_SKILL_DELAY;
+        }
         recovery=now+EpicSkillPlan.get(selected).reserveTicks();
         return true;
     }

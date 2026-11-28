@@ -155,3 +155,8 @@ The sixth initial sword skill is being ported to the optional Epic Fight backend
 ## v0.2.65 — sword proficiency candidate
 
 Use actual unlocked sword techniques to earn five bounded proficiency ranks. M → Skills displays the rank and next mastery/use prerequisite; base skill unlocks remain unchanged. Complete all hits to earn one use; higher ranks add at most 12% skill damage. Players and NPCs share the progression rules. No skin changes. Build and runtime acceptance pending.
+
+
+## v0.2.66 — Creative testing candidate
+
+A local owner-only SAO sword test lab is available through `/sao test on` in Creative with the pinned Epic Fight integration and cheats. Temporary mastery/ranks, optional stamina/cooldown costs, one reusable training dummy and animation-only preview allow testing without modifying the real RPG or combat ledger. See [RPG system design](docs/RPG_SYSTEM.md) for commands and restrictions. Use a disposable test world. Runtime verification pending.

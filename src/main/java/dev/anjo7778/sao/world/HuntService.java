@@ -37,7 +37,7 @@ public final class HuntService {
         return ScoutingTrip.inRange(floor,x,z)&&Math.hypot(x-p.x(),z-p.z())<=18;
     }
     private static boolean target(ServerLevel level,CityNpc actor,ScoutingTrip.Trip trip,Mob mob){
-        return mob.isAlive()&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
+        return mob.isAlive()&&!DeveloperSwordTest.isDummy(mob)&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
             &&(mob.getTarget()==null||mob.getTarget()==actor)
             &&(mob.getLastHurtByMob()==null||mob.getLastHurtByMob()==actor);
     }
@@ -165,7 +165,7 @@ public final class HuntService {
         if(health<35&&survey(t)){pop.expireHunt(npc.originFloor(),npc.getUUID(),t.since());npc.getNavigation().stop();}
     }
     public static void death(LivingDeathEvent event){
-        if(event.isCanceled()||!(event.getEntity() instanceof Mob mob)||!allowedType(mob.getType())
+        if(event.isCanceled()||!(event.getEntity() instanceof Mob mob)||DeveloperSwordTest.isDummy(mob)||!allowedType(mob.getType())
             ||!(mob.level() instanceof ServerLevel level)||!(event.getSource().getEntity() instanceof CityNpc npc)
             ||!npc.isAlive()||!npc.boundAdventurer())return;
         var t=trip(level,npc);

@@ -31,17 +31,27 @@ public final class ProfileNetwork {
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public record Snapshot(UUID owner,boolean available,String name,long floor,long level,long xp,long into,long required,long unspent,
-                           List<Long> attributes,List<Long> masteries,List<Long> masteryXp,List<Integer> swordUses) implements CustomPacketPayload{
+                           List<Long> attributes,List<Long> masteries,List<Long> masteryXp,List<Integer> swordUses,int testMastery,List<Integer> testRanks) implements CustomPacketPayload{
         public Snapshot{
-            attributes=List.copyOf(attributes);masteries=List.copyOf(masteries);masteryXp=List.copyOf(masteryXp);swordUses=List.copyOf(swordUses);
+            attributes=List.copyOf(attributes);masteries=List.copyOf(masteries);masteryXp=List.copyOf(masteryXp);swordUses=List.copyOf(swordUses);testRanks=List.copyOf(testRanks);
             if(owner==null||name==null||name.length()>80||attributes.size()!=Attribute.values().length
                 ||masteries.size()!=Mastery.values().length||masteryXp.size()!=Mastery.values().length
                 ||swordUses.size()!=dev.anjo7778.sao.simulation.SwordActions.Skill.values().length
-                ||swordUses.stream().anyMatch(n->n<0||n>dev.anjo7778.sao.simulation.SwordSkillProgress.MAX_USES))throw new IllegalArgumentException("Invalid profile snapshot");
+                ||swordUses.stream().anyMatch(n->n<0||n>dev.anjo7778.sao.simulation.SwordSkillProgress.MAX_USES)
+                ||testMastery< -1||testMastery>1000||testRanks.size()!=swordUses.size()||testRanks.stream().anyMatch(n->n<0||n>5))throw new IllegalArgumentException("Invalid profile snapshot");
         }
         public Snapshot(UUID owner,boolean available,String name,long floor,long level,long xp,long into,long required,long unspent,
                         List<Long> attributes,List<Long> masteries,List<Long> masteryXp){
-            this(owner,available,name,floor,level,xp,into,required,unspent,attributes,masteries,masteryXp,dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses());
+            this(owner,available,name,floor,level,xp,into,required,unspent,attributes,masteries,masteryXp,dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses(),-1,Collections.nCopies(dev.anjo7778.sao.simulation.SwordActions.Skill.values().length,0));
+        }
+        public Snapshot(UUID owner,boolean available,String name,long floor,long level,long xp,long into,long required,long unspent,
+                        List<Long> attributes,List<Long> masteries,List<Long> masteryXp,List<Integer> swordUses){
+            this(owner,available,name,floor,level,xp,into,required,unspent,attributes,masteries,masteryXp,swordUses,-1,Collections.nCopies(swordUses.size(),0));
+        }
+        public boolean swordTest(){return testMastery>=1;}
+        public long effectiveSwordMastery(){return swordTest()?testMastery:mastery(Mastery.SWORD);}
+        public int effectiveSwordRank(dev.anjo7778.sao.simulation.SwordActions.Skill skill){
+            return swordTest()?testRanks.get(skill.ordinal()):dev.anjo7778.sao.simulation.SwordSkillProgress.rank(swordUses,skill,mastery(Mastery.SWORD));
         }
         public long attribute(Attribute a){return attributes.get(a.ordinal());}
         public long mastery(Mastery m){return masteries.get(m.ordinal());}
@@ -56,10 +66,11 @@ public final class ProfileNetwork {
                 for(long n:p.masteries())b.writeVarLong(n);
                 for(long n:p.masteryXp())b.writeVarLong(n);
                 for(int n:p.swordUses())b.writeVarInt(n);
+                b.writeVarInt(p.testMastery());for(int n:p.testRanks())b.writeVarInt(n);
             },
             b->new Snapshot(b.readUUID(),b.readBoolean(),b.readUtf(80),b.readVarLong(),b.readVarLong(),b.readVarLong(),
                 b.readVarLong(),b.readVarLong(),b.readVarLong(),read(b,Attribute.values().length),
-                read(b,Mastery.values().length),read(b,Mastery.values().length),readUses(b)));
+                read(b,Mastery.values().length),read(b,Mastery.values().length),readUses(b),b.readVarInt(),readUses(b)));
         private static List<Integer> readUses(RegistryFriendlyByteBuf b){
             var out=new ArrayList<Integer>();for(var skill:dev.anjo7778.sao.simulation.SwordActions.Skill.values())out.add(b.readVarInt());return out;
         }
@@ -69,7 +80,7 @@ public final class ProfileNetwork {
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar("2");
+        var registrar=event.registrar("3");
         registrar.playToServer(Request.TYPE,Request.CODEC,ProfileNetwork::handleRequest);
         // This handler deliberately references no Minecraft client classes, so dedicated servers can load it.
         registrar.playToClient(Snapshot.TYPE,Snapshot.CODEC,(payload,context)->context.enqueueWork(()->clientSnapshot=payload));
@@ -89,7 +100,8 @@ public final class ProfileNetwork {
             }
             var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
             var data=available?CharacterProgressData.get(server):null;
-            if(data!=null&&request.attribute()>=0&&request.sequence()>LAST_ALLOCATION.getOrDefault(p,0L)){
+            var test=available?DeveloperSwordTest.session(p):null;
+            if(data!=null&&test==null&&request.attribute()>=0&&request.sequence()>LAST_ALLOCATION.getOrDefault(p,0L)){
                 LAST_ALLOCATION.put(p,request.sequence());
                 data.allocate(owner,Attribute.values()[request.attribute()],1);
             }
@@ -100,7 +112,8 @@ public final class ProfileNetwork {
                 Arrays.stream(Attribute.values()).map(s::attribute).toList(),
                 Arrays.stream(Mastery.values()).map(s::mastery).toList(),
                 Arrays.stream(Mastery.values()).map(s::masteryExperience).toList(),
-                available?SwordSkillData.get(server).state(owner).uses():dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses()));
+                available?SwordSkillData.get(server).state(owner).uses():dev.anjo7778.sao.simulation.SwordSkillProgress.EMPTY.uses(),
+                test==null?-1:test.mastery,test==null?Collections.nCopies(dev.anjo7778.sao.simulation.SwordActions.Skill.values().length,0):test.rankList()));
         });
     }
 }

@@ -69,6 +69,11 @@ public final class EpicFightClientProbe {
     private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked;
     private static Vec3 leapOrigin;
     private static int skillUsesBefore,interruptUsesBefore;
+    private static dev.anjo7778.sao.simulation.CharacterProgress.State realBeforeTest;
+    private static dev.anjo7778.sao.simulation.SwordSkillProgress.State skillBeforeTest;
+    private static SwordCombatData.Entry clockBeforeTest;
+    private static UUID testDummy;
+    private static boolean testVisual;
     private static float skillLoss,interruptHealth;
     private static int interruptWear;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
@@ -435,6 +440,79 @@ public final class EpicFightClientProbe {
                 if(ticks<30)return;
                 require(!Access.mode(c),"Bridge must not force battle mode every tick");
                 LOG.info("SAO_EF_MODE_TOGGLE_OK");
+                action(c,p->{
+                    var server=p.serverLevel().getServer();
+                    var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
+                    require(!DeveloperSwordTest.enable(p),"Normal survival cannot enable test mode");
+                    realBeforeTest=CharacterProgressData.get(server).state(owner);
+                    skillBeforeTest=SwordSkillData.get(server).state(owner);
+                    clockBeforeTest=SwordCombatData.get(server).entry(new SwordCombatData.Key(false,p.getUUID()));
+                    p.setGameMode(GameType.CREATIVE);
+                    require(!DeveloperSwordTest.enabled(p),"Creative is not implicitly developer mode");
+                    command(p,"sao test on");
+                    require(DeveloperSwordTest.enabled(p),"Explicit local Creative command activates test mode");
+                    command(p,"sao test mastery 100");
+                    command(p,"sao test rank horizontal 5");
+                    command(p,"sao test cooldown false");
+                    command(p,"sao test stamina false");
+                    require(DeveloperSwordTest.session(p).rank(Skill.HORIZONTAL)==5,"Temporary technique rank");
+                    var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+                    patch.toEpicFightMode(true);patch.setStamina(patch.getMaxStamina());
+                    require(p.teleportTo(p.serverLevel(),p.getX(),p.getY(),p.getZ(),Set.of(),0,0),"Face the training lane");
+                });
+                stage=23;ticks=0;
+            }
+            case 23->{
+                if(ticks<24||!c.player.isCreative()||!Access.mode(c))return;
+                action(c,p->{
+                    var dummy=DeveloperSwordTest.dummy(p,1.5);
+                    require(dummy!=null&&DeveloperSwordTest.owns(p,dummy),"Real local training dummy");
+                    testDummy=dummy.getUUID();
+                    var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+                    patch.setAttackTarget(dummy);
+                });
+                ProfileNetwork.request();stage=24;ticks=0;
+            }
+            case 24->{
+                var profile=ProfileNetwork.clientSnapshot();var snap=CombatNetwork.snapshot();
+                if(ticks<8||profile==null||!profile.swordTest()||snap==null||!snap.available()||!snap.skillUnlocked())return;
+                require(profile.effectiveSwordMastery()==100&&profile.effectiveSwordRank(Skill.HORIZONTAL)==5,"Server-synced temporary mastery and rank");
+                require(profile.mastery(CharacterProgress.Mastery.SWORD)!=100,"Real mastery remains separate");
+                testVisual=false;KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_X));
+                stage=25;ticks=0;
+            }
+            case 25->{
+                if(Access.skillAction(c,Skill.HORIZONTAL,0)&&!testVisual){testVisual=true;capture(c,"developer-creative-hit");}
+                if(ticks<50)return;
+                require(testVisual,"Actual Creative X-key skill animation");
+                action(c,p->{
+                    var s=DeveloperSwordTest.session(p);
+                    require(s!=null&&s.hits()==1&&s.damage()>0&&s.lastSkill()==Skill.HORIZONTAL,"Actual test dummy damage and hit report");
+                    var dummy=(Husk)p.serverLevel().getEntity(testDummy);
+                    require(dummy!=null&&dummy.getHealth()==dummy.getMaxHealth(),"Training dummy restored after action");
+                    requireRealUnchanged(p);
+                    command(p,"sao test clear");
+                    require(p.serverLevel().getEntity(testDummy)==null||p.serverLevel().getEntity(testDummy).isRemoved(),"Dummy cleanup");
+                    command(p,"sao test play horizontal_square");
+                });
+                renderedStrikes.clear();stage=26;ticks=0;
+            }
+            case 26->{
+                for(int i=0;i<Skill.HORIZONTAL_SQUARE.move.hits;i++)if(Access.skillAction(c,Skill.HORIZONTAL_SQUARE,i))renderedStrikes.add(i);
+                if(ticks<120)return;
+                require(renderedStrikes.size()==4,"Targetless animation-only preview plays all four clips");
+                action(c,p->{
+                    requireRealUnchanged(p);
+                    command(p,"sao test off");
+                    require(!DeveloperSwordTest.enabled(p),"Explicit disable");
+                    requireRealUnchanged(p);
+                    p.setGameMode(GameType.SURVIVAL);
+                    LOG.info("SAO_EF_DEVELOPER_TEST_OK actual creative hit, isolated state, all preview clips");
+                });
+                stage=27;ticks=0;
+            }
+            case 27->{
+                if(ticks<30||c.player.isCreative())return;
                 LOG.info("SAO_EF_PROBE_PASS");stage=14;
             }
             default->{}
@@ -492,6 +570,16 @@ public final class EpicFightClientProbe {
     }
     private static int skillUses(ServerPlayer p,Skill skill){
         return SwordSkillData.get(p.serverLevel().getServer()).state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).uses(skill);
+    }
+    private static void command(ServerPlayer p,String text){
+        p.serverLevel().getServer().getCommands().performPrefixedCommand(p.createCommandSourceStack(),text);
+    }
+    private static void requireRealUnchanged(ServerPlayer p){
+        var server=p.serverLevel().getServer();
+        var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
+        require(realBeforeTest.equals(CharacterProgressData.get(server).state(owner)),"Creative test did not mutate real XP/mastery");
+        require(skillBeforeTest.equals(SwordSkillData.get(server).state(owner)),"Creative test did not award real technique uses");
+        require(java.util.Objects.equals(clockBeforeTest,SwordCombatData.get(server).entry(new SwordCombatData.Key(false,p.getUUID()))),"Creative test did not mutate saved combat ledger");
     }
     private static void release(Minecraft c){
         c.options.keyUp.setDown(false);c.options.keySprint.setDown(false);

@@ -64,6 +64,9 @@ public final class SaoMod {
         if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())modBus.addListener(dev.anjo7778.sao.compat.EpicFightSaoAnimations::register);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.SwordCombat::attack);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::playerTick);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.DeveloperSwordTest::tick);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.DeveloperSwordTest::death);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.DeveloperSwordTest::logout);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::npcTick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.SwordCombat::damage);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::afterDamage);

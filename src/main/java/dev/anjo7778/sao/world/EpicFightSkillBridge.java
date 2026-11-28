@@ -32,11 +32,22 @@ public final class EpicFightSkillBridge {
     private EpicFightSkillBridge(){}
     private static final class Session{
         final EpicSkillLedger ledger;
+        final DeveloperSwordTest.Session test;
         long lastIntent=-100;
         Active active;
+        Preview preview;
         boolean shown;
-        Session(SwordCombatData.Entry old,long now){
+        Session(SwordCombatData.Entry old,long now,DeveloperSwordTest.Session test){
+            this.test=test;
             ledger=new EpicSkillLedger(old==null?null:old.clock(),old==null?null:old.selected(),now);
+        }
+    }
+    private static final class Preview {
+        final Skill skill;final long deadline;final ItemStack main,off;
+        int strike;boolean ended,aborted;
+        Preview(ServerPlayer p,Skill skill,long now){
+            this.skill=skill;deadline=now+EpicSkillPlan.get(skill).deadlineTicks()+40;
+            main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
         }
     }
     private static final class Active{
@@ -65,25 +76,48 @@ public final class EpicFightSkillBridge {
     private static long now(ServerPlayer p){return p.serverLevel().getServer().overworld().getGameTime();}
     private static SwordCombatData.Key key(ServerPlayer p){return new SwordCombatData.Key(false,p.getUUID());}
     private static SwordCombatData data(ServerPlayer p){return SwordCombatData.get(p.serverLevel().getServer());}
-    private static Session session(ServerPlayer p){return SESSIONS.computeIfAbsent(p,k->new Session(data(p).entry(key(p)),now(p)));}
-    private static long mastery(ServerPlayer p){return CharacterProgressData.get(p.serverLevel().getServer())
-        .state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).mastery(dev.anjo7778.sao.simulation.CharacterProgress.Mastery.SWORD);}
+    private static Session session(ServerPlayer p){
+        var test=DeveloperSwordTest.session(p);var old=SESSIONS.get(p);
+        if(old==null||old.test!=test){
+            boolean shown=old!=null&&old.shown;
+            old=new Session(test==null?data(p).entry(key(p)):null,now(p),test);
+            old.shown=shown;SESSIONS.put(p,old);
+        }
+        return old;
+    }
+    private static long mastery(ServerPlayer p){
+        var test=DeveloperSwordTest.session(p);if(test!=null)return test.mastery;
+        return CharacterProgressData.get(p.serverLevel().getServer())
+        .state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).mastery(dev.anjo7778.sao.simulation.CharacterProgress.Mastery.SWORD);
+    }
+    private static boolean freeCooldown(Session s){return s.test!=null&&!s.test.cooldown;}
+    private static boolean freeStamina(Session s){return s.test!=null&&!s.test.stamina;}
+    private static int cooldown(Session s,Skill skill,long now){return freeCooldown(s)?0:s.ledger.cooldown(skill,now);}
+    static float testStamina(ServerPlayer p){var patch=EpicFightCapabilities.getServerPlayerPatch(p);return patch==null?0:patch.getStamina();}
+    static int testRegen(ServerPlayer p){var patch=EpicFightCapabilities.getServerPlayerPatch(p);return patch==null?0:patch.getStaminaRegenAwaitTicks();}
+    static void restoreTestStamina(ServerPlayer p,float stamina,int regen){
+        var patch=EpicFightCapabilities.getServerPlayerPatch(p);if(patch!=null){patch.setStamina(Math.max(0,Math.min(patch.getMaxStamina(),stamina)));patch.setStaminaRegenAwaitTicks(regen);}
+    }
+    public static boolean isSkillDamage(net.minecraft.world.damagesource.DamageSource source){
+        return source instanceof EpicFightDamageSource hit&&EpicFightSaoAnimations.owns(hit.getAnimation().registryName());
+    }
     private static boolean available(ServerPlayer p,ServerPlayerPatch patch){
-        return EpicFightPlayerBridge.eligible(p)&&!p.isCreative()&&patch!=null&&patch.isEpicFightMode()
+        return EpicFightPlayerBridge.eligible(p)&&(!p.isCreative()||DeveloperSwordTest.enabled(p))&&patch!=null&&patch.isEpicFightMode()
             &&SwordCombat.supports(p)&&patch.getHoldingItemCapability(net.minecraft.world.InteractionHand.MAIN_HAND).getWeaponCategory()==CapabilityItem.WeaponCategories.SWORD;
     }
     private static float percent(ServerPlayerPatch patch){
         return patch==null||patch.getMaxStamina()<=0?0:Math.max(0,Math.min(100,100*patch.getStamina()/patch.getMaxStamina()));
     }
     private static void persist(ServerPlayer p,Session s,ServerPlayerPatch patch){
+        if(s.test!=null||p.isCreative())return;
         data(p).store(key(p),new SwordCombatData.Entry(s.ledger.save(now(p),(int)percent(patch)),s.ledger.selected()));
     }
     private static void sync(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean available){
         Skill selected=s.ledger.selected();
         Skill active=s.active==null?selected:s.active.skill;
         var phase=s.active!=null&&!s.active.sequence.aborted()&&s.active.sequence.landed()<active.move.hits?SwordActions.Phase.WINDUP:
-            s.active!=null||s.ledger.recovering(now(p))?SwordActions.Phase.RECOVERY:SwordActions.Phase.IDLE;
-        CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,s.ledger.cooldown(selected,now(p)),
+            s.active!=null||s.preview!=null||s.ledger.recovering(now(p))?SwordActions.Phase.RECOVERY:SwordActions.Phase.IDLE;
+        CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,cooldown(s,selected,now(p)),
             available&&EpicSkillLedger.supported(selected)&&selected.unlocked(mastery(p)),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0);
         s.shown=available;
     }
@@ -95,7 +129,12 @@ public final class EpicFightSkillBridge {
         boolean ready=available(p,patch);
         Session s=SESSIONS.get(p);
         if(s==null&&!ready)return;
-        if(s==null)s=session(p);
+        s=session(p);
+        if(s.preview!=null){
+            tickPreview(p,s,patch,ready);
+            if(p.tickCount%4==0||!ready)sync(p,s,patch,ready);
+            return;
+        }
         if(s.active!=null){
             var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill,a.strike());
             boolean alive=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null;
@@ -133,7 +172,9 @@ public final class EpicFightSkillBridge {
         if(ready&&(!s.shown||p.tickCount%4==0)||!ready&&s.shown)sync(p,s,patch,ready);
     }
     private static void finish(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
-        s.active=null;persist(p,s,patch);sync(p,s,patch,ready);
+        s.active=null;
+        if(s.test!=null)DeveloperSwordTest.reset(p);
+        persist(p,s,patch);sync(p,s,patch,ready);
     }
     public static void intent(ServerPlayer p,int action,int direction){
         if(action!=3&&action!=4&&action!=5){notice(p,"epicfight_controls");return;}
@@ -141,7 +182,7 @@ public final class EpicFightSkillBridge {
         if(!available(p,patch)){notice(p,"epicfight_equip");return;}
         Session s=session(p);long time=now(p);
         if(time-s.lastIntent<2)return;s.lastIntent=time;
-        if(s.active!=null||s.ledger.recovering(time)||patch.getEntityState().inaction()||!patch.getEntityState().canUseSkill()){
+        if(s.active!=null||s.preview!=null||s.ledger.recovering(time)||patch.getEntityState().inaction()||!patch.getEntityState().canUseSkill()){
             notice(p,"recovering");sync(p,s,patch,true);return;
         }
         long mastery=mastery(p);
@@ -156,9 +197,9 @@ public final class EpicFightSkillBridge {
         Skill selected=s.ledger.selected();
         if(!EpicSkillLedger.supported(selected)){notice(p,"epicfight_pending");return;}
         if(!selected.unlocked(mastery)){notice(p,"mastery",selected.mastery);return;}
-        int wait=s.ledger.cooldown(selected,time);
+        int wait=cooldown(s,selected,time);
         if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
-        if(percent(patch)<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
+        if(!freeStamina(s)&&percent(patch)<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
         if(p.isUsingItem()){notice(p,"using");return;}
         if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}
         if(CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ())){notice(p,"safe_zone");return;}
@@ -170,10 +211,13 @@ public final class EpicFightSkillBridge {
         var animation=EpicFightSaoAnimations.get(selected);
         if(animation==null){notice(p,"epicfight_pending");return;}
         // Commit cost/cooldown before starting the real animation; no refund on a miss.
-        if(!s.ledger.begin(time,mastery,percent(patch)))return;
-        float cost=patch.getMaxStamina()*selected.move.cost/100f;
-        patch.setStamina(Math.max(0,patch.getStamina()-cost));
-        patch.setStaminaRegenAwaitTicks(Math.max(patch.getStaminaRegenAwaitTicks(),30));
+        if(!s.ledger.begin(time,mastery,freeStamina(s)?100:percent(patch),freeCooldown(s)))return;
+        if(!freeStamina(s)){
+            float cost=patch.getMaxStamina()*selected.move.cost/100f;
+            patch.setStamina(Math.max(0,patch.getStamina()-cost));
+            patch.setStaminaRegenAwaitTicks(Math.max(patch.getStaminaRegenAwaitTicks(),30));
+        }
+        if(s.test!=null)DeveloperSwordTest.beginReport(p,selected);
         s.active=new Active(p,target,selected,time,leap);
         persist(p,s,patch);
         patch.setAttackTarget(target);
@@ -196,7 +240,7 @@ public final class EpicFightSkillBridge {
     }
     public static boolean canCollide(ServerPlayer p,Skill skill,int strike){
         var s=SESSIONS.get(p);
-        return s!=null&&s.active!=null&&s.active.matches(skill,strike)&&s.active.sequence.canAttempt(strike)
+        return s!=null&&s.test==DeveloperSwordTest.session(p)&&s.active!=null&&s.active.matches(skill,strike)&&s.active.sequence.canAttempt(strike)
             &&available(p,EpicFightCapabilities.getServerPlayerPatch(p))&&valid(p,s.active)
             &&s.active.level.getEntity(s.active.target) instanceof LivingEntity victim
             &&SwordCombat.validSkillTarget(p,victim)&&leapProgress(p,s.active,true);
@@ -222,6 +266,37 @@ public final class EpicFightSkillBridge {
     public static void animationEnded(ServerPlayer p,Skill skill,int strike,boolean natural){
         var s=SESSIONS.get(p);var a=s==null?null:s.active;
         if(a!=null&&a.matches(skill,strike))a.sequence.end(strike,natural);
+        if(s!=null&&s.preview!=null&&s.preview.skill==skill&&s.preview.strike==strike){
+            s.preview.ended=natural;s.preview.aborted=!natural;
+        }
+    }
+    /** Animation-only test: no damage authorization, no cost or movement. */
+    public static boolean preview(ServerPlayer p,Skill skill){
+        var patch=EpicFightCapabilities.getServerPlayerPatch(p);
+        if(!DeveloperSwordTest.enabled(p)||!available(p,patch)||skill==null||!EpicSkillLedger.supported(skill))return false;
+        var s=session(p);
+        if(s.active!=null||s.preview!=null||s.ledger.recovering(now(p))||patch.getEntityState().inaction())return false;
+        var clip=EpicFightSaoAnimations.get(skill);if(clip==null)return false;
+        s.preview=new Preview(p,skill,now(p));
+        patch.setAttackTarget(null);patch.playAnimationSynchronized(clip,0);
+        sync(p,s,patch,true);return true;
+    }
+    private static void tickPreview(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
+        var a=s.preview;var clip=EpicFightSaoAnimations.get(a.skill,a.strike);
+        if(!ready||s.test==null||a.aborted||now(p)>=a.deadline||clip==null
+            ||!ItemStack.matches(a.main,p.getMainHandItem())||!ItemStack.matches(a.off,p.getOffhandItem())){
+            s.preview=null;return;
+        }
+        if(a.ended){
+            if(a.strike+1>=a.skill.move.hits){s.preview=null;return;}
+            if(!patch.getEntityState().inaction()){
+                var current=patch.getAnimator().getPlayerFor(null);
+                var playing=current==null?null:current.getRealAnimation();
+                if(playing!=clip&&playing!=yesman.epicfight.gameasset.Animations.EMPTY_ANIMATION){s.preview=null;return;}
+                a.strike++;a.ended=false;
+                patch.playAnimationSynchronized(EpicFightSaoAnimations.get(a.skill,a.strike),0);
+            }
+        }else if(!patch.getAnimator().getPlayer(clip).isPresent())s.preview=null;
     }
     /** The alias is invalid without a matching server-paid action and exact quarry. */
     public static void incoming(LivingIncomingDamageEvent event){
@@ -240,7 +315,8 @@ public final class EpicFightSkillBridge {
         if(a!=null&&clip!=null&&clip.registryName().equals(hit.getAnimation().registryName())
             &&a.target.equals(event.getEntity().getUUID())&&event.getNewDamage()>0&&a.sequence.confirm(a.strike())){
             var level=p.serverLevel();
-            if(a.sequence.landed()==a.skill.move.hits)SwordSkillData.complete(p,level,a.skill);
+            if(s.test!=null)DeveloperSwordTest.hit(p,a.skill,event.getNewDamage());
+            else if(a.sequence.landed()==a.skill.move.hits)SwordSkillData.complete(p,level,a.skill);
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT,event.getEntity().getX(),
                 event.getEntity().getY()+event.getEntity().getBbHeight()*.55,event.getEntity().getZ(),7,.25,.25,.25,.04);
             var delta=event.getEntity().position().subtract(p.position());

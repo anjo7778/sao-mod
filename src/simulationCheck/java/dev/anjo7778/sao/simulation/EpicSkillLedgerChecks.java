@@ -24,6 +24,11 @@ public final class EpicSkillLedgerChecks {
         require(restored.cooldown(HORIZONTAL,132)==68&&restored.next(5)==VERTICAL,"No reset of prior skill");
         require(!restored.begin(132,99,100),"Reload cannot replay a paid animation");
         require(restored.begin(220,99,100),"Cooldown expires");
+        var test=new EpicSkillLedger(null,null,100);
+        require(test.select(HORIZONTAL,100)&&test.begin(100,100,100,true),"Free isolated test action");
+        require(test.cooldown(HORIZONTAL,101)==0,"Cooldown bypass is temporary ledger only");
+        require(!test.begin(101,100,100,true),"Never bypass animation recovery");
+        require(test.begin(140,100,100,false)&&test.cooldown(HORIZONTAL,140)>0,"Paid cooldown can be re-enabled");
         System.out.println("SAO_EPIC_SKILL_LEDGER_PASS");
     }
 }

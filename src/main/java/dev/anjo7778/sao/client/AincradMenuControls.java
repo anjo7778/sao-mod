@@ -89,7 +89,7 @@ public final class AincradMenuControls {
         var combat=CombatNetwork.snapshot();
         if(c.screen==null&&(cycle||guard||dodge||skill)){
             if(!allowed(c))unavailable(c);
-            else if(c.player.isCreative()||c.player.isSpectator()||c.player.isPassenger())notice(c,"survival");
+            else if(c.player.isCreative()&&!ProfileNetwork.clientSnapshot().swordTest()||c.player.isSpectator()||c.player.isPassenger())notice(c,"survival");
             else if(combat==null||!combat.available()||!combat.owner().equals(c.player.getUUID()))notice(c,"equip");
             else if(combat.phase()!=SwordActions.Phase.IDLE.ordinal())notice(c,"recovering");
             else if(cycle)CombatNetwork.intent(3,0);
