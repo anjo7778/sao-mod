@@ -37,7 +37,7 @@ public final class DefensiveMotionChecks {
             check(hit!=null&&hit.reaction()==reaction&&hit.direction()==direction&&hit.age()==3,"Reaction timestamp wraps safely");
             check(decode(stamp,start+reaction.duration)==null,"Reaction expires");
             check(decode(stamp,start-1)==null,"Future reaction does not render");
-            check(react(base,bends,hit,0).pose().body().x()!=base.body().x(),"Actual reaction torso pose");
+            check(!react(base,bends,hit,0).pose().body().equals(base.body()),"Actual directional reaction torso pose");
         }
         check(decode(0,10)==null,"Zero stamp has no reaction");
         var light=react(base,bends,new Hit(FLINCH,FORWARD,3),0);
