@@ -74,6 +74,23 @@ public final class SkinReliefMesh {
         float y=((c.v-a.v)*(p.u-c.u)+(a.u-c.u)*(p.v-c.v))/det;
         return new float[]{x,y,1-x-y};
     }
+    // Atlas faces can touch in UV space while having completely unrelated
+    // positions/normals in 3D. A wall belongs only to the opaque side of its
+    // edge. Do not bind it to triangles that merely share the boundary from
+    // the transparent/opposite side (e.g. pants details leaking onto soles).
+    private static boolean ownsWall(Patch p,Uv a,Uv b,Uv c){
+        float du=p.u1-p.u0,dv=p.v1-p.v0;
+        float length=(float)Math.hypot(du,dv);
+        if(length<1e-9f)return false;
+        float nu=-dv/length,nv=du/length;
+        float opaque=nu*(p.sampleU-p.u0)+nv*(p.sampleV-p.v0);
+        if(Math.abs(opaque)<1e-8f)return false;
+        float sign=Math.signum(opaque);
+        float sa=sign*(nu*(a.u-p.u0)+nv*(a.v-p.v0));
+        float sb=sign*(nu*(b.u-p.u0)+nv*(b.v-p.v0));
+        float sc=sign*(nu*(c.u-p.u0)+nv*(c.v-p.v0));
+        return Math.max(sa,Math.max(sb,sc))>1e-6f;
+    }
     private static Uv mix(Uv a,Uv b,float t){return new Uv(a.u+(b.u-a.u)*t,a.v+(b.v-a.v)*t);}
     private static Vertex vertex(Uv p,Uv a,Uv b,Uv c,float det,float height,float u,float v){
         var w=weights(p,a,b,c,det);
@@ -90,6 +107,7 @@ public final class SkinReliefMesh {
             if(Math.max(p.u0,p.u1)<minU-1e-7f||Math.min(p.u0,p.u1)>maxU+1e-7f||
                 Math.max(p.v0,p.v1)<minV-1e-7f||Math.min(p.v0,p.v1)>maxV+1e-7f)continue;
             if(p.wall){
+                if(!ownsWall(p,a,b,c))continue;
                 Uv s=new Uv(p.u0,p.v0),e=new Uv(p.u1,p.v1);
                 float[] ws=weights(s,a,b,c,det),we=weights(e,a,b,c,det);
                 float start=0,end=1;
@@ -105,6 +123,10 @@ public final class SkinReliefMesh {
                 var v2=vertex(y,a,b,c,det,1,p.sampleU,p.sampleV);var v3=vertex(x,a,b,c,det,1,p.sampleU,p.sampleV);
                 out.add(new Triangle(v0,v1,v2));out.add(new Triangle(v0,v2,v3));
             }else{
+                // Edge-only contact cannot create a front. Reject it before
+                // tolerant clipping so rounding does not produce UV slivers.
+                if(Math.min(p.u1,maxU)-Math.max(p.u0,minU)<=1e-7f||
+                    Math.min(p.v1,maxV)-Math.max(p.v0,minV)<=1e-7f)continue;
                 List<Uv> poly=new ArrayList<>(List.of(new Uv(p.u0,p.v0),new Uv(p.u1,p.v0),new Uv(p.u1,p.v1),new Uv(p.u0,p.v1)));
                 for(int k=0;k<3&&!poly.isEmpty();k++){
                     List<Uv> next=new ArrayList<>();

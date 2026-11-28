@@ -23,9 +23,28 @@ public final class SkinReliefChecks {
         require(!out.isEmpty(),"triangle clipping");
         for(var t:out)for(var v:List.of(t.a(),t.b(),t.c()))
             require(v.a()>=-1e-5f&&v.b()>=-1e-5f&&v.c()>=-1e-5f&&Math.abs(v.a()+v.b()+v.c()-1)<1e-5f,"bounded barycentric binding");
-        var wall=new Patch(.2f,.1f,.2f,.9f,true,.2f,.2f);
+        var wall=new Patch(.2f,.1f,.2f,.9f,true,.21f,.2f);
         var walls=SkinReliefMesh.bind(List.of(wall),new Uv(0,0),new Uv(1,0),new Uv(0,1));
         require(walls.size()==2,"cut wall clipped and triangulated");
-        System.out.println("PASS: HD skin relief alpha masks, opaque wall samples, UV clipping and classic/slim mesh bounds");
+        // Adjacent atlas faces meet at v=.5, but represent distant surfaces.
+        // Reproduce a tiny pants-side patch directly below the sole's UV.
+        for(int baseY:new int[]{32,48}){
+            int size=1024,px=8*16,py=(baseY+4)*16;
+            var mask=SkinReliefMesh.build(size,true,2,(x,y)->x>=px&&x<px+8&&y>=py&&y<py+8?255:0);
+            Part part=baseY==32?Part.RIGHT_PANTS:Part.LEFT_PANTS;
+            var patches=mask.get(part);
+            float u=8/64f,r=12/64f,v=(baseY+4)/64f,t=baseY/64f,b=(baseY+16)/64f;
+            var sole1=SkinReliefMesh.bind(patches,new Uv(u,t),new Uv(r,t),new Uv(u,v));
+            var sole2=SkinReliefMesh.bind(patches,new Uv(r,t),new Uv(r,v),new Uv(u,v));
+            require(sole1.isEmpty()&&sole2.isEmpty(),"side detail must not render under the "+part+" sole");
+            var side=SkinReliefMesh.bind(patches,new Uv(u,v),new Uv(r,v),new Uv(u,b));
+            require(side.stream().anyMatch(q->q.a().height()==0),"owning side retains extruded edge");
+            require(side.stream().anyMatch(q->q.a().height()==1&&q.b().height()==1&&q.c().height()==1),"owning side retains front");
+        }
+        // The same rule holds for arbitrary vertical edges, and winding changes.
+        var seam=new Patch(.5f,.25f,.5f,.75f,true,.51f,.4f);
+        require(SkinReliefMesh.bind(List.of(seam),new Uv(.5f,0),new Uv(.5f,1),new Uv(0,.5f)).isEmpty(),"reject opposite atlas face");
+        require(!SkinReliefMesh.bind(List.of(seam),new Uv(.5f,1),new Uv(.5f,0),new Uv(1,.5f)).isEmpty(),"retain owning atlas face");
+        System.out.println("PASS: HD skin relief alpha masks, UV clipping, classic/slim mesh bounds and atlas seam ownership");
     }
 }
