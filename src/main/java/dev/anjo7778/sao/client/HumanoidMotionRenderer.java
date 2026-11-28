@@ -3,6 +3,8 @@ package dev.anjo7778.sao.client;
 import dev.anjo7778.sao.entity.CityNpc;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.HumanoidMotion;
+import dev.anjo7778.sao.simulation.DefensiveMotion;
+import dev.anjo7778.sao.simulation.SwordPose;
 import dev.anjo7778.sao.simulation.HumanoidMotion.Joint;
 import dev.anjo7778.sao.simulation.HumanoidMotion.Pose;
 import dev.anjo7778.sao.simulation.WeaponRules;
@@ -41,14 +43,25 @@ public final class HumanoidMotionRenderer {
         Pose base=sample(actor,partial);
         Pose combat=SwordPoseRenderer.overlay(base,actor,partial);
         Pose pose=combat!=null?combat:interactions(base,actor,partial,headYaw,headPitch);
-        write(model,pose,headYaw,headPitch);
         boolean left=actor.getMainArm()==HumanoidArm.LEFT;
         boolean sword=WeaponItems.classify(actor.getMainHandItem())==WeaponRules.Family.SWORD;
         var bends=dev.anjo7778.sao.simulation.LimbBends.gait(mode(actor),base,sword,left);
         bends=FLEXION.computeIfAbsent(actor,a->new dev.anjo7778.sao.simulation.LimbBends.Controller()).update(actor.tickCount,bends,partial);
         if(combat!=null)bends=dev.anjo7778.sao.simulation.LimbBends.combat(bends,SwordPoseRenderer.frame(actor,partial),left,actor.onGround());
+        var dodge=SwordPoseRenderer.dodgeDirection(actor);
+        if(dodge!=null&&combat!=null){
+            int age=SwordPose.age(SwordPoseRenderer.stamp(actor),actor.level().getGameTime());
+            var frame=DefensiveMotion.evade(base,bends,dodge,age+partial);
+            pose=frame.pose();bends=frame.bends();
+        }
+        var reaction=SwordPoseRenderer.reaction(actor);
+        if(reaction!=null){
+            var frame=DefensiveMotion.react(pose,bends,reaction,partial);
+            pose=frame.pose();bends=frame.bends();
+        }
+        write(model,pose,headYaw,headPitch);
         ArticulatedRig.bind(model,actor,bends);
-        return combat!=null;
+        return combat!=null||reaction!=null;
     }
     /** Shared by third-person models, first-person sword transforms and camera sway. */
     public static Pose sample(LivingEntity actor,float partial){
