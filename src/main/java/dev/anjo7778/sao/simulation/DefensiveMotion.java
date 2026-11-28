@@ -72,7 +72,7 @@ public final class DefensiveMotion {
         float power=heavy?1:.48f;
         float side=hit.direction()==Direction.LEFT?-1:hit.direction()==Direction.RIGHT?1:0;
         float forward=hit.direction()==Direction.BACK?1:hit.direction()==Direction.FORWARD?-1:0;
-        Pose target=new Pose(j(.12f+.38f*forward*power,.12f*side,.38f*side*power),
+        Pose target=new Pose(j(base.body().x()+.38f*forward,base.body().y()+.12f*side,base.body().z()+.38f*side),
             j(-.65f,.25f,.35f),j(-.65f,-.25f,-.35f),j(-.20f,.10f,.12f),j(.32f,-.10f,-.12f),heavy?1.8f:.35f,.5f);
         return new Frame(base.blend(target,t*power),bends.blend(new LimbBends.Frame(-.70f,-.70f,.65f,.45f,0,0),t*power));
     }
