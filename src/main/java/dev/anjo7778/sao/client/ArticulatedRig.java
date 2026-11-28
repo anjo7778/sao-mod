@@ -20,7 +20,7 @@ public final class ArticulatedRig {
     private record Geometry(List<Vertex> vertices,float joint,float wrist){}
     private static final class Active{
         final Geometry mesh;final float bend,wrist;
-        boolean drawn;
+        boolean drawn,attached;
         Active(Geometry mesh,float bend,float wrist){this.mesh=mesh;this.bend=bend;this.wrist=wrist;}
     }
     private static final Map<ModelPart,Geometry> CACHE=new WeakHashMap<>();
@@ -53,6 +53,7 @@ public final class ArticulatedRig {
         ACTIVE.put(base,new Active(g,bend,wrist));ACTIVE.put(outer,new Active(o,bend,wrist));
     }
     public static boolean rendered(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.drawn;}
+    public static boolean handAttached(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.attached;}
     public static float flexion(ModelPart part){var a=ACTIVE.get(part);return a==null?0:a.bend;}
     private static Geometry geometry(ModelPart part,boolean arm){
         if(CACHE.containsKey(part))return CACHE.get(part);
@@ -98,6 +99,7 @@ public final class ArticulatedRig {
         if(a==null)return;
         pivot(pose,a.mesh.joint(),a.bend);
         pivot(pose,a.mesh.wrist(),a.wrist);
+        a.attached=true;
     }
     private static void pivot(PoseStack pose,float y,float rotation){
         pose.translate(0,y/16f,0);pose.mulPose(Axis.XP.rotation(rotation));pose.translate(0,-y/16f,0);
