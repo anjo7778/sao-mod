@@ -257,7 +257,7 @@ public final class SwordCombat {
     public static void playerTick(PlayerTickEvent.Post event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){
-            dev.anjo7778.sao.compat.EpicFightPlayerBridge.tick(p);return;
+            dev.anjo7778.sao.compat.EpicFightPlayerBridge.tick(p);EpicFightSkillBridge.tick(p);return;
         }
         var level=p.serverLevel();var s=SESSIONS.get(p);
         boolean available=eligible(p)&&supports(p);
@@ -287,7 +287,8 @@ public final class SwordCombat {
     }
     /** A skill can select the real hostile intersected by the server's view ray.
      * This lets Sonic Leap aim beyond vanilla crosshair entity range without accepting a client hit claim. */
-    private static LivingEntity aimedTarget(ServerPlayer p,ServerLevel level,Skill skill){
+    public static boolean validSkillTarget(ServerPlayer p,LivingEntity victim){return eligible(p)&&target(p,victim,p.serverLevel());}
+    public static LivingEntity aimedTarget(ServerPlayer p,ServerLevel level,Skill skill){
         double reach=skill==Skill.SONIC_LEAP?4.1:REACH;
         Vec3 eye=p.getEyePosition(),delta=p.getViewVector(1).scale(reach),end=eye.add(delta);
         var block=level.clip(new net.minecraft.world.level.ClipContext(eye,end,
@@ -310,7 +311,7 @@ public final class SwordCombat {
     /** Only these explicit, bounded intents can be used by the local controls.
      * Action 2 is reserved for the existing server-side acceptance fixture. */
     public static void intent(ServerPlayer p,int action,int direction){
-        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){notice(p,"epicfight_pending");return;}
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){EpicFightSkillBridge.intent(p,action,direction);return;}
         var level=p.serverLevel();
         if(action<0||action>5)return;
         if(!eligible(p)){notice(p,scope(p,level)?"survival":"world");return;}
@@ -420,6 +421,8 @@ public final class SwordCombat {
     }
     public static void damage(LivingIncomingDamageEvent event){
         if(event.isCanceled()||!(event.getEntity().level() instanceof ServerLevel level))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicFightSkillBridge.incoming(event);
+        if(event.isCanceled())return;
         var actor=event.getEntity();var source=event.getSource();
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
         if(source.getEntity() instanceof LivingEntity attacker&&source.getDirectEntity()==attacker
@@ -454,6 +457,7 @@ public final class SwordCombat {
 
     /** NeoForge's final health-loss event, after armor, shields and absorption. */
     public static void afterDamage(LivingDamageEvent.Post event){
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicFightSkillBridge.afterDamage(event);
         var actor=event.getEntity();
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
         if(!(actor.level() instanceof ServerLevel level)||!scope(actor,level)

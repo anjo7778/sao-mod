@@ -205,7 +205,8 @@ public final class AincradMenu extends Screen {
         Skill hovered=null;
         for(int i=0;i<SWORD_NODES.length;i++){
             Skill skill=SWORD_NODES[i];int bx=nodeX(x,i),by=nodeY(y,i);
-            boolean unlocked=skill.unlocked(level),active=skill==selected,hover=inside(mx,my,bx,by,NODE_W,NODE_H);
+            boolean ported=!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()||dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill);
+            boolean unlocked=ported&&skill.unlocked(level),active=skill==selected,hover=inside(mx,my,bx,by,NODE_W,NODE_H);
             if(hover)hovered=skill;
             p.rect(bx,by,NODE_W,NODE_H,active?ORANGE:EDGE);
             p.rect(bx+1,by+1,NODE_W-2,NODE_H-2,unlocked?(hover?0xfff9e8bd:0xffe9f2f2):0xffd0d6d7);
@@ -217,10 +218,10 @@ public final class AincradMenu extends Screen {
                 p.text(title,bx+3,by+3,INK,NODE_W-6);
                 p.text(skill.move.cost+" STA",bx+3,by+12,FAINT,NODE_W-6);
             }
-            p.text(active?"Selected":unlocked?"Learned":"Lv. "+skill.mastery,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
+            p.text(!ported?"Port pending":active?"Selected":unlocked?"Learned":"Lv. "+skill.mastery,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
         }
-        String detail=dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"SAO skill port pending":hovered!=null?hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s"
-            :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":"R: "+label(selected.name());
+        String detail=hovered!=null?(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(hovered)?"Epic Fight port pending":hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s")
+            :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"X: ":"R: ")+label(selected.name());
         p.text(detail,x+7,y+141,FAINT,w-14);
         masteryToggle(p,x,y,w,mx,my,"Weapon mastery");
     }
@@ -268,7 +269,7 @@ public final class AincradMenu extends Screen {
             if(!weaponMasteryView)for(int i=0;i<SWORD_NODES.length;i++){
                 if(!inside(mx,my,nodeX(221,i),nodeY(10,i),NODE_W,NODE_H))continue;
                 var skill=SWORD_NODES[i];var combat=combat();
-                if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()){
+                if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill)){
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
                 }
                 if(!skill.unlocked(s.mastery(Mastery.SWORD))){

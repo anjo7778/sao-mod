@@ -71,8 +71,9 @@ public final class AincradHud {
             small(g,x,info,w,"ABSORB","+"+number(p.getAbsorptionAmount()),ratio(p.getAbsorptionAmount(),p.getMaxHealth()),AMBER);info+=rowStep;
         }
         var combat=dev.anjo7778.sao.network.CombatNetwork.snapshot();
-        if(!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&combat!=null&&combat.available()&&combat.owner().equals(p.getUUID())){
-            small(g,x,info,w,"STA",combat.stamina()+"/100",ratio(combat.stamina(),100),combat.stamina()<24?RED:BLUE);info+=rowStep;
+        if(combat!=null&&combat.available()&&combat.owner().equals(p.getUUID())){
+            boolean epic=dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded();
+            if(!epic){small(g,x,info,w,"STA",combat.stamina()+"/100",ratio(combat.stamina(),100),combat.stamina()<24?RED:BLUE);info+=rowStep;}
             var phase=dev.anjo7778.sao.simulation.SwordActions.Phase.values()[combat.phase()];
             var pose=dev.anjo7778.sao.simulation.SwordPose.kind(combat.pose());
             if(phase==dev.anjo7778.sao.simulation.SwordActions.Phase.WINDUP||phase==dev.anjo7778.sao.simulation.SwordActions.Phase.RECOVERY){
@@ -92,7 +93,7 @@ public final class AincradHud {
             }
             var selected=dev.anjo7778.sao.simulation.SwordActions.Skill.fromIndex(combat.selectedSkill());
             String name=selected.name().replace('_',' ');
-            String skill=combat.skillUnlocked()?(combat.skillCooldown()==0?name+"  READY":name+"  "+String.format(Locale.ROOT,"%.1fs",combat.skillCooldown()/20.0)):name+"  MASTERY "+selected.mastery;
+            String skill=epic&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected)?name+"  PENDING":combat.skillUnlocked()?(combat.skillCooldown()==0?name+"  READY":name+"  "+String.format(Locale.ROOT,"%.1fs",combat.skillCooldown()/20.0)):name+"  MASTERY "+selected.mastery;
             text(g,skill,x+4,info+1,combat.skillUnlocked()&&combat.skillCooldown()==0?BLUE:WHITE,w-8);info+=12;
         }
         int food=p.getFoodData().getFoodLevel();

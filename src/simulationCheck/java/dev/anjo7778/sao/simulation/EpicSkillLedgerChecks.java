@@ -1,0 +1,26 @@
+package dev.anjo7778.sao.simulation;
+
+import static dev.anjo7778.sao.simulation.SwordActions.Skill.*;
+
+public final class EpicSkillLedgerChecks {
+    private static void require(boolean ok,String label){if(!ok)throw new AssertionError(label);}
+    public static void main(String[] args){
+        var ledger=new EpicSkillLedger(null,null,100);
+        require(!ledger.begin(100,2,100),"Mastery locked");
+        require(!ledger.begin(100,3,25.99f),"Actual insufficient stamina");
+        require(!ledger.begin(100,3,Float.NaN),"Invalid stamina");
+        require(ledger.begin(100,3,26),"Exact paid skill");
+        require(ledger.cooldown(HORIZONTAL,101)==99&&ledger.cooldown(SLANT,101)==29,"Personal and global cooldown");
+        require(!ledger.begin(101,99,100),"No duplicate start");
+        require(!ledger.select(SONIC_LEAP,99)&&!ledger.select(HORIZONTAL_SQUARE,99),"Unported skills unavailable");
+        require(!ledger.select(VERTICAL,4)&&ledger.select(SLANT,4),"Learned selection only");
+        require(!ledger.begin(123,4,100)&&ledger.begin(130,4,20),"Global delay survives skill switch");
+        var saved=ledger.save(131,80);
+        var restored=new EpicSkillLedger(saved,ledger.selected(),132);
+        require(restored.selected()==SLANT&&restored.cooldown(SLANT,132)==88&&restored.recovering(132),"Durable selection and recovery");
+        require(restored.cooldown(HORIZONTAL,132)==68&&restored.next(5)==VERTICAL,"No reset of prior skill");
+        require(!restored.begin(132,99,100),"Reload cannot replay a paid animation");
+        require(restored.begin(220,99,100),"Cooldown expires");
+        System.out.println("SAO_EPIC_SKILL_LEDGER_PASS");
+    }
+}

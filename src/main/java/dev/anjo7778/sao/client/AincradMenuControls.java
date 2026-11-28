@@ -23,8 +23,8 @@ public final class AincradMenuControls {
     private static final KeyMapping MENU=new KeyMapping("key.sao.menu",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.sao");
     private static final KeyMapping GUARD=nativeKey("key.sao.guard",GLFW.GLFW_KEY_G);
     private static final KeyMapping DODGE=nativeKey("key.sao.dodge",GLFW.GLFW_KEY_V);
-    private static final KeyMapping SKILL=nativeKey("key.sao.sword_skill",GLFW.GLFW_KEY_R);
-    private static final KeyMapping CYCLE_SKILL=nativeKey("key.sao.cycle_sword_skill",GLFW.GLFW_KEY_B);
+    private static final KeyMapping SKILL=new KeyMapping("key.sao.sword_skill",InputConstants.Type.KEYSYM,CombatBackend.epicFightLoaded()?GLFW.GLFW_KEY_X:GLFW.GLFW_KEY_R,"key.categories.sao");
+    private static final KeyMapping CYCLE_SKILL=new KeyMapping("key.sao.cycle_sword_skill",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_B,"key.categories.sao");
     private static ClientLevel lastLevel;
     private static int ticks,armedAt,lastCombat=-10000;
     private static boolean armed,latched;
@@ -35,7 +35,7 @@ public final class AincradMenuControls {
     private static boolean consume(KeyMapping key){if(key==null)return false;boolean pressed=false;while(key.consumeClick())pressed=true;return pressed;}
     @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Keys {
-        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);if(!CombatBackend.epicFightLoaded()){event.register(GUARD);event.register(DODGE);event.register(SKILL);event.register(CYCLE_SKILL);}}
+        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);event.register(SKILL);event.register(CYCLE_SKILL);if(!CombatBackend.epicFightLoaded()){event.register(GUARD);event.register(DODGE);}}
     }
     private static boolean allowed(Minecraft c){
         var s=ProfileNetwork.clientSnapshot();
@@ -99,7 +99,8 @@ public final class AincradMenuControls {
                 CombatNetwork.intent(1,direction);lastCombat=ticks;
             }else{
                 var selected=SwordActions.Skill.fromIndex(combat.selectedSkill());
-                if(!combat.skillUnlocked())notice(c,"mastery",selected.mastery);
+                if(CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(selected))notice(c,"epicfight_pending");
+                else if(!combat.skillUnlocked())notice(c,"mastery",selected.mastery);
                 else if(combat.skillCooldown()>0)notice(c,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",combat.skillCooldown()/20.0));
                 else{CombatNetwork.intent(4,0);lastCombat=ticks;}
             }
