@@ -16,7 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
  * Rendering never changes collision, damage, inventory or action timing. */
 public final class SwordPoseRenderer {
     private SwordPoseRenderer(){}
-    private static SwordPose.Frame frame(LivingEntity actor,float partial){
+    public static SwordPose.Frame frame(LivingEntity actor,float partial){
         if(!actor.isAlive()||actor.isUsingItem()
             ||WeaponItems.classify(actor.getMainHandItem())!=WeaponRules.Family.SWORD
             ||WeaponItems.resolve(actor.getMainHandItem(),actor.getOffhandItem()).style()!=WeaponRules.Style.SINGLE)return null;
