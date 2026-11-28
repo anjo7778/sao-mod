@@ -2,6 +2,7 @@ package dev.anjo7778.sao.network;
 
 import dev.anjo7778.sao.simulation.SwordActions;
 import dev.anjo7778.sao.world.SwordCombat;
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -17,11 +18,13 @@ public final class CombatNetwork {
     private CombatNetwork(){}
     public static Snapshot snapshot(){return client;}
     public static void clear(){client=null;}
-    public static void intent(int action,int direction){PacketDistributor.sendToServer(new Intent(action,direction));}
-    public record Intent(int action,int direction) implements CustomPacketPayload{
+    public static void intent(int action,int direction){intent(action,direction,0);}
+    public static void intent(int action,int direction,long trace){PacketDistributor.sendToServer(new Intent(action,direction,trace));}
+    public record Intent(int action,int direction,long trace) implements CustomPacketPayload{
+        public Intent(int action,int direction){this(action,direction,0);}
         public static final Type<Intent> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","combat_intent"));
         public static final StreamCodec<RegistryFriendlyByteBuf,Intent> CODEC=StreamCodec.of(
-            (b,p)->{b.writeVarInt(p.action());b.writeVarInt(p.direction());},b->new Intent(b.readVarInt(),b.readVarInt()));
+            (b,p)->{b.writeVarInt(p.action());b.writeVarInt(p.direction());b.writeVarLong(p.trace());},b->new Intent(b.readVarInt(),b.readVarInt(),b.readVarLong()));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public record Snapshot(UUID owner,boolean available,int stamina,int phase,int move,int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction) implements CustomPacketPayload{
@@ -43,7 +46,7 @@ public final class CombatNetwork {
         PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,stamina,phase.ordinal(),move.ordinal(),combo,skillCooldown,skillUnlocked,pose,selectedSkill,landedHits,reaction));
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("2");
+        var r=event.registrar("3");
         r.playToServer(Intent.TYPE,Intent.CODEC,(payload,context)->context.enqueueWork(()->{
             boolean valid=switch(payload.action()){
                 case 0,3,4->payload.direction()==0;
@@ -51,7 +54,7 @@ public final class CombatNetwork {
                 case 5->SwordActions.Skill.fromIndex(payload.direction())!=null;
                 default->false;
             };
-            if(context.player() instanceof ServerPlayer p&&valid)SwordCombat.intent(p,payload.action(),payload.direction());
+            if(context.player() instanceof ServerPlayer p&&valid)LocalActionTrace.server(p,payload.trace(),payload.action(),()->SwordCombat.intent(p,payload.action(),payload.direction()));
         }));
         r.playToClient(Snapshot.TYPE,Snapshot.CODEC,(payload,context)->context.enqueueWork(()->client=payload));
     }

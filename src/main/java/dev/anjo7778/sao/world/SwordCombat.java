@@ -1,5 +1,7 @@
 package dev.anjo7778.sao.world;
 
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
+
 import dev.anjo7778.sao.entity.CityNpc;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.*;
@@ -45,7 +47,8 @@ public final class SwordCombat {
         DamageSource defendedSource;
         long defendedAt=-1;
         boolean resolving,shown;
-        long lastIntent=-100;
+        long lastIntent=-100,trace;
+        double traceDamage;
         int lastPose;
         Session(SwordCombatData.Entry saved,long now){
             clock=SwordActions.restore(saved==null?null:saved.clock(),now);
@@ -95,7 +98,10 @@ public final class SwordCombat {
             else s.clock.breakCombo();
             s.capture(actor,level);
         }
-        if(s.clock.phase()!=Phase.WINDUP){s.target=null;s.leapStart=null;}
+        if(s.clock.phase()!=Phase.WINDUP){
+            if(s.trace!=0){LocalActionTrace.done(s.trace,"interrupted_or_missed",SwordSkillProgress.skillFor(s.clock.move()),s.clock.landedHits(),s.traceDamage);s.trace=0;}
+            s.target=null;s.leapStart=null;
+        }
         if(s.clock.phase()!=Phase.DODGE){s.dodgeStart=null;s.dodgeVector=null;}
         if(s.clock.combo()==0)s.comboTarget=null;
     }
@@ -202,6 +208,10 @@ public final class SwordCombat {
         if(!victim.getUUID().equals(s.comboTarget))s.clock.breakCombo();
         boolean accepted=skill==null?s.clock.attack(now(level)):s.clock.skill(now(level),mastery(actor,level),skill);
         if(!accepted)return false;
+        if(actor instanceof ServerPlayer&&skill!=null){
+            s.trace=LocalActionTrace.current();s.traceDamage=0;
+            LocalActionTrace.receipt("accepted_attack",skill);
+        }
         s.capture(actor,level);s.target=victim.getUUID();s.leapStart=leap?actor.position():null;
         s.skillDamageMultiplier=SwordSkillData.damageMultiplier(actor,level,skill);
         if(leap){
@@ -247,6 +257,11 @@ public final class SwordCombat {
                 victim.getX(),victim.getY()+victim.getBbHeight()*.55,victim.getZ(),4,.2,.25,.2,.04);
         }
         boolean confirmed=s.clock.confirmHit(now(level),landed);
+        if(confirmed&&s.trace!=0){
+            Skill traced= SwordSkillProgress.skillFor(s.clock.move());
+            if(landed){double damage=before-remainingHealth(victim);s.traceDamage+=damage;LocalActionTrace.note(s.trace,"hit","confirmed",traced,s.clock.landedHits(),damage);}
+            if(!landed||s.clock.landedHits()==s.clock.move().hits){LocalActionTrace.done(s.trace,landed?"completed":"interrupted_or_missed",traced,s.clock.landedHits(),s.traceDamage);s.trace=0;}
+        }
         if(confirmed&&landed&&s.clock.landedHits()==s.clock.move().hits){
             Skill skill=SwordSkillProgress.skillFor(s.clock.move());
             if(skill!=null)SwordSkillData.complete(actor,level,skill);
@@ -305,7 +320,10 @@ public final class SwordCombat {
                 startResolve(s,victim);
                 try{p.swing(InteractionHand.MAIN_HAND);p.attack(victim);}finally{endResolve(s);}
                 confirm(s,p,victim,level,before);
-            }else s.clock.confirmHit(now(level),false);
+            }else{
+                s.clock.confirmHit(now(level),false);
+                if(s.trace!=0){LocalActionTrace.done(s.trace,"interrupted_or_missed",SwordSkillProgress.skillFor(s.clock.move()),s.clock.landedHits(),s.traceDamage);s.trace=0;}
+            }
             // The native hit may have changed real durability. Recovery still applies.
             s.capture(p,level);
             if(s.clock.phase()!=Phase.WINDUP)s.target=null;
@@ -344,6 +362,7 @@ public final class SwordCombat {
         return best!=null&&target(p,best,level,reach)?best:null;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
+        LocalActionTrace.notice(reason);
         p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),true);
     }
     /** Only these explicit, bounded intents can be used by the local controls.
@@ -368,15 +387,15 @@ public final class SwordCombat {
                 if(SwordSkillData.learned(p,level,next)){selected=next;break;}
             }
             if(selected==null){notice(p,"no_other_skill");return;}
-            if(!SwordSkillData.learned(p,level,selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,skillLevel),true);return;}
+            if(!SwordSkillData.learned(p,level,selected)){LocalActionTrace.receipt("rejected_skill_locked",selected);p.displayClientMessage(SwordSkillData.lockedMessage(selected,skillLevel),true);return;}
             // Selection is a saved preference, not a new cooldown or an attack.
-            s.selected=selected;notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+selected.name().toLowerCase(java.util.Locale.ROOT)));
+            s.selected=selected;LocalActionTrace.receipt("selected",selected);notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+selected.name().toLowerCase(java.util.Locale.ROOT)));
         }else if(action==0){
             if(s.clock.stamina()<SwordActions.GUARD_COST){notice(p,"stamina",SwordActions.GUARD_COST);return;}
-            if(s.clock.guard(time)){s.capture(p,level);s.target=null;}
+            if(s.clock.guard(time)){s.capture(p,level);s.target=null;LocalActionTrace.receipt("guard_started",null);}
         }else if(action==4||action==2){
             var selected=s.selected;
-            if(!SwordSkillData.learned(p,level,selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery(p,level)),true);return;}
+            if(!SwordSkillData.learned(p,level,selected)){LocalActionTrace.receipt("rejected_skill_locked",selected);p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery(p,level)),true);return;}
             int wait=s.clock.skillCooldown(selected,time);
             if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
             if(s.clock.stamina()<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
@@ -388,6 +407,7 @@ public final class SwordCombat {
             if(s.clock.stamina()<SwordActions.DODGE_COST){notice(p,"stamina",SwordActions.DODGE_COST);return;}
             if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}
             if(!tryDodge(s,p,level,direction)){notice(p,"blocked");return;}
+            LocalActionTrace.receipt("dodge_started",null);
         }
         persist(s,p,level);sync(p,s,true);
     }

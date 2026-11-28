@@ -51,6 +51,7 @@ public final class MenuGesture {
         HumanoidArm rendered=event.getHand()==InteractionHand.MAIN_HAND?c.player.getMainArm():
             (c.player.getMainArm()==HumanoidArm.RIGHT?HumanoidArm.LEFT:HumanoidArm.RIGHT);
         if(rendered!=arm)return;
+        LocalTestCapture.gestureRendered();
         event.setCanceled(true);var pose=event.getPoseStack();pose.pushPose();
         boolean right=arm==HumanoidArm.RIGHT;float side=right?1:-1;
         float lift=-armPitch(t)/1.9f;pose.translate(side*.58,-.90+lift*.62,-.92);

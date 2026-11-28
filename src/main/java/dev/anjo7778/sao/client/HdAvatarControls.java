@@ -2,6 +2,7 @@ package dev.anjo7778.sao.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
@@ -23,8 +24,15 @@ public final class HdAvatarControls {
         HdAvatarSkins.sync(c);
         AvatarLooks.sync(c);
         while(KEY.consumeClick()){
-            if(c.screen==null&&HdAvatarSkins.allowed(c))c.setScreen(new HdAvatarScreen(null));
-            else if(c.player!=null&&c.screen==null)c.player.displayClientMessage(Component.literal("Avatar customization requires an Aincrad singleplayer world."),true);
+            if(c.screen!=null||c.player==null)continue;
+            long id=LocalTestCapture.action("avatar",KEY.getName());
+            if(HdAvatarSkins.allowed(c)){
+                c.setScreen(new HdAvatarScreen(null));
+                LocalActionTrace.note(id,"client","avatar_opened");
+            }else{
+                LocalTestCapture.rejected(id,"avatar_world_required");
+                c.player.displayClientMessage(Component.literal("Avatar customization requires an Aincrad singleplayer world."),true);
+            }
         }
     }
 }

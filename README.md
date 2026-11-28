@@ -170,3 +170,6 @@ Six additional sword techniques extend the skill tree to twelve: Twin Fang, Cros
 ## v0.2.68 — animation and input repair candidate
 
 Creative test mode now automatically selects Epic Fight battle mode; X casts on a valid owned dummy or previews the selected skill without damage if none is available. `/sao test cast <skill>` provides a direct command fallback. The Epic Fight menu-opening free-hand gesture is restored through its own skeletal render paths. Real client captures and short MP4 evidence are part of the new acceptance gate. Build/runtime verification pending.
+
+### Local action diagnostics (0.2.70+)
+With an automatically collected Studio test session, the client logs mapped SAO gameplay actions and authoritative combat results in a small local `actions.jsonl`. Automatic clips start before the menu/skill/guard/dodge decision when video capture is enabled. F9 is optional; typed input and desktop activity are not recorded. No upload takes place from the mod.

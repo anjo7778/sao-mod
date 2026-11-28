@@ -242,7 +242,16 @@ public final class EpicFightClientProbe {
                     LOG.info("SAO_EF_ATTACK_OK loss={} wear={}",targetHealth-mob.getHealth(),p.getMainHandItem().getDamageValue()-durability);
                     mob.discard();
                 });
-                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=7;ticks=0;
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=32;ticks=0;
+            }
+            case 32->{
+                if(ticks<12)return;
+                // Actual rejected keyboard input must appear in the local action trace.
+                press(c,GLFW.GLFW_KEY_X);stage=33;ticks=0;
+            }
+            case 33->{
+                if(ticks<24)return;
+                stage=7;ticks=0;
             }
             case 7->{
                 if(ticks<12)return;

@@ -2,6 +2,7 @@ package dev.anjo7778.sao.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anjo7778.sao.network.ProfileNetwork;
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import dev.anjo7778.sao.compat.CombatBackend;
 import dev.anjo7778.sao.network.CombatNetwork;
 import net.minecraft.client.KeyMapping;
@@ -55,10 +56,10 @@ public final class AincradMenuControls {
         return GLFW.glfwGetMouseButton(window,GLFW.GLFW_MOUSE_BUTTON_LEFT)==GLFW.GLFW_PRESS
             &&GLFW.glfwGetMouseButton(window,GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS;
     }
-    private static void open(Minecraft c){
+    private static void open(Minecraft c,long id){
         latched=true;armed=false;
-        LocalTestCapture.trigger("menu");
         c.setScreen(new AincradMenu());
+        LocalTestCapture.openedMenu(id);
         ProfileNetwork.request();
     }
     /** Observe the configured keyboard binding even if another mod owns
@@ -93,22 +94,25 @@ public final class AincradMenuControls {
         if(ticks%80==0||ticks==1||ProfileNetwork.clientSnapshot()==null&&ticks%20==0)ProfileNetwork.request();
         boolean pressed=consume(MENU)|menuKey;
         if(c.screen==null&&pressed){
-            if(!allowed(c))unavailable(c);
-            else if(!CombatBackend.epicFightLoaded()&&!MenuPreferences.mode.key())notice(c,"gesture_only");
-            else if(combatBlocked(c))notice(c,"menu_locked");
-            else {open(c);return;}
+            long id=LocalTestCapture.action("menu",MENU.getName());
+            if(!allowed(c)){LocalTestCapture.rejected(id,"profile_unavailable");unavailable(c);}
+            else if(!CombatBackend.epicFightLoaded()&&!MenuPreferences.mode.key()){LocalTestCapture.rejected(id,"gesture_only");notice(c,"gesture_only");}
+            else if(combatBlocked(c)){LocalTestCapture.rejected(id,"menu_locked");notice(c,"menu_locked");}
+            else {open(c,id);return;}
         }
         if(c.screen==null&&(cycle||guard||dodge||skill)){
             // Server owns mode, mastery, equipped weapon, timing and target.
             // Do not drop a real key press because a snapshot is briefly stale.
-            if(!allowed(c))unavailable(c);
-            else if(c.player.isSpectator()||c.player.isPassenger())notice(c,"survival");
-            else if(cycle)CombatNetwork.intent(3,0);
-            else if(guard){CombatNetwork.intent(0,0);lastCombat=ticks;}
+            long id=LocalTestCapture.action(cycle?"cycle":guard?"guard":dodge?"dodge":"skill",
+                (cycle?CYCLE_SKILL:guard?GUARD:dodge?DODGE:SKILL).getName());
+            if(!allowed(c)){LocalTestCapture.rejected(id,"profile_unavailable");unavailable(c);}
+            else if(c.player.isSpectator()||c.player.isPassenger()){LocalTestCapture.rejected(id,"spectator_or_passenger");notice(c,"survival");}
+            else if(cycle)CombatNetwork.intent(3,0,id);
+            else if(guard){CombatNetwork.intent(0,0,id);lastCombat=ticks;}
             else if(dodge){
                 int direction=c.options.keyLeft.isDown()?1:c.options.keyRight.isDown()?2:c.options.keyUp.isDown()?3:0;
-                CombatNetwork.intent(1,direction);lastCombat=ticks;
-            }else if(skill){LocalTestCapture.trigger("skill");CombatNetwork.intent(4,0);lastCombat=ticks;}
+                CombatNetwork.intent(1,direction,id);lastCombat=ticks;
+            }else if(skill){CombatNetwork.intent(4,0,id);lastCombat=ticks;}
         }
         boolean both=chord(c);
         if(!both){armed=false;latched=false;}
@@ -120,6 +124,6 @@ public final class AincradMenuControls {
         }
         if(ticks-armedAt>20){armed=false;latched=true;return;}
         double dx=c.mouseHandler.xpos()-startX,dy=c.mouseHandler.ypos()-startY;
-        if(dy>=MenuPreferences.sensitivity.pixels&&Math.abs(dx)<=dy*.8||c.player.getXRot()-startPitch>=MenuPreferences.sensitivity.pitch&&Math.abs(dx)<=65)open(c);
+        if(dy>=MenuPreferences.sensitivity.pixels&&Math.abs(dx)<=dy*.8||c.player.getXRot()-startPitch>=MenuPreferences.sensitivity.pitch&&Math.abs(dx)<=65)open(c,LocalTestCapture.action("menu","sao.menu.gesture"));
     }
 }

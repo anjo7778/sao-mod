@@ -1,5 +1,7 @@
 package dev.anjo7778.sao.world;
 
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
+
 import dev.anjo7778.sao.compat.EpicFightPlayerBridge;
 import dev.anjo7778.sao.compat.EpicFightSaoAnimations;
 import dev.anjo7778.sao.network.CombatNetwork;
@@ -43,10 +45,10 @@ public final class EpicFightSkillBridge {
         }
     }
     private static final class Preview {
-        final Skill skill;final long deadline;final ItemStack main,off;
+        final Skill skill;final long deadline,trace;final ItemStack main,off;
         int strike;boolean ended,aborted;
         Preview(ServerPlayer p,Skill skill,long now){
-            this.skill=skill;deadline=now+EpicSkillPlan.get(skill).deadlineTicks()+40;
+            this.skill=skill;trace=LocalActionTrace.current();deadline=now+EpicSkillPlan.get(skill).deadlineTicks()+40;
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
         }
     }
@@ -56,13 +58,14 @@ public final class EpicFightSkillBridge {
         final Skill skill;
         ItemStack main;
         final ItemStack off;
-        final long deadline;
+        final long deadline,trace;
+        double damage;
         final EpicStrikeSequence sequence;
         final double skillDamageMultiplier;
         final Vec3 leapStart,leapDirection;
         boolean wearVerified;
         Active(ServerPlayer p,LivingEntity victim,Skill skill,long now,Vec3 motion){
-            level=p.serverLevel();target=victim.getUUID();this.skill=skill;
+            level=p.serverLevel();target=victim.getUUID();this.skill=skill;trace=LocalActionTrace.current();
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
             leapStart=motion==null?null:p.position();leapDirection=motion==null?null:motion.normalize();
             var plan=EpicSkillPlan.get(skill);
@@ -80,6 +83,8 @@ public final class EpicFightSkillBridge {
         var test=DeveloperSwordTest.session(p);var old=SESSIONS.get(p);
         if(old==null||old.test!=test){
             boolean shown=old!=null&&old.shown;
+            if(old!=null&&old.active!=null)LocalActionTrace.done(old.active.trace,"session_changed",old.active.skill,old.active.sequence.landed(),old.active.damage);
+            if(old!=null&&old.preview!=null)LocalActionTrace.done(old.preview.trace,"preview_interrupted",old.preview.skill,0,0);
             old=new Session(test==null?data(p).entry(key(p)):null,now(p),test);
             old.shown=shown;SESSIONS.put(p,old);
         }
@@ -128,6 +133,7 @@ public final class EpicFightSkillBridge {
         s.shown=available;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
+        LocalActionTrace.notice(reason);
         p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),!p.isCreative());
     }
     public static void tick(ServerPlayer p){
@@ -169,6 +175,7 @@ public final class EpicFightSkillBridge {
                     else{
                         patch.setAttackTarget((LivingEntity)a.level.getEntity(a.target));
                         patch.playAnimationSynchronized(next,0);
+                        LocalActionTrace.note(a.trace,"server","strike_dispatched",a.skill,a.strike()+1,-1);
                         sync(p,s,patch,true);
                     }
                 }
@@ -178,6 +185,8 @@ public final class EpicFightSkillBridge {
         if(ready&&(!s.shown||p.tickCount%4==0)||!ready&&s.shown)sync(p,s,patch,ready);
     }
     private static void finish(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
+        var a=s.active;
+        if(a!=null)LocalActionTrace.done(a.trace,a.sequence.complete()?"completed":"interrupted_or_missed",a.skill,a.sequence.landed(),a.damage);
         s.active=null;
         if(s.test!=null)DeveloperSwordTest.reset(p);
         persist(p,s,patch);sync(p,s,patch,ready);
@@ -198,15 +207,16 @@ public final class EpicFightSkillBridge {
             Skill chosen=action==3?s.ledger.next(mastery,k->SwordSkillData.learned(p,p.serverLevel(),k)):Skill.fromIndex(direction);
             if(chosen==null){notice(p,"no_other_skill");return;}
             if(!EpicSkillLedger.supported(chosen)){notice(p,"epicfight_pending");return;}
-            if(!SwordSkillData.learned(p,p.serverLevel(),chosen)||!s.ledger.select(chosen,mastery)){p.displayClientMessage(SwordSkillData.lockedMessage(chosen,mastery),true);return;}
+            if(!SwordSkillData.learned(p,p.serverLevel(),chosen)||!s.ledger.select(chosen,mastery)){LocalActionTrace.receipt("rejected_skill_locked",chosen);p.displayClientMessage(SwordSkillData.lockedMessage(chosen,mastery),true);return;}
+            LocalActionTrace.receipt("selected",chosen);
             persist(p,s,patch);sync(p,s,patch,true);
             notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+chosen.name().toLowerCase(java.util.Locale.ROOT)));return;
         }
         Skill selected=directTest?Skill.fromIndex(direction):s.ledger.selected();
         if(selected==null){notice(p,"epicfight_pending");return;}
         if(!EpicSkillLedger.supported(selected)){notice(p,"epicfight_pending");return;}
-        if(!SwordSkillData.learned(p,p.serverLevel(),selected)){p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery),true);return;}
-        if(directTest&&!s.ledger.select(selected,mastery))return;
+        if(!SwordSkillData.learned(p,p.serverLevel(),selected)){LocalActionTrace.receipt("rejected_skill_locked",selected);p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery),true);return;}
+        if(directTest&&!s.ledger.select(selected,mastery)){LocalActionTrace.receipt("rejected_skill_locked",selected);return;}
         // Test mode explicitly targets only its owned dummy. If no usable dummy
         // is in range, X is a targetless cosmetic preview, not a silent rejection.
         LivingEntity testTarget=s.test==null?null:DeveloperSwordTest.target(p);
@@ -233,7 +243,7 @@ public final class EpicFightSkillBridge {
         var animation=EpicFightSaoAnimations.get(selected);
         if(animation==null){notice(p,"epicfight_pending");return;}
         // Commit cost/cooldown before starting the real animation; no refund on a miss.
-        if(!s.ledger.begin(time,mastery,freeStamina(s)?100:percent(patch),freeCooldown(s)))return;
+        if(!s.ledger.begin(time,mastery,freeStamina(s)?100:percent(patch),freeCooldown(s))){LocalActionTrace.receipt("rejected_ledger",selected);return;}
         if(!freeStamina(s)){
             float cost=patch.getMaxStamina()*selected.move.cost/100f;
             patch.setStamina(Math.max(0,patch.getStamina()-cost));
@@ -244,6 +254,9 @@ public final class EpicFightSkillBridge {
         persist(p,s,patch);
         patch.setAttackTarget(target);
         patch.playAnimationSynchronized(animation,0);
+        LocalActionTrace.receipt("accepted_attack",selected);
+        LocalActionTrace.visual(s.active.trace,selected);
+        LocalActionTrace.note(s.active.trace,"server","strike_dispatched",selected,1,-1);
         // Native collision-aware ground impulse; animation root translation remains
         // disabled for all SAO aliases. No teleport, second hit or extended collider.
         if(leap!=null){p.setDeltaMovement(leap);p.hurtMarked=true;}
@@ -287,9 +300,13 @@ public final class EpicFightSkillBridge {
     }
     public static void animationEnded(ServerPlayer p,Skill skill,int strike,boolean natural){
         var s=SESSIONS.get(p);var a=s==null?null:s.active;
-        if(a!=null&&a.matches(skill,strike))a.sequence.end(strike,natural);
+        if(a!=null&&a.matches(skill,strike)){
+            a.sequence.end(strike,natural);
+            LocalActionTrace.note(a.trace,"server",natural?"strike_ended":"strike_interrupted",skill,strike+1,-1);
+        }
         if(s!=null&&s.preview!=null&&s.preview.skill==skill&&s.preview.strike==strike){
             s.preview.ended=natural;s.preview.aborted=!natural;
+            LocalActionTrace.note(s.preview.trace,"server",natural?"preview_strike_ended":"preview_strike_interrupted",skill,strike+1,-1);
         }
     }
     /** Animation-only test: no damage authorization, no cost or movement. */
@@ -301,24 +318,28 @@ public final class EpicFightSkillBridge {
         var clip=EpicFightSaoAnimations.get(skill);if(clip==null)return false;
         s.preview=new Preview(p,skill,now(p));
         patch.setAttackTarget(null);patch.playAnimationSynchronized(clip,0);
+        LocalActionTrace.receipt("preview_accepted",skill);
+        LocalActionTrace.visual(s.preview.trace,skill);
+        LocalActionTrace.note(s.preview.trace,"server","preview_strike_dispatched",skill,1,-1);
         sync(p,s,patch,true);return true;
     }
     private static void tickPreview(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
         var a=s.preview;var clip=EpicFightSaoAnimations.get(a.skill,a.strike);
         if(!ready||s.test==null||a.aborted||now(p)>=a.deadline||clip==null
             ||!ItemStack.matches(a.main,p.getMainHandItem())||!ItemStack.matches(a.off,p.getOffhandItem())){
-            s.preview=null;return;
+            LocalActionTrace.done(a.trace,"preview_interrupted",a.skill,0,0);s.preview=null;return;
         }
         if(a.ended){
-            if(a.strike+1>=a.skill.move.hits){s.preview=null;return;}
+            if(a.strike+1>=a.skill.move.hits){LocalActionTrace.done(a.trace,"preview_completed",a.skill,0,0);s.preview=null;return;}
             if(!patch.getEntityState().inaction()){
                 var current=patch.getAnimator().getPlayerFor(null);
                 var playing=current==null?null:current.getRealAnimation();
-                if(playing!=clip&&playing!=yesman.epicfight.gameasset.Animations.EMPTY_ANIMATION){s.preview=null;return;}
+                if(playing!=clip&&playing!=yesman.epicfight.gameasset.Animations.EMPTY_ANIMATION){LocalActionTrace.done(a.trace,"preview_interrupted",a.skill,0,0);s.preview=null;return;}
                 a.strike++;a.ended=false;
                 patch.playAnimationSynchronized(EpicFightSaoAnimations.get(a.skill,a.strike),0);
+                LocalActionTrace.note(a.trace,"server","preview_strike_dispatched",a.skill,a.strike+1,-1);
             }
-        }else if(!patch.getAnimator().getPlayer(clip).isPresent())s.preview=null;
+        }else if(!patch.getAnimator().getPlayer(clip).isPresent()){LocalActionTrace.done(a.trace,"preview_interrupted",a.skill,0,0);s.preview=null;}
     }
     /** The alias is invalid without a matching server-paid action and exact quarry. */
     public static void incoming(LivingIncomingDamageEvent event){
@@ -337,6 +358,8 @@ public final class EpicFightSkillBridge {
         if(a!=null&&clip!=null&&clip.registryName().equals(hit.getAnimation().registryName())
             &&a.target.equals(event.getEntity().getUUID())&&event.getNewDamage()>0&&a.sequence.confirm(a.strike())){
             var level=p.serverLevel();
+            a.damage+=event.getNewDamage();
+            LocalActionTrace.note(a.trace,"hit","confirmed",a.skill,a.sequence.landed(),event.getNewDamage());
             if(s.test!=null)DeveloperSwordTest.hit(p,a.skill,event.getNewDamage());
             else if(a.sequence.landed()==a.skill.move.hits)SwordSkillData.complete(p,level,a.skill);
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT,event.getEntity().getX(),

@@ -59,7 +59,8 @@ public final class EpicMenuGesture {
         pose.putJointData(name,JointTransform.interpolate(old,desired,weight));
     }
     public static void record(LivingEntity actor,Armature armature,OpenMatrix4f[] matrices,boolean first){
-        // Only collect metrics while running the graphical probe.
+        LocalTestCapture.gestureRendered();
+        // Only collect joint motion metrics while running the graphical probe.
         if(!Boolean.getBoolean("sao.epicFightProbe"))return;
         String side=suffix(actor);if(side==null||matrices==null)return;
         var joint=armature.searchJointByName("Hand"+side);

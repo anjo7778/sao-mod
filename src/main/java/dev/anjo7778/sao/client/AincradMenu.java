@@ -65,6 +65,7 @@ public final class AincradMenu extends Screen {
     private double localY(double y){return (y-top())/scale();}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(summoning())return;
+        LocalTestCapture.revealedMenu();
         g.pose().pushPose();float r=reveal();g.pose().translate(left()+W*scale()*(1-r)/2,top()+H*scale()*(1-r)/2,0);g.pose().scale(scale()*r,scale()*r,1);
         draw(new Painter(){
             public void rect(int x,int y,int w,int h,int c){if(w>0&&h>0)g.fill(x,y,x+w,y+h,c);}
@@ -299,15 +300,18 @@ public final class AincradMenu extends Screen {
             if(!weaponMasteryView)for(int i=0;i<swordNodes().length;i++){
                 if(!inside(mx,my,nodeX(221,i),nodeY(10,i),NODE_W,NODE_H))continue;
                 var skill=swordNodes()[i];var combat=combat();
+                long id=LocalTestCapture.action("select","sao.menu.skill_node",skill);
                 if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill)){
-                    minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
+                    LocalTestCapture.rejected(id,"epicfight_pending");minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
                 }
                 if(s.effectiveSwordRank(skill)==0){
+                    LocalTestCapture.rejected(id,"locked_skill");
                     minecraft.player.displayClientMessage(dev.anjo7778.sao.world.SwordSkillData.lockedMessage(skill,s.effectiveSwordMastery()),true);
                 }else if(combat==null||!combat.available()){
+                    LocalTestCapture.rejected(id,"equip");
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.equip"),true);
                 }else{
-                    CombatNetwork.intent(5,skill.ordinal());AincradSounds.play(AincradSounds.Cue.SELECT);
+                    CombatNetwork.intent(5,skill.ordinal(),id);AincradSounds.play(AincradSounds.Cue.SELECT);
                 }
                 return true;
             }

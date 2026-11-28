@@ -36,6 +36,7 @@ public abstract class HumanoidGestureMixin {
             else extension=1;
         }else if(entity==Minecraft.getInstance().player){
             float t=MenuGesture.progress(partial);if(t<0)return;
+            dev.anjo7778.sao.client.LocalTestCapture.gestureRendered();
             pitchValue=MenuGesture.armPitch(t);extension=AincradFingerRig.extension(t);
         }else return;
         boolean right=hand==HumanoidArm.RIGHT;

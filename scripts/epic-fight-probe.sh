@@ -57,15 +57,37 @@ status=json.loads((folder/"status.json").read_text())
 assert status["session"]==sid and status["schema"]==1 and status["pid"]>0
 assert (folder/"active.lock").stat().st_size==1 and not (root/"request.json").exists()
 clips=sorted(folder.glob("clip-??-*"))
-assert 1<=len(clips)<=6
+assert 1<=len(clips)<=12
 frames=[p for c in clips for p in c.glob("frame-*.png")]
-assert len(frames)>=3 and len(frames)<=240
+assert len(frames)>=3 and len(frames)<=480
 assert sum(p.stat().st_size for p in frames)<=64*1024*1024
 for p in frames:
     with Image.open(p) as im:
         assert im.format=="PNG" and 0<im.width<=960 and im.height>0
         im.verify()
 print("SAO_LOCAL_CAPTURE_OK",len(clips),len(frames))
+trace=folder/"actions.jsonl"
+assert trace.is_file() and 0<trace.stat().st_size<=2*1024*1024
+events=[json.loads(line) for line in trace.read_text().splitlines()]
+assert len(events)<=4096 and all(e["schema"]==1 for e in events)
+by_id={}
+for e in events:
+    by_id.setdefault(e["id"],[]).append(e)
+assert all(v[0]["stage"]=="input" for v in by_id.values())
+def has(v,stage,code):
+    return any(e["stage"]==stage and e["code"]==code for e in v)
+assert any(v[0]["code"]=="skill" and has(v,"server","received") and
+    any(e["stage"]=="server" and e["code"].startswith("rejected_") for e in v) for v in by_id.values()),"Actual rejected X-key input was not diagnosed"
+assert any(v[0]["code"]=="skill" and has(v,"server","accepted_attack") and
+    has(v,"visual","client_animation_observed") and has(v,"hit","confirmed") and
+    has(v,"outcome","completed") for v in by_id.values()),"Real attack must link input, acceptance, observed animation, damage and completion"
+assert any(v[0]["code"]=="skill" and has(v,"server","preview_accepted") and
+    has(v,"visual","client_animation_observed") and has(v,"outcome","preview_completed") and
+    not any(e["stage"]=="hit" for e in v) for v in by_id.values()),"Targetless preview must not be classified as damage"
+assert any(v[0]["code"]=="menu" and has(v,"client","menu_opened") and
+    has(v,"visual","menu_gesture_rendered") and has(v,"visual","menu_rendered") for v in by_id.values()),"Menu trace must include actual gesture and UI rendering"
+assert any(e["stage"]=="capture" and e["code"]=="linked" for e in events),"Captured files must link to an action ID"
+print("SAO_LOCAL_ACTION_TRACE_OK",len(by_id),len(events))
 PY_CAPTURE
         cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"
         exit 0

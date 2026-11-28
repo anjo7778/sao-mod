@@ -1,6 +1,14 @@
 package dev.anjo7778.sao.client;
 
 import com.google.gson.JsonObject;
+import dev.anjo7778.sao.diagnostics.LocalActionTrace;
+import dev.anjo7778.sao.network.CombatNetwork;
+import dev.anjo7778.sao.simulation.SwordActions.Skill;
+import dev.anjo7778.sao.compat.CombatBackend;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -28,7 +36,7 @@ import java.util.regex.Pattern;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class LocalTestCapture {
     private static final Pattern ID=Pattern.compile("[a-f0-9]{32}");
-    private static final int MAX_CLIPS=6,MAX_FRAMES=40;
+    private static final int MAX_CLIPS=12,MAX_FRAMES=40;
     private static final long MAX_BYTES=64L*1024*1024;
     private static final KeyMapping CAPTURE=new KeyMapping("key.sao.test_capture",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F9,"key.categories.sao");
     private static boolean checked,clips,failed;
@@ -37,7 +45,9 @@ public final class LocalTestCapture {
     private static FileChannel channel;
     private static FileLock lock;
     private static int serial,frames,remaining,ticks;
-    private static long bytes;
+    private static long bytes,menuId;
+    private static boolean menuVisible,menuGesture;
+    private static final Map<Long,Set<Integer>> observed=new HashMap<>();
     private LocalTestCapture(){}
     @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Keys{
@@ -89,6 +99,7 @@ public final class LocalTestCapture {
             channel.write(java.nio.ByteBuffer.wrap(new byte[]{0}));
             lock=channel.tryLock(0,1,false);
             if(lock==null)throw new java.io.IOException("Capture session lock unavailable");
+            LocalActionTrace.activate(safe(directory,directory.resolve("actions.jsonl")));
             status("running");
             Files.deleteIfExists(request);
             Runtime.getRuntime().addShutdownHook(new Thread(()->{
@@ -101,24 +112,74 @@ public final class LocalTestCapture {
             try{if(channel!=null)channel.close();}catch(Exception ignored){}
         }
     }
-    public static void trigger(String kind){
+    /** Semantic gameplay bindings, not a general keyboard listener. */
+    public static long action(String kind,String binding,Skill explicit){
         var c=Minecraft.getInstance();
-        if(!checked||failed||!clips||directory==null||c.player==null||c.getSingleplayerServer()==null
-            ||remaining>0||serial>=MAX_CLIPS||bytes>=MAX_BYTES)return;
-        if(!kind.equals("menu")&&!kind.equals("skill")&&!kind.equals("manual"))return;
+        if(failed||directory==null||c.player==null||c.getSingleplayerServer()==null)return 0;
+        var snap=CombatNetwork.snapshot();
+        Skill selected=explicit!=null?explicit:snap==null?null:Skill.fromIndex(snap.selectedSkill());
+        boolean combat=kind.equals("skill")||kind.equals("cycle")||kind.equals("select")||kind.equals("guard")||kind.equals("dodge");
+        long id=LocalActionTrace.begin(kind,binding,combat?selected:null,combat&&snap!=null?snap.stamina():-1,combat&&snap!=null?snap.skillCooldown():-1);
+        if(kind.equals("skill")||kind.equals("menu")||kind.equals("guard")||kind.equals("dodge")||kind.equals("manual"))
+            trigger(kind,id);
+        return id;
+    }
+    public static long action(String kind,String binding){return action(kind,binding,null);}
+    public static void rejected(long id,String reason){LocalActionTrace.note(id,"client","rejected_"+reason);}
+    public static void openedMenu(long id){
+        if(id==0)return;menuId=id;menuVisible=false;menuGesture=false;
+        LocalActionTrace.note(id,"client","menu_opened");
+    }
+    public static void revealedMenu(){
+        if(menuId>0&&!menuVisible){menuVisible=true;LocalActionTrace.note(menuId,"visual","menu_rendered");}
+    }
+    public static void gestureRendered(){
+        if(menuId>0&&!menuGesture){menuGesture=true;LocalActionTrace.note(menuId,"visual","menu_gesture_rendered");}
+    }
+    private static void trigger(String kind,long id){
+        var c=Minecraft.getInstance();
+        if(!checked||failed||!clips||directory==null||c.player==null||c.getSingleplayerServer()==null)return;
+        if(!Set.of("menu","skill","manual","guard","dodge").contains(kind))return;
+        if(bytes>=MAX_BYTES||remaining==0&&serial>=MAX_CLIPS){
+            LocalActionTrace.note(id,"capture","quota_reached");return;
+        }
+        if(remaining>0){
+            remaining=Math.max(remaining,Math.min(MAX_FRAMES-frames,10));
+            LocalActionTrace.clip(id,clip.getFileName().toString());return;
+        }
         try{
             clip=safe(directory,directory.resolve(String.format(java.util.Locale.ROOT,"clip-%02d-%s",serial+1,kind)));
             Files.createDirectory(clip);
             serial++;frames=0;remaining=kind.equals("menu")?10:MAX_FRAMES;ticks=0;
-            c.player.displayClientMessage(Component.literal("[TEST] Capturing Minecraft clip "+serial+"/"+MAX_CLIPS),true);
+            LocalActionTrace.clip(id,clip.getFileName().toString());
         }catch(Exception e){failed=true;LogUtils.getLogger().warn("Could not start local test clip",e);}
+    }
+    private static void observe(Minecraft c){
+        if(!LocalActionTrace.enabled()||c.player==null||c.getSingleplayerServer()==null){observed.clear();return;}
+        if(menuId>0&&!(c.screen instanceof AincradMenu)){
+            LocalActionTrace.note(menuId,"outcome",menuVisible?"menu_closed":"menu_closed_before_reveal");
+            menuId=0;
+        }
+        if(!CombatBackend.epicFightLoaded())return;
+        var requests=LocalActionTrace.visualRequests();
+        observed.keySet().retainAll(requests.keySet());
+        for(var entry:requests.entrySet()){
+            long id=entry.getKey();Skill skill=entry.getValue();
+            var seen=observed.computeIfAbsent(id,k->new HashSet<>());
+            for(int strike=0;strike<skill.move.hits;strike++)
+                if(!seen.contains(strike)&&LocalEpicActionObservation.playing(c,skill,strike)){
+                    seen.add(strike);
+                    LocalActionTrace.note(id,"visual","client_animation_observed",skill,strike+1,-1);
+                }
+        }
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var c=Minecraft.getInstance();initialize(c);
         boolean pressed=false;while(CAPTURE.consumeClick())pressed=true;
-        if(pressed&&c.screen==null)trigger("manual");
+        if(pressed&&c.screen==null)action("manual","key.sao.test_capture");
+        observe(c);
         if(remaining<=0||failed)return;
-        if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen instanceof ChatScreen){remaining=0;return;}
+        if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null&&!(c.screen instanceof AincradMenu)){remaining=0;return;}
         if(++ticks%4!=0)return; // five samples per simulated game second
         try(var original=Screenshot.takeScreenshot(c.getMainRenderTarget())){
             int w=Math.min(960,original.getWidth());
