@@ -411,3 +411,11 @@ tasks.register('verifyHumanoidMotion', JavaExec) {
 tasks.named('check') { dependsOn tasks.named('verifyHumanoidMotion') }
 
 tasks.named('jar') { exclude('**/MotionClientProbe.class') }
+
+tasks.register('verifyHudLayout', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.HudLayoutChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyHudLayout') }
