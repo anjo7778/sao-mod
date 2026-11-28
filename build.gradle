@@ -86,6 +86,12 @@ neoForge {
             systemProperty 'sao.swordComboProbe', 'true'
         }
 
+        motionClientProbe {
+            client()
+            gameDirectory = project.file('run-motion')
+            systemProperty 'sao.motionClientProbe', 'true'
+        }
+
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -403,3 +409,5 @@ tasks.register('verifyHumanoidMotion', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.HumanoidMotionChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyHumanoidMotion') }
+
+tasks.named('jar') { exclude('**/MotionClientProbe.class') }
