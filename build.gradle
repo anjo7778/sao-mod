@@ -516,3 +516,11 @@ tasks.register('verifySkinRelief', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SkinReliefChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySkinRelief') }
+
+
+tasks.register('verifySwordSkillProgression', JavaExec) {
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.SwordSkillProgressChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifySwordSkillProgression') }

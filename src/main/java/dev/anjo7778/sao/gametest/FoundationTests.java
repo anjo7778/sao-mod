@@ -17,6 +17,27 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder("sao")
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
+    @GameTest(template="empty")
+    public static void swordTechniqueProgression(GameTestHelper helper){
+        var player=new dev.anjo7778.sao.world.CharacterProgressData.Owner(dev.anjo7778.sao.world.CharacterProgressData.Kind.PLAYER,new java.util.UUID(61,1));
+        var npc=new dev.anjo7778.sao.world.CharacterProgressData.Owner(dev.anjo7778.sao.world.CharacterProgressData.Kind.NPC,player.id());
+        var data=new dev.anjo7778.sao.world.SwordSkillData();
+        var horizontal=dev.anjo7778.sao.simulation.SwordActions.Skill.HORIZONTAL;
+        var square=dev.anjo7778.sao.simulation.SwordActions.Skill.HORIZONTAL_SQUARE;
+        helper.assertTrue(!data.recordConfirmed(player,horizontal,2,1),"Mastery gate");
+        for(int i=0;i<5;i++)helper.assertTrue(data.recordConfirmed(player,horizontal,40,10+i),"Completed use");
+        helper.assertTrue(!data.recordConfirmed(player,horizontal,40,14),"Duplicate tick rejected");
+        for(int i=0;i<15;i++)helper.assertTrue(data.recordConfirmed(player,square,40,20+i),"Completed square");
+        helper.assertTrue(dev.anjo7778.sao.simulation.SwordSkillProgress.rank(data.state(player),square,40)==3,"Parent rank unlocks branch rank");
+        helper.assertTrue(data.state(npc).uses(horizontal)==0,"NPC identity distinct");
+        helper.assertTrue(data.recordConfirmed(npc,horizontal,40,15),"Shared NPC rule");
+        var regs=helper.getLevel().registryAccess();
+        var restored=dev.anjo7778.sao.world.SwordSkillData.load(data.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(restored.state(player).equals(data.state(player))&&restored.state(npc).equals(data.state(npc)),"Exact identity and counters round trip");
+        helper.assertTrue(!restored.recordConfirmed(player,square,40,34),"Reload cannot duplicate paid use");
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void progressionRoundTrip(GameTestHelper helper) {
         var registries = helper.getLevel().registryAccess();

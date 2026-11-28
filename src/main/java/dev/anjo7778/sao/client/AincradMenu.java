@@ -3,6 +3,7 @@ package dev.anjo7778.sao.client;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.SwordActions;
+import dev.anjo7778.sao.simulation.SwordSkillProgress;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.simulation.CharacterProgress.Attribute;
 import dev.anjo7778.sao.simulation.CharacterProgress.Mastery;
@@ -177,8 +178,7 @@ public final class AincradMenu extends Screen {
         p.rect(x+7,y+154,w-14,14,inside(mx,my,x+7,y+154,w-14,14)?ORANGE:0xffdce6e7);
         center(p,"Manage inventory",x+7,y+156,w-14,INK);
     }
-    // Two visual progression columns. Actual unlocks are the existing mastery
-    // requirements; links do not invent additional skill-point prerequisites.
+    // Base skills unlock with mastery; links are real higher-rank prerequisites.
     private static final Skill[] SWORD_NODES={Skill.HORIZONTAL,Skill.SLANT,
         Skill.HORIZONTAL_SQUARE,Skill.VERTICAL,Skill.SONIC_LEAP,Skill.VERTICAL_SQUARE};
     private static final int NODE_W=64,NODE_H=29,NODE_DX=68,NODE_DY=34,NODE_Y=39;
@@ -218,11 +218,27 @@ public final class AincradMenu extends Screen {
                 p.text(title,bx+3,by+3,INK,NODE_W-6);
                 p.text(skill.move.cost+" STA",bx+3,by+12,FAINT,NODE_W-6);
             }
-            p.text(!ported?"Port pending":active?"Selected":unlocked?"Learned":"Lv. "+skill.mastery,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
+            int rank=SwordSkillProgress.rank(s.swordUses(),skill,level);
+            p.text(!ported?"Port pending":!unlocked?"Lv. "+skill.mastery:(active?"> ":"")+"Rank "+rank,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
         }
         String detail=hovered!=null?(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(hovered)?"Epic Fight port pending":hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s")
             :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"X: ":"R: ")+label(selected.name());
-        p.text(detail,x+7,y+141,FAINT,w-14);
+        Skill focus=hovered==null?selected:hovered;
+        if(focus!=null&&focus.unlocked(level)){
+            int rank=SwordSkillProgress.rank(s.swordUses(),focus,level);
+            int uses=s.swordUses().get(focus.ordinal());
+            if(rank<SwordSkillProgress.MAX_RANK){
+                int next=rank+1;
+                p.text("R"+next+": "+uses+"/"+SwordSkillProgress.usesRequired(next)+" uses | Lv "+SwordSkillProgress.masteryRequired(focus,next),x+7,y+139,INK,w-14);
+                Skill parent= SwordSkillProgress.prerequisite(focus);
+                String sub=parent!=null&&SwordSkillProgress.rank(s.swordUses(),parent,level)<next-1
+                    ?"Need "+label(parent.name())+" R"+(next-1):focus.move.cost+" STA / "+(focus.cooldown/20.0)+"s | +"+(3*(rank-1))+"%";
+                p.text(sub,x+7,y+148,FAINT,w-14);
+            }else{
+                p.text("Rank 5 | +12% damage",x+7,y+139,INK,w-14);
+                p.text(detail,x+7,y+148,FAINT,w-14);
+            }
+        }else p.text(detail,x+7,y+141,FAINT,w-14);
         masteryToggle(p,x,y,w,mx,my,"Weapon mastery");
     }
     private void mastery(Painter p,ProfileNetwork.Snapshot s,int x,int y,int w,boolean profession){

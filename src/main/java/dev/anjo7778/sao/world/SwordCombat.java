@@ -35,7 +35,7 @@ public final class SwordCombat {
         ServerLevel level;
         ItemStack main=ItemStack.EMPTY,off=ItemStack.EMPTY;
         UUID target,comboTarget,resolvingTarget;
-        double resolvingDamage=1;
+        double resolvingDamage=1,skillDamageMultiplier=1;
         boolean resolvingHitSeen;
         Skill selected=Skill.HORIZONTAL;
         Vec3 leapStart;
@@ -199,6 +199,7 @@ public final class SwordCombat {
         boolean accepted=skill==null?s.clock.attack(now(level)):s.clock.skill(now(level),mastery(actor,level),skill);
         if(!accepted)return false;
         s.capture(actor,level);s.target=victim.getUUID();s.leapStart=leap?actor.position():null;
+        s.skillDamageMultiplier=SwordSkillData.damageMultiplier(actor,level,skill);
         if(leap){
             if(actor instanceof CityNpc npc)npc.getNavigation().stop();
             actor.setDeltaMovement(motion);actor.hurtMarked=true;
@@ -241,7 +242,11 @@ public final class SwordCombat {
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT,
                 victim.getX(),victim.getY()+victim.getBbHeight()*.55,victim.getZ(),4,.2,.25,.2,.04);
         }
-        s.clock.confirmHit(now(level),landed);
+        boolean confirmed=s.clock.confirmHit(now(level),landed);
+        if(confirmed&&landed&&s.clock.landedHits()==s.clock.move().hits){
+            Skill skill=SwordSkillProgress.skillFor(s.clock.move());
+            if(skill!=null)SwordSkillData.complete(actor,level,skill);
+        }
         if(!supports(actor)||!victim.isAlive()){
             if(s.clock.phase()==Phase.WINDUP)s.clock.cancel(now(level));
             s.clock.breakCombo();
@@ -250,7 +255,7 @@ public final class SwordCombat {
         if(s.comboTarget==null)s.clock.breakCombo();
     }
     private static void startResolve(Session s,LivingEntity victim){
-        s.resolvingDamage=s.clock.claimedDamage();
+        s.resolvingDamage=s.clock.claimedDamage()*s.skillDamageMultiplier;
         s.resolvingHitSeen=false;s.resolving=true;s.resolvingTarget=victim.getUUID();
     }
     private static void endResolve(Session s){s.resolving=false;s.resolvingTarget=null;s.resolvingHitSeen=false;}

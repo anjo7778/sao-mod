@@ -150,3 +150,8 @@ First custom field monster candidate: Frenzy Boar (`sao:frenzy_boar`), with orig
 ## v0.2.64 — Sonic Leap candidate
 
 The sixth initial sword skill is being ported to the optional Epic Fight backend. At sword mastery 7, select Sonic Leap with M → Skills or cycle with B, then press X against a valid hostile with a clear ground approach. The action uses real collision-aware movement and the actual Epic Fight collider, with normal reach and measured advancement required at impact. No new skin changes. Build and runtime acceptance pending; see [RPG system design](docs/RPG_SYSTEM.md).
+
+
+## v0.2.65 — sword proficiency candidate
+
+Use actual unlocked sword techniques to earn five bounded proficiency ranks. M → Skills displays the rank and next mastery/use prerequisite; base skill unlocks remain unchanged. Complete all hits to earn one use; higher ranks add at most 12% skill damage. Players and NPCs share the progression rules. No skin changes. Build and runtime acceptance pending.

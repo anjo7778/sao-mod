@@ -47,6 +47,7 @@ public final class EpicFightSkillBridge {
         final ItemStack off;
         final long deadline;
         final EpicStrikeSequence sequence;
+        final double skillDamageMultiplier;
         final Vec3 leapStart,leapDirection;
         boolean wearVerified;
         Active(ServerPlayer p,LivingEntity victim,Skill skill,long now,Vec3 motion){
@@ -55,6 +56,7 @@ public final class EpicFightSkillBridge {
             leapStart=motion==null?null:p.position();leapDirection=motion==null?null:motion.normalize();
             var plan=EpicSkillPlan.get(skill);
             sequence=new EpicStrikeSequence(plan.strikes().size());
+            skillDamageMultiplier=SwordSkillData.damageMultiplier(p,level,skill);
             deadline=now+plan.deadlineTicks();
         }
         int strike(){return sequence.index();}
@@ -229,6 +231,7 @@ public final class EpicFightSkillBridge {
         var clip=a==null?null:EpicFightSaoAnimations.get(a.skill,a.strike());
         if(a==null||clip==null||!clip.registryName().equals(hit.getAnimation().registryName())||!a.target.equals(event.getEntity().getUUID())
             ||!canCollide(p,a.skill,a.strike())||!a.sequence.attempt(a.strike()))event.setCanceled(true);
+        else event.setAmount((float)(event.getAmount()*a.skillDamageMultiplier));
     }
     public static void afterDamage(LivingDamageEvent.Post event){
         if(!(event.getSource() instanceof EpicFightDamageSource hit)||!(hit.getEntity() instanceof ServerPlayer p))return;
@@ -237,6 +240,7 @@ public final class EpicFightSkillBridge {
         if(a!=null&&clip!=null&&clip.registryName().equals(hit.getAnimation().registryName())
             &&a.target.equals(event.getEntity().getUUID())&&event.getNewDamage()>0&&a.sequence.confirm(a.strike())){
             var level=p.serverLevel();
+            if(a.sequence.landed()==a.skill.move.hits)SwordSkillData.complete(p,level,a.skill);
             level.sendParticles(net.minecraft.core.particles.ParticleTypes.ENCHANTED_HIT,event.getEntity().getX(),
                 event.getEntity().getY()+event.getEntity().getBbHeight()*.55,event.getEntity().getZ(),7,.25,.25,.25,.04);
             var delta=event.getEntity().position().subtract(p.position());

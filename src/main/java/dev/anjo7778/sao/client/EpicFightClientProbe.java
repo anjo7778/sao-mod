@@ -68,6 +68,7 @@ public final class EpicFightClientProbe {
     private static UUID bystander;
     private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked;
     private static Vec3 leapOrigin;
+    private static int skillUsesBefore,interruptUsesBefore;
     private static float skillLoss,interruptHealth;
     private static int interruptWear;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
@@ -296,6 +297,10 @@ public final class EpicFightClientProbe {
                             "Real forward ground displacement during Sonic Leap: "+moved);
                     }
                     require(p.getMainHandItem().getDamageValue()==durability+skill.move.hits,"Exactly one real weapon wear per confirmed strike");
+                    require(skillUses(p,skill)==skillUsesBefore+1,"One proficiency completion per paid full skill, not per hit");
+                    var skills=SwordSkillData.get(level.getServer());
+                    var restored=SwordSkillData.load(skills.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
+                    require(restored.state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).uses(skill)==skillUsesBefore+1,"Technique proficiency survives serialization");
                     var key=new SwordCombatData.Key(false,p.getUUID());
                     var paid=SwordCombatData.get(level.getServer()).entry(key);
                     require(paid!=null&&paid.selected()==skill&&paid.clock().cooldowns().get(skill.ordinal())>0,"Paid cooldown and selected skill persisted");
@@ -310,9 +315,11 @@ public final class EpicFightClientProbe {
             }
             case 10->{
                 if(ticks<12)return;
+                Skill completed=PORTED[skillIndex];
                 action(c,p->{
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&Math.abs(mob.getHealth()-(targetHealth-skillLoss))<.0001,"No delayed replay during cooldown");
+                    require(skillUses(p,completed)==skillUsesBefore+1,"No proficiency replay during cooldown");
                     mob.discard();other.discard();
                 });
                 skillIndex++;
@@ -320,7 +327,7 @@ public final class EpicFightClientProbe {
             }
             case 15->{
                 if(ticks<12)return;
-                action(c,p->prepareSkill(p,Skill.HORIZONTAL_SQUARE));
+                action(c,p->{prepareSkill(p,Skill.HORIZONTAL_SQUARE);interruptUsesBefore=skillUses(p,Skill.HORIZONTAL_SQUARE);});
                 stage=16;ticks=0;
             }
             case 16->{
@@ -350,6 +357,8 @@ public final class EpicFightClientProbe {
                     var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
                     require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL_SQUARE.ordinal())>0,"Interruption does not refund cooldown");
                     require(other!=null&&other.getHealth()==100,"No substitute target on interruption");
+                    require(skillUses(p,Skill.HORIZONTAL_SQUARE)==interruptUsesBefore,"Incomplete sequence cannot earn proficiency");
+                    LOG.info("SAO_EF_SKILL_PROGRESSION_OK");
                     mob.discard();other.discard();LOG.info("SAO_EF_CHAIN_INTERRUPT_OK");
                 });
                 stage=19;ticks=0;
@@ -479,6 +488,10 @@ public final class EpicFightClientProbe {
         // A fully rested default Horizontal selection intentionally has no durable record.
         require(entry==null?skill==Skill.HORIZONTAL:entry.selected()==skill,"Server accepted learned selection");
         targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
+        skillUsesBefore=skillUses(p,skill);
+    }
+    private static int skillUses(ServerPlayer p,Skill skill){
+        return SwordSkillData.get(p.serverLevel().getServer()).state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).uses(skill);
     }
     private static void release(Minecraft c){
         c.options.keyUp.setDown(false);c.options.keySprint.setDown(false);
