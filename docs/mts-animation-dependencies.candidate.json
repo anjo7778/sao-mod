@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "minecraft": "1.21.1",
+  "loader": "neoforge",
+  "minimum_neoforge": "21.1.235",
+  "mods": [
+    {
+      "provider": "modrinth",
+      "project": "vu3NZ5Ma",
+      "version": "8HHhJt6i"
+    },
+    {
+      "provider": "modrinth",
+      "project": "8BmcQJ2H",
+      "version": "RVIo5f6E"
+    },
+    {
+      "provider": "modrinth",
+      "project": "31TqAmXC",
+      "version": "NTKPm1J1"
+    },
+    {
+      "provider": "curseforge",
+      "project": "1695227",
+      "version": "8945437"
+    }
+  ]
+}
