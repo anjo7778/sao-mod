@@ -264,7 +264,8 @@ public final class EpicFightClientProbe {
         Access.prepareSkill(p,mob);
         SwordCombat.intent(p,5,skill.ordinal());
         var entry=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-        require(entry!=null&&entry.selected()==skill,"Server accepted learned selection");
+        // A fully rested default Horizontal selection intentionally has no durable record.
+        require(entry==null?skill==Skill.HORIZONTAL:entry.selected()==skill,"Server accepted learned selection");
         targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
     }
     private static void release(Minecraft c){
