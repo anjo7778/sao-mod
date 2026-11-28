@@ -31,3 +31,11 @@ config="sao.client.mixins.json"
 
 [[mixins]]
 config="sao.common.mixins.json"
+
+# Optional, version-pinned integration candidate. Without Epic Fight the native engine is used.
+[[dependencies.${mod_id}]]
+modId="epicfight"
+type="optional"
+versionRange="[21.17.3.1,21.17.4)"
+ordering="AFTER"
+side="BOTH"

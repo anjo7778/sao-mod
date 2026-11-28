@@ -44,6 +44,7 @@ public final class MenuGesture {
     }
     @SubscribeEvent public static void hand(RenderHandEvent event){
         var c=Minecraft.getInstance();float t=progress(event.getPartialTick());
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())return;
         if(t<0||c.player==null||!c.options.getCameraType().isFirstPerson())return;
         HumanoidArm arm=freeArm(c.player);
         if(arm==null||!(c.getEntityRenderDispatcher().getRenderer(c.player) instanceof PlayerRenderer renderer))return;

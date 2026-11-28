@@ -71,7 +71,7 @@ public final class AincradHud {
             small(g,x,info,w,"ABSORB","+"+number(p.getAbsorptionAmount()),ratio(p.getAbsorptionAmount(),p.getMaxHealth()),AMBER);info+=rowStep;
         }
         var combat=dev.anjo7778.sao.network.CombatNetwork.snapshot();
-        if(combat!=null&&combat.available()&&combat.owner().equals(p.getUUID())){
+        if(!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&combat!=null&&combat.available()&&combat.owner().equals(p.getUUID())){
             small(g,x,info,w,"STA",combat.stamina()+"/100",ratio(combat.stamina(),100),combat.stamina()<24?RED:BLUE);info+=rowStep;
             var phase=dev.anjo7778.sao.simulation.SwordActions.Phase.values()[combat.phase()];
             var pose=dev.anjo7778.sao.simulation.SwordPose.kind(combat.pose());

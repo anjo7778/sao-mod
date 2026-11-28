@@ -62,7 +62,7 @@ public final class SwordCombat {
     private static long now(ServerLevel level){return level.getServer().overworld().getGameTime();}
     /** The common mixin must never grant charge to an ordinary attack or a client animation. */
     public static boolean authorizedPlayerHit(net.minecraft.world.entity.player.Player player){
-        if(!(player instanceof ServerPlayer p))return false;
+        if(!(player instanceof ServerPlayer p)||dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p))return false;
         var s=SESSIONS.get(p);
         return s!=null&&s.resolving&&s.resolvingTarget!=null&&eligible(p)&&supports(p);
     }
@@ -240,6 +240,7 @@ public final class SwordCombat {
         s.shown=available;s.lastPose=pose;
     }
     public static void attack(AttackEntityEvent event){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(event.getEntity()))return;
         if(event.isCanceled()||!(event.getEntity() instanceof ServerPlayer p)||!eligible(p))return;
         var s=SESSIONS.get(p);
         if(s!=null&&s.resolving)return;
@@ -255,6 +256,9 @@ public final class SwordCombat {
     }
     public static void playerTick(PlayerTickEvent.Post event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){
+            dev.anjo7778.sao.compat.EpicFightPlayerBridge.tick(p);return;
+        }
         var level=p.serverLevel();var s=SESSIONS.get(p);
         boolean available=eligible(p)&&supports(p);
         if(s==null){if(!available)return;s=session(p);}
@@ -306,6 +310,7 @@ public final class SwordCombat {
     /** Only these explicit, bounded intents can be used by the local controls.
      * Action 2 is reserved for the existing server-side acceptance fixture. */
     public static void intent(ServerPlayer p,int action,int direction){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){notice(p,"epicfight_pending");return;}
         var level=p.serverLevel();
         if(action<0||action>5)return;
         if(!eligible(p)){notice(p,scope(p,level)?"survival":"world");return;}
@@ -416,6 +421,7 @@ public final class SwordCombat {
     public static void damage(LivingIncomingDamageEvent event){
         if(event.isCanceled()||!(event.getEntity().level() instanceof ServerLevel level))return;
         var actor=event.getEntity();var source=event.getSource();
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
         if(source.getEntity() instanceof LivingEntity attacker&&source.getDirectEntity()==attacker
             &&(source.is(DamageTypes.MOB_ATTACK)||source.is(DamageTypes.PLAYER_ATTACK))){
             var attack=SESSIONS.get(attacker);
@@ -449,6 +455,7 @@ public final class SwordCombat {
     /** NeoForge's final health-loss event, after armor, shields and absorption. */
     public static void afterDamage(LivingDamageEvent.Post event){
         var actor=event.getEntity();
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
         if(!(actor.level() instanceof ServerLevel level)||!scope(actor,level)
             ||!(actor instanceof CityNpc||actor instanceof ServerPlayer p&&eligible(p)))return;
         float damage=event.getNewDamage();

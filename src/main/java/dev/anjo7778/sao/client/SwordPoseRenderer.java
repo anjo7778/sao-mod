@@ -21,6 +21,7 @@ public final class SwordPoseRenderer {
     public static void markGlowing(LivingEntity actor){GLOW_RENDERED.put(actor,actor.tickCount);}
     public static boolean glowRendered(LivingEntity actor){return GLOW_RENDERED.getOrDefault(actor,-100)==actor.tickCount;}
     public static int stamp(LivingEntity actor){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return 0;
         if(actor instanceof CityNpc npc)return npc.combatPose();
         if(actor==Minecraft.getInstance().player){
             var snapshot=CombatNetwork.snapshot();
@@ -29,6 +30,7 @@ public final class SwordPoseRenderer {
         return 0;
     }
     public static DefensiveMotion.Hit reaction(LivingEntity actor){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return null;
         int stamp=0;
         if(actor instanceof CityNpc npc)stamp=npc.reactionPose();
         else if(actor==Minecraft.getInstance().player){
@@ -53,6 +55,7 @@ public final class SwordPoseRenderer {
     }
     /** Skill emissive lighting is tied to the same server action stamp as the pose. */
     public static boolean skillGlowing(LivingEntity actor,float partial){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return false;
         int stamp=0;
         if(actor instanceof CityNpc npc)stamp=npc.combatPose();
         else if(actor==Minecraft.getInstance().player){

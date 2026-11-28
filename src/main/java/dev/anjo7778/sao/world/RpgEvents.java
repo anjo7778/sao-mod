@@ -40,11 +40,12 @@ public final class RpgEvents {
         if(floor!=FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ()))return;
         Mastery mastery=null;
         if(event.getSource().getDirectEntity()==p){
-            var weapon=p.getMainHandItem();
-            var family=WeaponItems.classify(weapon);
+            var weapon=dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)
+                ?dev.anjo7778.sao.compat.EpicFightPlayerBridge.killingWeapon(p,event.getSource()):p.getMainHandItem();
+            var family=weapon==null?null:WeaponItems.classify(weapon);
             // A vanilla main-hand strike earns only that actual weapon's mastery.
             // An equipped pair is not proof of a dual-wield skill or offhand strike.
-            if(weapon.isEmpty())mastery=Mastery.UNARMED;
+            if(weapon!=null&&weapon.isEmpty())mastery=Mastery.UNARMED;
             else if(family!=null)mastery=family.mastery;
         }
         var data=CharacterProgressData.get(level.getServer());var owner=player(p);

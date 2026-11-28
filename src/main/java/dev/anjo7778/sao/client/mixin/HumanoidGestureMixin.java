@@ -20,6 +20,7 @@ public abstract class HumanoidGestureMixin {
         if(!((Object)this instanceof PlayerModel<?> model))return;
         AincradFingerRig.clear(model);
         dev.anjo7778.sao.client.ArticulatedRig.clear(model);
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(entity))return;
         float partial=Math.max(0,Math.min(1,age-entity.tickCount));
         if(dev.anjo7778.sao.client.HumanoidMotionRenderer.apply(model,entity,partial,yaw,pitch))return;
         HumanoidArm hand=MenuGesture.freeArm(entity);

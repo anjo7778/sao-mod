@@ -30,6 +30,7 @@ public final class HumanoidMotionRenderer {
     private HumanoidMotionRenderer(){}
 
     public static boolean enabled(LivingEntity actor){
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return false;
         if(actor instanceof CityNpc)return actor.isAlive();
         var c=Minecraft.getInstance();var s=ProfileNetwork.clientSnapshot();
         return actor==c.player&&actor.isAlive()&&!actor.isSpectator()&&s!=null&&s.available()&&s.owner().equals(actor.getUUID());

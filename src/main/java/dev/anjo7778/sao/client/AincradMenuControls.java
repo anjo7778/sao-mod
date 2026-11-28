@@ -2,6 +2,7 @@ package dev.anjo7778.sao.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.anjo7778.sao.network.ProfileNetwork;
+import dev.anjo7778.sao.compat.CombatBackend;
 import dev.anjo7778.sao.network.CombatNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -20,19 +21,21 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class AincradMenuControls {
     private static final KeyMapping MENU=new KeyMapping("key.sao.menu",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.sao");
-    private static final KeyMapping GUARD=new KeyMapping("key.sao.guard",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.sao");
-    private static final KeyMapping DODGE=new KeyMapping("key.sao.dodge",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_V,"key.categories.sao");
-    private static final KeyMapping SKILL=new KeyMapping("key.sao.sword_skill",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_R,"key.categories.sao");
-    private static final KeyMapping CYCLE_SKILL=new KeyMapping("key.sao.cycle_sword_skill",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_B,"key.categories.sao");
+    private static final KeyMapping GUARD=nativeKey("key.sao.guard",GLFW.GLFW_KEY_G);
+    private static final KeyMapping DODGE=nativeKey("key.sao.dodge",GLFW.GLFW_KEY_V);
+    private static final KeyMapping SKILL=nativeKey("key.sao.sword_skill",GLFW.GLFW_KEY_R);
+    private static final KeyMapping CYCLE_SKILL=nativeKey("key.sao.cycle_sword_skill",GLFW.GLFW_KEY_B);
     private static ClientLevel lastLevel;
     private static int ticks,armedAt,lastCombat=-10000;
     private static boolean armed,latched;
     private static double startX,startY;
     private static float startPitch;
     private AincradMenuControls(){}
+    private static KeyMapping nativeKey(String name,int key){return CombatBackend.epicFightLoaded()?null:new KeyMapping(name,InputConstants.Type.KEYSYM,key,"key.categories.sao");}
+    private static boolean consume(KeyMapping key){if(key==null)return false;boolean pressed=false;while(key.consumeClick())pressed=true;return pressed;}
     @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Keys {
-        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);event.register(GUARD);event.register(DODGE);event.register(SKILL);event.register(CYCLE_SKILL);}
+        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);if(!CombatBackend.epicFightLoaded()){event.register(GUARD);event.register(DODGE);event.register(SKILL);event.register(CYCLE_SKILL);}}
     }
     private static boolean allowed(Minecraft c){
         var s=ProfileNetwork.clientSnapshot();
@@ -59,7 +62,7 @@ public final class AincradMenuControls {
     }
     @SubscribeEvent public static void interaction(InputEvent.InteractionKeyMappingTriggered event){
         var c=Minecraft.getInstance();
-        if(c.screen==null&&allowed(c)&&MenuPreferences.mode.gesture()&&!combatBlocked(c)&&chord(c)&&(event.isAttack()||event.isUseItem())){
+        if(!CombatBackend.epicFightLoaded()&&c.screen==null&&allowed(c)&&MenuPreferences.mode.gesture()&&!combatBlocked(c)&&chord(c)&&(event.isAttack()||event.isUseItem())){
             event.setCanceled(true);event.setSwingHand(false);
         }else if(c.screen==null&&event.isAttack()&&c.hitResult instanceof net.minecraft.world.phys.EntityHitResult)lastCombat=ticks;
     }
@@ -72,18 +75,14 @@ public final class AincradMenuControls {
             lastLevel=c.level;ProfileNetwork.clearClient();CombatNetwork.clear();armed=false;latched=false;
             ticks=0;lastCombat=-10000;
         }
-        boolean guard=GUARD.consumeClick(),dodge=DODGE.consumeClick(),skill=SKILL.consumeClick(),cycle=CYCLE_SKILL.consumeClick();
-        while(GUARD.consumeClick())guard=true;
-        while(DODGE.consumeClick())dodge=true;
-        while(SKILL.consumeClick())skill=true;
-        while(CYCLE_SKILL.consumeClick())cycle=true;
+        boolean guard=consume(GUARD),dodge=consume(DODGE),skill=consume(SKILL),cycle=consume(CYCLE_SKILL);
         if(c.player==null||c.level==null||c.getConnection()==null)return;
         if(c.player.hurtTime>0)lastCombat=ticks;
         if(ticks%80==0||ticks==1||ProfileNetwork.clientSnapshot()==null&&ticks%20==0)ProfileNetwork.request();
         boolean pressed=MENU.consumeClick();while(MENU.consumeClick())pressed=true;
         if(c.screen==null&&pressed){
             if(!allowed(c))unavailable(c);
-            else if(!MenuPreferences.mode.key())notice(c,"gesture_only");
+            else if(!CombatBackend.epicFightLoaded()&&!MenuPreferences.mode.key())notice(c,"gesture_only");
             else if(combatBlocked(c))notice(c,"menu_locked");
             else {open(c);return;}
         }
@@ -109,7 +108,7 @@ public final class AincradMenuControls {
         if(!both){armed=false;latched=false;}
         if(c.screen!=null){armed=false;if(both)latched=true;return;}
         if(!allowed(c)||combatBlocked(c)){armed=false;return;}
-        if(!MenuPreferences.mode.gesture()||!both||latched){armed=false;return;}
+        if(CombatBackend.epicFightLoaded()||!MenuPreferences.mode.gesture()||!both||latched){armed=false;return;}
         if(!armed){
             armed=true;armedAt=ticks;startX=c.mouseHandler.xpos();startY=c.mouseHandler.ypos();startPitch=c.player.getXRot();return;
         }

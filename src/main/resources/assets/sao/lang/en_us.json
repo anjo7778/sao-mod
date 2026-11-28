@@ -93,5 +93,6 @@
   "skill.sao.vertical": "Vertical",
   "skill.sao.sonic_leap": "Sonic Leap",
   "skill.sao.horizontal_square": "Horizontal Square",
-  "skill.sao.vertical_square": "Vertical Square"
+  "skill.sao.vertical_square": "Vertical Square",
+  "message.sao.control.epicfight_pending": "Epic Fight controls combat. SAO sword skill integration is in development."
 }

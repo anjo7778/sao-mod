@@ -27,7 +27,11 @@ sourceSets.main.resources {
 }
 
 repositories {
-    // Add here additional repositories if required by some of the dependencies below.
+    // Pinned release, not a mutable "latest" dependency. Normal JAR is still standalone.
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
 }
 
 base {
@@ -92,6 +96,12 @@ neoForge {
             systemProperty 'sao.motionClientProbe', 'true'
         }
 
+        epicFightProbe {
+            client()
+            gameDirectory = project.file('run-epic-fight')
+            systemProperty 'sao.epicFightProbe', 'true'
+        }
+
         gameTestServer {
             type = "gameTestServer"
             systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
@@ -141,6 +151,11 @@ configurations {
 }
 
 dependencies {
+    compileOnly('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
+    if (providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false)) {
+        localRuntime('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
+        localRuntime('maven.modrinth:8BmcQJ2H:RVIo5f6E') { transitive = false }
+    }
     // Example optional mod dependency with JEI
     // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
     // compileOnly "mezz.jei:jei-${mc_version}-common-api:${jei_version}"
@@ -435,3 +450,5 @@ tasks.register('verifyDefensiveMotion', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.DefensiveMotionChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyDefensiveMotion') }
+
+tasks.named('jar') { exclude('**/EpicFightClientProbe*.class') }

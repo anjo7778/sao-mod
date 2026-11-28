@@ -219,7 +219,7 @@ public final class AincradMenu extends Screen {
             }
             p.text(active?"Selected":unlocked?"Learned":"Lv. "+skill.mastery,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
         }
-        String detail=hovered!=null?hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s"
+        String detail=dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"SAO skill port pending":hovered!=null?hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s"
             :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":"R: "+label(selected.name());
         p.text(detail,x+7,y+141,FAINT,w-14);
         masteryToggle(p,x,y,w,mx,my,"Weapon mastery");
@@ -238,7 +238,7 @@ public final class AincradMenu extends Screen {
     private static final int SETTINGS_COUNT=6,SETTINGS_Y=24,SETTINGS_STEP=24,SETTING_BUTTON_Y=10,SETTING_BUTTON_H=13;
     private void settings(Painter p,int x,int y,int w,double mx,double my){
         String[] names={"Opening method","Gesture sensitivity","Combat lock","NPC menus","Aincrad HUD","HUD size"};
-        String[] values={label(MenuPreferences.mode.name()),label(MenuPreferences.sensitivity.name()),MenuPreferences.combatGuard?"On":"Off",MenuPreferences.npcMenus?"On":"Off",MenuPreferences.hud?"On":"Vanilla",label(MenuPreferences.hudSize.name())};
+        String[] values={dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"Key only (Epic Fight)":label(MenuPreferences.mode.name()),label(MenuPreferences.sensitivity.name()),MenuPreferences.combatGuard?"On":"Off",MenuPreferences.npcMenus?"On":"Off",MenuPreferences.hud?"On":"Vanilla",label(MenuPreferences.hudSize.name())};
         for(int i=0;i<SETTINGS_COUNT;i++){
             int ry=y+SETTINGS_Y+i*SETTINGS_STEP;
             p.text(names[i],x+7,ry,FAINT,w-14);
@@ -261,13 +261,16 @@ public final class AincradMenu extends Screen {
             else minecraft.setScreen(new AincradInventoryScreen(minecraft.player,this));
             return true;
         }
-        if(group==4)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
+        if(group==4)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){if(i!=0||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
         var s=ProfileNetwork.clientSnapshot();
         if(group==0&&page==2&&s!=null&&s.available()){
             if(inside(mx,my,228,167,133,13)){weaponMasteryView=!weaponMasteryView;scroll=0;AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
             if(!weaponMasteryView)for(int i=0;i<SWORD_NODES.length;i++){
                 if(!inside(mx,my,nodeX(221,i),nodeY(10,i),NODE_W,NODE_H))continue;
                 var skill=SWORD_NODES[i];var combat=combat();
+                if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()){
+                    minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
+                }
                 if(!skill.unlocked(s.mastery(Mastery.SWORD))){
                     minecraft.player.displayClientMessage(Component.translatable("message.sao.control.mastery",skill.mastery),true);
                 }else if(combat==null||!combat.available()){
