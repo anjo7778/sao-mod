@@ -369,6 +369,8 @@ public final class SwordComboProbe {
         var model=event.getRenderer().getModel();
         var arm=event.getEntity().getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?model.rightArm:model.leftArm;
         if(Math.abs(arm.yRot)<.35f)return;
+        if(!ArticulatedRig.rendered(arm)||!ArticulatedRig.handAttached(arm)||!SwordPoseRenderer.glowRendered(event.getEntity()))return;
+        if(kind==SwordPose.Kind.HORIZONTAL)LOG.info("SAO_SWORD_ARTICULATED_GLOW_OK");
         if(kind==SwordPose.Kind.HORIZONTAL){visual=true;LOG.info("SAO_SWORD_POSE_OK age={} yaw={}",age,arm.yRot);}
         else if(kind==SwordPose.Kind.HORIZONTAL_SQUARE){horizontalSquareVisual=true;LOG.info("SAO_SWORD_HORIZONTAL_SQUARE_POSE_OK");}
         else {verticalSquareVisual=true;LOG.info("SAO_SWORD_VERTICAL_SQUARE_POSE_OK");}
