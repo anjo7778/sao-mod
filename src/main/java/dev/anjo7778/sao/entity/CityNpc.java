@@ -216,6 +216,14 @@ public final class CityNpc extends PathfinderMob {
         }
         setItemSlot(EquipmentSlot.MAINHAND,selected);
         setDropChance(EquipmentSlot.MAINHAND,0);
+        if(level() instanceof ServerLevel server&&boundAdventurer()){
+            var pop=NpcPopulationData.get(server.getServer());
+            boolean wear=plan.activity()==Activity.TRAIN||plan.activity()==Activity.EXPLORE||plan.activity()==Activity.RETURN||plan.activity()==Activity.PREPARE;
+            for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
+                setItemSlot(slot,wear?pop.armor(getUUID(),slot):ItemStack.EMPTY);
+                setDropChance(slot,0);
+            }
+        }
     }
     @Override public void tick(){
         super.tick();
