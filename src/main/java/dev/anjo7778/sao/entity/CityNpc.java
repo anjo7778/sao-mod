@@ -34,6 +34,7 @@ public final class CityNpc extends PathfinderMob {
     private static final EntityDataAccessor<String> MENU_DETAIL=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> COMBAT_POSE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> REACTION_POSE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> SPEECH=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> APPEARANCE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.STRING);
     private String cachedAppearanceCode="";
     private AvatarAppearance cachedAppearance=AvatarAppearance.DEFAULT;
@@ -61,6 +62,7 @@ public final class CityNpc extends PathfinderMob {
         builder.define(COMBAT_POSE,0);
         builder.define(REACTION_POSE,0);
         builder.define(APPEARANCE,"");
+        builder.define(SPEECH,0);
     }
     /** Read-only projection of authoritative role and RPG progression, including after migration. */
     public Occupation displayOccupation(){
@@ -77,6 +79,8 @@ public final class CityNpc extends PathfinderMob {
     }
     public int menuSession(){return entityData.get(MENU_SESSION);}
     public int combatPose(){return entityData.get(COMBAT_POSE);}
+    public int speechSession(){return entityData.get(SPEECH);}
+    public boolean speakingMouthOpen(){return NpcSpeechClock.mouthOpen(speechSession(),level().getGameTime(),getUUID());}
     public int reactionPose(){return entityData.get(REACTION_POSE);}
     public void setReactionPose(int pose){if(!level().isClientSide)entityData.set(REACTION_POSE,pose);}
     public void setCombatPose(int pose){if(!level().isClientSide)entityData.set(COMBAT_POSE,pose);}
@@ -179,6 +183,7 @@ public final class CityNpc extends PathfinderMob {
     }
     private void endConversation(){
         conversationPeer=null;conversationUntil=0;
+        if(NpcSpeechClock.conversation(speechSession()))entityData.set(SPEECH,0);
     }
     public void updateDisplayItem(){
         if(profile==null)return;
@@ -267,6 +272,10 @@ public final class CityNpc extends PathfinderMob {
                 &&getUUID().equals(peer.conversationPartner())){
                 getNavigation().stop();
                 getLookControl().setLookAt(peer,30,30);
+                // A mutual, validated conversation owns this presentation cue.
+                // A live player greeting takes precedence over the turn.
+                if(NpcSpeechClock.conversation(speechSession())||NpcSpeechClock.age(speechSession(),level.getGameTime())<0)
+                    entityData.set(SPEECH,NpcSpeechClock.conversationTurn(conversationUntil-65,getUUID(),peer.getUUID()));
                 return;
             }
             endConversation();
@@ -353,6 +362,7 @@ public final class CityNpc extends PathfinderMob {
         if(ledger!=null&&ledger.goal().active()&&state.relationship(p.getUUID()).trust()>=50)
             line+=" My current goal: "+AdventurerGoals.description(ledger.goal())+".";
         p.sendSystemMessage(Component.literal(profile.name()+": "+line));
+        entityData.set(SPEECH,NpcSpeechClock.greeting(level().getGameTime(),line.length()));
         data.remember(floor,getUUID(),NpcDialogue.greeting(getUUID(),p.getUUID(),Math.max(0,level().getDayTime()/24000)));
         getLookControl().setLookAt(p,30,30);
         return InteractionResult.CONSUME;

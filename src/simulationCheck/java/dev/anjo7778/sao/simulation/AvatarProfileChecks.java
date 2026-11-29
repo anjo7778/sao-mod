@@ -126,6 +126,14 @@ public final class AvatarProfileChecks {
         }
         require(opened==period-3&&halfTicks==2&&closedTicks==1);
         require(StudioBlinkClock.phase(blinkActor,Integer.MIN_VALUE)!=null&&StudioBlinkClock.phase(blinkActor,Integer.MAX_VALUE)!=null);
+        var speaker=new UUID(0,1);var listener=new UUID(0,2);long speechStart=0x00fffffeL;
+        int firstTurn=NpcSpeechClock.conversationTurn(speechStart,speaker,listener),secondTurn=NpcSpeechClock.conversationTurn(speechStart,listener,speaker);
+        require(NpcSpeechClock.age(firstTurn,speechStart)==0&&NpcSpeechClock.age(secondTurn,speechStart)==-1);
+        require(NpcSpeechClock.age(firstTurn,speechStart+32)==-1&&NpcSpeechClock.age(secondTurn,speechStart+32)==0);
+        int greeting=NpcSpeechClock.greeting(speechStart,160);require(!NpcSpeechClock.conversation(greeting)&&NpcSpeechClock.age(greeting,speechStart+79)==79);
+        require(NpcSpeechClock.age(greeting,speechStart+80)==-1&&!NpcSpeechClock.mouthOpen(greeting,speechStart+80,speaker));
+        int mouthFrames=0;for(int tick=0;tick<80;tick++)if(NpcSpeechClock.mouthOpen(greeting,speechStart+tick,speaker))mouthFrames++;
+        require(mouthFrames>10&&mouthFrames<60);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

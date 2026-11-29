@@ -22,6 +22,11 @@ def pixel(x,y):
     return (111,49,60,255) if (u+v)%7==0 else (0,0,0,0)
 def data(b):return "data:image/png;base64,"+base64.b64encode(b).decode()
 skin=png(128,pixel)
+def mouth_pixel(x,y):
+    if 22<=x<26 and 29<=y<31:
+        return (110,44,58,255) if y==29 else (55,23,35,255)
+    return pixel(x,y)
+speech=png(128,mouth_pixel)
 normal=png(64,lambda x,y:(186,128,237,255))
 project=json.dumps({"schema":"hd-skin-studio","version":2,"mode":"cinematic","sourcePNG":data(skin),"normalPNG":data(normal),
     "eyeCalibration":{"boxes":[[.125,.5,.25,.25],[.625,.5,.25,.25]],"tones":[[.25,.85],[.75,.85]]},
@@ -34,3 +39,4 @@ with zipfile.ZipFile(target,"w",compression=zipfile.ZIP_DEFLATED) as z:
         base=f"assets/sao/textures/npc/pool/{i:02}"
         z.writestr(base+".png",skin)
         z.writestr(base+".appearance.json",project)
+        z.writestr(base+".speech.png",speech)

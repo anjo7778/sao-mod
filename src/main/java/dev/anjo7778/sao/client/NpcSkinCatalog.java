@@ -22,7 +22,7 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief,StudioAppearanceProject profile,StudioMaterial.Maps maps,int size){
+    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief,StudioAppearanceProject profile,StudioMaterial.Maps maps,int size,NpcMouthArt mouth){
         boolean slim(){return profile!=null&&profile.slim();}
     }
     private record Catalog(Map<UUID,Entry> exact,Map<Integer,Entry> pool){}
@@ -59,7 +59,15 @@ public final class NpcSkinCatalog {
                                     }
                                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid NPC Studio companion {}; keeping the PNG",e.getKey(),ex);}
                             }
-                            var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img,profile!=null&&profile.slim()),profile,maps,size);
+                            NpcMouthArt mouth=null;
+                            if(profile!=null){
+                                try{
+                                    var path=e.getKey().getPath();var id=ResourceLocation.fromNamespaceAndPath(e.getKey().getNamespace(),path.substring(0,path.length()-4)+".speech.png");
+                                    var resource=resources.getResource(id);
+                                    if(resource.isPresent())try(var mouthStream=resource.get().open()){mouth=NpcMouthArt.read(img,mouthStream);}
+                                }catch(Exception ex){LogUtils.getLogger().warn("Invalid NPC mouth variant {}; keeping neutral mouth",e.getKey(),ex);}
+                            }
+                            var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img,profile!=null&&profile.slim()),profile,maps,size,mouth);
                             if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),entry);
                             else exact.put(UUID.fromString(key),entry);
                         }

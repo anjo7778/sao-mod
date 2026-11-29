@@ -45,7 +45,9 @@ public final class OnboardingClientProbe {
     private static java.util.UUID npcId;
     private static net.minecraft.world.phys.Vec3 returnPosition;
     private static float returnYaw,returnPitch;
-    private static long npcFrames,lastPostNpcFrames,npcContourBefore,npcSurfaceBefore,lastOpenReads,lastHalfReads,lastClosedReads;
+    private static long npcFrames,lastPostNpcFrames,npcContourBefore,npcSurfaceBefore,lastOpenReads,lastHalfReads,lastClosedReads,lastSpeechReads;
+    private static boolean greetingSent;
+    private static int previousSelected;
     private static boolean npcWasNoAi;
     private static net.minecraft.client.CameraType returnCamera;
     @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
@@ -55,12 +57,14 @@ public final class OnboardingClientProbe {
         long open=CityNpcRenderer.watchedOpen(),half=CityNpcRenderer.watchedHalf(),closed=CityNpcRenderer.watchedClosed();
         boolean openDrawn=open>lastOpenReads,halfDrawn=half>lastHalfReads,closedDrawn=closed>lastClosedReads;
         lastOpenReads=open;lastHalfReads=half;lastClosedReads=closed;
+        long speech=CityNpcRenderer.watchedSpeech();boolean speechDrawn=speech>lastSpeechReads;lastSpeechReads=speech;
         var c=Minecraft.getInstance();if(capturePending!=null&&c.screen==captureScreen){
             // The chosen NPC must have actually submitted geometry in the
             // just-rendered framebuffer, not simply have drawn sometime earlier.
             if("08-npc-closeup".equals(capturePending)&&(!watchedDrawn||!openDrawn))return;
             if("08-npc-blink-half".equals(capturePending)&&(!watchedDrawn||!halfDrawn))return;
             if("08-npc-blink-closed".equals(capturePending)&&(!watchedDrawn||!closedDrawn))return;
+            if("08-npc-speaking".equals(capturePending)&&(!watchedDrawn||!speechDrawn))return;
             capture(c,capturePending);captureDone=capturePending;captures.add(captureDone);capturePending=null;
         }
     }
@@ -261,7 +265,7 @@ public final class OnboardingClientProbe {
             case 16->{
                 if(ticks==1){
                     CityNpcRenderer.watchCosmetic(npcId);lastPostNpcFrames=0;npcFrames=0;
-                    npcContourBefore=ContourRig.npcFrames();npcSurfaceBefore=ContourRig.surfaceFrames();lastOpenReads=lastHalfReads=lastClosedReads=0;
+                    npcContourBefore=ContourRig.npcFrames();npcSurfaceBefore=ContourRig.surfaceFrames();lastOpenReads=lastHalfReads=lastClosedReads=lastSpeechReads=0;
                 }
                 var npc=java.util.stream.StreamSupport.stream(c.level.entitiesForRendering().spliterator(),false)
                     .filter(e->e instanceof dev.anjo7778.sao.entity.CityNpc&&e.getUUID().equals(npcId)).findFirst().orElse(null);
@@ -286,6 +290,19 @@ public final class OnboardingClientProbe {
                 if(!captured(c,"08-npc-closeup"))return;
                 if(!captured(c,"08-npc-blink-half"))return;
                 if(!captured(c,"08-npc-blink-closed"))return;
+                var actor=(dev.anjo7778.sao.entity.CityNpc)npc;
+                if(!NpcFaceTextures.speechReady(actor))return;
+                if(!greetingSent){
+                    previousSelected=c.player.getInventory().selected;
+                    c.player.getInventory().selected=8;
+                    require(c.player.getMainHandItem().isEmpty(),"Empty hand for actual NPC greeting");
+                    c.gameMode.interact(c.player,actor,net.minecraft.world.InteractionHand.MAIN_HAND);
+                    greetingSent=true;return;
+                }
+                if(!captured(c,"08-npc-speaking"))return;
+                require(CityNpcRenderer.watchedSpeech()>0,"Actual greeting produced speaking texture");
+                c.player.getInventory().selected=previousSelected;
+                LOG.info("SAO_STUDIO_NPC_SPEECH_OK frames={}",CityNpcRenderer.watchedSpeech());
                 require(CityNpcRenderer.watchedOpen()>0&&CityNpcRenderer.watchedHalf()>0&&CityNpcRenderer.watchedClosed()>0,"Natural NPC blink reached all three rendered states");
                 require(NpcFaceTextures.profiles()<=NpcFaceTextures.MAX_PROFILES&&NpcFaceTextures.rgbaBytes()<=NpcFaceTextures.MAX_RGBA_BYTES,"NPC facial atlas cache remains bounded");
                 LOG.info("SAO_STUDIO_NPC_BLINK_OK open={} half={} closed={} profiles={} bytes={}",CityNpcRenderer.watchedOpen(),CityNpcRenderer.watchedHalf(),CityNpcRenderer.watchedClosed(),NpcFaceTextures.profiles(),NpcFaceTextures.rgbaBytes());
