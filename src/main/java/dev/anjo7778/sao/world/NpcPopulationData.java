@@ -22,6 +22,24 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,net.minecraft.world.item.ItemStack> blades=new HashMap<>();
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
+    private final Map<UUID,String> appearances=new HashMap<>();
+    /** Saved visual identity survives relocation and temporary entity recreation. */
+    public String appearanceCode(Profile profile){
+        String saved=appearances.get(profile.id());
+        return saved!=null?saved:AvatarProfileCodec.toWire(NpcAvatarDefaults.v1(profile.id()));
+    }
+    private void initializeAppearance(Profile p){
+        appearances.putIfAbsent(p.id(),AvatarProfileCodec.toWire(NpcAvatarDefaults.v1(p.id())));
+    }
+    private void readAppearance(CompoundTag tag,Profile p,int schema){
+        if(schema>=9&&tag.contains("appearance",Tag.TAG_STRING)){
+            String saved=tag.getString("appearance");
+            // Keep bounded unknown IDs so a future catalog can restore them.
+            // The renderer safely falls back, without rewriting the identity.
+            if(!saved.isEmpty()&&saved.length()<=AvatarProfileCodec.MAX_WIRE){appearances.put(p.id(),saved);return;}
+        }
+        initializeAppearance(p);setDirty();
+    }
     public net.minecraft.world.item.ItemStack blade(UUID id){
         var stack=blades.get(id);return stack==null?net.minecraft.world.item.ItemStack.EMPTY:stack.copy();
     }
@@ -185,7 +203,7 @@ public final class NpcPopulationData extends SavedData {
         var key=new Region(floor,kind);
         if(regions.containsKey(key))return false;
         var roster=new LinkedHashMap<UUID,State>();
-        for(var s:NpcRoster.generateRegional(seed,floor,kind))roster.put(s.profile().id(),s);
+        for(var s:NpcRoster.generateRegional(seed,floor,kind)){roster.put(s.profile().id(),s);initializeAppearance(s.profile());}
         regions.put(key,roster);setDirty();return true;
     }
     public List<State> regionalRoster(long floor,RegionalSettlements.Kind kind){
@@ -219,8 +237,10 @@ public final class NpcPopulationData extends SavedData {
     public boolean discover(long floor,long seed){
         if(floors.containsKey(floor))return false;
         LinkedHashMap<UUID,State> roster=new LinkedHashMap<>();
-        for(State s:NpcRoster.generate(seed,floor))
+        for(State s:NpcRoster.generate(seed,floor)){
             if(roster.put(s.profile().id(),s)!=null)throw new IllegalStateException("Duplicate identity");
+            initializeAppearance(s.profile());
+        }
         floors.put(floor,roster);setDirty();return true;
     }
     public List<State> roster(long floor){
@@ -271,7 +291,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -283,6 +303,7 @@ public final class NpcPopulationData extends SavedData {
                 var s=readState(list.getCompound(k),floor,schema);
                 if(s.profile().regionalHome()!=null||!identities.add(s.profile().id())||roster.put(s.profile().id(),s)!=null)throw new IllegalArgumentException("Invalid capital identity");
                 if(schema>=4)d.readEconomy(list.getCompound(k),s.profile(),registries);
+                d.readAppearance(list.getCompound(k),s.profile(),schema);
             }
             d.floors.put(floor,roster);
             if(schema>=5&&entry.contains("treasury",Tag.TAG_COMPOUND)){
@@ -306,6 +327,7 @@ public final class NpcPopulationData extends SavedData {
                     if(!site.equals(p.regionalHome())||!homes.add(List.of(p.homeX(),p.homeZ()))||!identities.add(p.id())||roster.put(p.id(),s)!=null)
                         throw new IllegalArgumentException("Invalid regional identity");
                     if(schema>=4)d.readEconomy(list.getCompound(k),p,registries);
+                    d.readAppearance(list.getCompound(k),p,schema);
                 }
                 d.regions.put(key,roster);
             }
@@ -316,7 +338,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",8);ListTag capitals=new ListTag();
+        root.putInt("schema",9);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -341,6 +363,7 @@ public final class NpcPopulationData extends SavedData {
         var p=s.profile();var n=s.needs();var t=p.personality();
         CompoundTag b=new CompoundTag();b.putUUID("id",p.id());b.putString("name",p.name());
         b.putLong("birthFloor",p.birthFloor());b.putLong("relocatedAt",p.relocatedAt());
+        b.putString("appearance",appearanceCode(p));
         b.putString("job",p.occupation().name());b.putString("class",p.combatClass().name());b.putString("ambition",p.ambition().name());
         b.putIntArray("destinations",new int[]{p.homeX(),p.homeZ(),p.workX(),p.workZ()});
         b.putIntArray("traits",new int[]{t.courage(),t.loyalty(),t.sociability(),t.ambition()});

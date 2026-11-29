@@ -36,6 +36,25 @@ public final class AvatarProfileCodec {
             Outfit.valueOf(p.getProperty("outfit")),Tone.valueOf(p.getProperty("hairTone")),
             Tone.valueOf(p.getProperty("accessoryTone")),Relief.valueOf(p.getProperty("relief","NORMAL")));
     }
+    /** Bounded stable representation for NBT and entity synchronization. */
+    public static final int MAX_WIRE=256;
+    public static String toWire(AvatarAppearance a){
+        var p=encode(a);
+        return String.join(";",p.getProperty("schema"),p.getProperty("raceId"),p.getProperty("ancestryId"),
+            p.getProperty("body"),p.getProperty("hair"),p.getProperty("outfit"),p.getProperty("hairTone"),
+            p.getProperty("accessoryTone"),p.getProperty("relief"));
+    }
+    public static AvatarAppearance fromWire(String value){
+        if(value==null||value.length()>MAX_WIRE)throw new IllegalArgumentException("Invalid appearance length");
+        String[] fields=value.split(";",-1);
+        if(fields.length!=9||!"2".equals(fields[0]))throw new IllegalArgumentException("Invalid appearance format");
+        var p=new Properties();String[] keys={"schema","raceId","ancestryId","body","hair","outfit","hairTone","accessoryTone","relief"};
+        for(int i=0;i<keys.length;i++)p.setProperty(keys[i],fields[i]);
+        return decode(p);
+    }
+    public static AvatarAppearance renderFallback(String value){
+        try{return fromWire(value);}catch(IllegalArgumentException ex){return AvatarAppearance.DEFAULT;}
+    }
     public static Properties encode(AvatarAppearance a){
         Objects.requireNonNull(a);var p=new Properties();var e=entry(a.ancestry());
         p.setProperty("schema","2");p.setProperty("raceId",e.raceId());p.setProperty("ancestryId",e.ancestryId());

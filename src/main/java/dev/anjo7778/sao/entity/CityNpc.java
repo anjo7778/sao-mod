@@ -34,6 +34,9 @@ public final class CityNpc extends PathfinderMob {
     private static final EntityDataAccessor<String> MENU_DETAIL=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> COMBAT_POSE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> REACTION_POSE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> APPEARANCE=SynchedEntityData.defineId(CityNpc.class,EntityDataSerializers.STRING);
+    private String cachedAppearanceCode="";
+    private AvatarAppearance cachedAppearance=AvatarAppearance.DEFAULT;
     private static final Occupation[] ROLES=Occupation.values();
     private NpcMenuReview pendingMenu;
     private long pendingMenuUntil,nextMenuAt;
@@ -57,12 +60,21 @@ public final class CityNpc extends PathfinderMob {
         builder.define(MENU_DETAIL,"");
         builder.define(COMBAT_POSE,0);
         builder.define(REACTION_POSE,0);
+        builder.define(APPEARANCE,"");
     }
     /** Read-only projection of authoritative role and RPG progression, including after migration. */
     public Occupation displayOccupation(){
         int i=entityData.get(DISPLAY_ROLE);return i>=0&&i<ROLES.length?ROLES[i]:null;
     }
     public int displayLevel(){return entityData.get(DISPLAY_LEVEL);}
+    /** Decode only on a changed synchronized value, not once per render frame. */
+    public AvatarAppearance appearance(){
+        String wire=entityData.get(APPEARANCE);
+        if(!wire.equals(cachedAppearanceCode)){
+            cachedAppearance=AvatarProfileCodec.renderFallback(wire);cachedAppearanceCode=wire;
+        }
+        return cachedAppearance;
+    }
     public int menuSession(){return entityData.get(MENU_SESSION);}
     public int combatPose(){return entityData.get(COMBAT_POSE);}
     public int reactionPose(){return entityData.get(REACTION_POSE);}
@@ -115,7 +127,10 @@ public final class CityNpc extends PathfinderMob {
         setUUID(profile.id());
         setCustomName(Component.literal(profile.name()));
         setCustomNameVisible(false);
-        if(level() instanceof ServerLevel server)refreshDisplayProgress(server);
+        if(level() instanceof ServerLevel server){
+            refreshDisplayProgress(server);
+            entityData.set(APPEARANCE,NpcPopulationData.get(server.getServer()).appearanceCode(profile));
+        }
         setPersistenceRequired();
         setInvulnerable(true);
         setCanPickUpLoot(false);

@@ -206,3 +206,6 @@ Full-model turn offsets between selected combination strikes, with no added rota
 ## Extended foundation candidate
 
 Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. Full NPC appearance and character creation remain pending. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.
+
+
+The Stage 1B NPC avatar candidate persists built-in cosmetic choices by roster UUID, preserving the original base skins. Existing worlds migrate without changing NPC progression or equipment. Full character creation, new ancestry catalogs, curated skin packs and graphical acceptance remain separate tasks.

@@ -17,6 +17,7 @@ public final class AvatarProfileChecks {
         for(var a:Ancestry.values())for(var b:Body.values())for(var h:Hair.values())for(var o:Outfit.values())for(var r:Relief.values()){
             var original=new AvatarAppearance(b,h,a,o,Tone.SILVER,Tone.TEAL,r);
             var p=AvatarProfileCodec.encode(original);require(original.equals(AvatarProfileCodec.decode(p)));
+            require(original.equals(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(original))));
             p.setProperty("schema","1");p.setProperty("ancestry",a.name());p.remove("raceId");p.remove("ancestryId");
             require(original.equals(AvatarProfileCodec.decode(p)));count++;
         }
@@ -25,6 +26,15 @@ public final class AvatarProfileChecks {
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","999");rejects(p);
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","1");p.setProperty("ancestry","HUMAN");p.remove("relief");
         require(AvatarAppearance.DEFAULT.equals(AvatarProfileCodec.decode(p)));
-        System.out.println("PASS: "+count+" avatar combinations, legacy migration, race compatibility and rejection");
+        var outfits=EnumSet.noneOf(Outfit.class);
+        for(int i=0;i<4096;i++){
+            var id=new UUID(37,i);var a=NpcAvatarDefaults.v1(id);
+            require(a.equals(NpcAvatarDefaults.v1(id))&&a.ancestry()==Ancestry.HUMAN);
+            require(a.equals(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(a))));outfits.add(a.outfit());
+        }
+        require(outfits.equals(EnumSet.allOf(Outfit.class)));
+        require(AvatarProfileCodec.renderFallback("2;sao:future;sao:missing;STANDARD;SKIN;SKIN;GOLD;GOLD;NORMAL").equals(AvatarAppearance.DEFAULT));
+        require(AvatarProfileCodec.renderFallback("x".repeat(257)).equals(AvatarAppearance.DEFAULT));
+        System.out.println("PASS: "+count+" avatar combinations, 4096 deterministic NPC defaults, legacy migration, wire compatibility and rejection");
     }
 }

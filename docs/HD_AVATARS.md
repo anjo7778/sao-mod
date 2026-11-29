@@ -25,3 +25,8 @@ A UV edge can be shared by spatially unrelated surfaces (e.g. pants-side top and
 ## Stage 1B — stable cosmetic identity candidate
 
 The current direction retains HD standard Minecraft geometry with improved 3D relief, hair/clothing/ancestry layers rather than mandatory full-body custom models. AvatarLooks now reads through the common AvatarProfileCodec: schema 1 stays readable and schema 2 writes stable race/ancestry IDs on explicit save, keeping all body/hair/ancestry/outfit/tone/relief choices. Files are not rewritten just by opening a world. Existing local skin assets are unchanged. Unsupported or mismatched IDs use the existing safe render fallback; keep original profile intact unless the user saves a new choice. The built-in codec is a prerequisite for future data-driven race catalogs and persistent NPC appearance, not their completion. Verify actual in-game reload, classic/slim, 1024 textures, existing geometry and Epic Fight compatibility before acceptance.
+
+
+### Persistent NPC wardrobe candidate
+
+NPC projections now read saved cosmetic identity and use the existing player attachment geometry. Local built-in vanilla base textures remain unchanged. The initial generated profiles use human ancestry, existing skin hair and standard body proportions with deterministic clothing accents; no external skins, gameplay changes or new geometry assets. Distant attachment rendering is suppressed. The NPC population owns the saved code so migration or unloading cannot reroll an appearance. Visual acceptance is separate and still pending.

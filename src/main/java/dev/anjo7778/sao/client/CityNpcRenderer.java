@@ -1,6 +1,10 @@
 package dev.anjo7778.sao.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anjo7778.sao.entity.CityNpc;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import dev.anjo7778.sao.entity.SaoEntities;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
@@ -16,7 +20,28 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 /** Uses local vanilla player skins; no account lookup or network skin download. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerModel<CityNpc>> {
-    public CityNpcRenderer(EntityRendererProvider.Context c){super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);}
+    public CityNpcRenderer(EntityRendererProvider.Context c){
+        super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
+        addLayer(new CosmeticLayer(this));
+    }
+    /** Same authored head/body attachments as the player, following actual NPC poses. */
+    private static final class CosmeticLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
+        CosmeticLayer(CityNpcRenderer parent){super(parent);}
+        @Override public void render(PoseStack pose,MultiBufferSource buffers,int light,CityNpc actor,
+            float swing,float amount,float partial,float age,float yaw,float pitch){
+            var camera=Minecraft.getInstance().getCameraEntity();
+            if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>24*24)return;
+            var a=actor.appearance();
+            if(!a.hasGeometry())return;
+            var model=getParentModel();
+            pose.pushPose();
+            try{model.head.translateAndRotate(pose);AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
+            finally{pose.popPose();}
+            pose.pushPose();
+            try{model.body.translateAndRotate(pose);AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
+            finally{pose.popPose();}
+        }
+    }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){
         var texture=DefaultPlayerSkin.get(npc.getUUID()).texture();
         return ResourceLocation.fromNamespaceAndPath(texture.getNamespace(),texture.getPath().replace("/slim/","/wide/"));

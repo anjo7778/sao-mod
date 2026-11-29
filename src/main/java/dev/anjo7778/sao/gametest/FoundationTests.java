@@ -18,6 +18,38 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
     @GameTest(template="empty")
+    public static void npcAppearancePersistence(GameTestHelper helper){
+        var pop=new dev.anjo7778.sao.world.NpcPopulationData();
+        pop.discover(1,42);pop.discover(2,42);
+        var old=pop.roster(1).stream().filter(s->s.profile().occupation()==dev.anjo7778.sao.simulation.NpcRoster.Occupation.ADVENTURER).findFirst().orElseThrow();
+        var id=old.profile().id();
+        String appearance=pop.appearanceCode(old.profile());
+        var regs=helper.getLevel().registryAccess();
+        var saved=pop.save(new CompoundTag(),regs);
+        var legacy=saved.copy();legacy.putInt("schema",8);
+        for(var capital:legacy.getList("capitals",10)){
+            var list=((CompoundTag)capital).getList("npcs",10);
+            for(var item:list)((CompoundTag)item).remove("appearance");
+        }
+        var migrated=dev.anjo7778.sao.world.NpcPopulationData.load(legacy,regs);
+        helper.assertTrue(migrated.appearanceCode(old.profile()).equals(appearance),"Stable legacy cosmetic bootstrap");
+        helper.assertTrue(pop.relocate(1,2,id,25,2),"Eligible migration");
+        var moved=pop.state(2,id);
+        helper.assertTrue(pop.appearanceCode(moved.profile()).equals(appearance),"Appearance follows identity");
+        var restored=dev.anjo7778.sao.world.NpcPopulationData.load(pop.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(restored.appearanceCode(restored.state(2,id).profile()).equals(appearance),"Appearance survives NBT");
+        String unknown="2;sao:future;sao:missing;STANDARD;SKIN;SKIN;GOLD;GOLD;NORMAL";
+        var tag=restored.save(new CompoundTag(),regs);
+        for(var capital:tag.getList("capitals",10))for(var item:((CompoundTag)capital).getList("npcs",10)){
+            var entry=(CompoundTag)item;if(entry.getUUID("id").equals(id))entry.putString("appearance",unknown);
+        }
+        var missing=dev.anjo7778.sao.world.NpcPopulationData.load(tag,regs);
+        helper.assertTrue(missing.appearanceCode(missing.state(2,id).profile()).equals(unknown),"Missing catalog IDs retained");
+        helper.assertTrue(dev.anjo7778.sao.simulation.AvatarProfileCodec.renderFallback(unknown).equals(dev.anjo7778.sao.simulation.AvatarAppearance.DEFAULT),"Safe rendering fallback");
+        helper.succeed();
+    }
+
+    @GameTest(template="empty")
     public static void swordTechniqueProgression(GameTestHelper helper){
         var player=new dev.anjo7778.sao.world.CharacterProgressData.Owner(dev.anjo7778.sao.world.CharacterProgressData.Kind.PLAYER,new java.util.UUID(61,1));
         var npc=new dev.anjo7778.sao.world.CharacterProgressData.Owner(dev.anjo7778.sao.world.CharacterProgressData.Kind.NPC,player.id());
