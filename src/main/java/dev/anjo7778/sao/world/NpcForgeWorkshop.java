@@ -168,6 +168,17 @@ public final class NpcForgeWorkshop {
                     progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
                 }
             }
+            for(var option:List.of(SaoItems.STEEL_RING.get(),SaoItems.IRON_AMULET.get())){
+                if(has(copy(output),option))continue;
+                var accessory=(dev.anjo7778.sao.item.AccessoryItem)option;
+                var result=new ItemStack(option);
+                if(pop.roster(smith.currentFloor()).stream().noneMatch(s->pop.canBuyAccessory(s.profile(),result,accessory.price())))continue;
+                var inputs=copy(stock);var products=copy(output);
+                if(consume(inputs,option==SaoItems.STEEL_RING.get()?steel:Items.IRON_INGOT,option==SaoItems.STEEL_RING.get()?1:2)
+                    &&fuel(inputs)&&insert(products,result)){
+                    apply(stock,inputs);apply(output,products);progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
+                }
+            }
         }
         // Give existing steel bloom first priority, then create new bloom from real iron and carbon,
         // finally smelt actual raw iron. Do not create blends if the furnace cannot refine them.
