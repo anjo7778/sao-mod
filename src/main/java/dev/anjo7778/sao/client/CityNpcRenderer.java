@@ -48,7 +48,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
         }
     }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){
-        var custom=NpcSkinCatalog.skin(npc.getUUID());if(custom!=null)return custom;
+        var custom=NpcSkinCatalog.skin(npc.getUUID(),npc.displayOccupation());if(custom!=null)return custom;
         var texture=DefaultPlayerSkin.get(npc.getUUID()).texture();
         return ResourceLocation.fromNamespaceAndPath(texture.getNamespace(),texture.getPath().replace("/slim/","/wide/"));
     }
