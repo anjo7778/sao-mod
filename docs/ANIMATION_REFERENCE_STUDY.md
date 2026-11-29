@@ -1,0 +1,70 @@
+# Uploaded animation reference study — 2026-11-29
+
+Source: ten user-provided release JARs, inspected as ZIP/JSON and Java class metadata/bytecode, not launched. This is reference research and a corrective implementation specification, not a claim of a new exported animation or successful Minecraft test. Do not commit or redistribute the uploaded JARs, meshes, textures, keyframe arrays or modified copies of their restricted animations.
+
+## Inventory
+
+Timed Epic Fight JSON tracks under animmodels/animations (excluding data subfolders, armatures, models and metadata; identical track data can recur across packs):
+
+| Reference release | Timed clips | Biped path clips | Formats (matrix / attributes) |
+| --- | ---: | ---: | ---: |
+| Epic Fight 21.17.3.1 | 386 | 272 | 357 / 29 |
+| Weapons of Miracles 2.0.178 | 489 | 376 | 489 / 0 |
+| DawnDay 21.17.1.2.1 | 347 | 347 | 50 / 297 |
+| Epic Fight Extra 1.2.2 | 543 | 429 | 522 / 21 |
+| WoM Plus 21.17-1.0.1 | 112 | 112 | 0 / 112 |
+| Simply Swords Epicfied Reforged 0.6 | 213 | 213 | 171 / 42 |
+| Blades of Majestica 1.0.0 | 25 | 25 | 25 / 0 |
+| Eternal Hunts 0.3.2 | 0 | 0 | 0 / 0 |
+| Legendary Monsters 2.2.2 | 0 | 0 | 0 / 0 |
+| L'Ender's Cataclysm 3.27 | 0 | 0 | 0 / 0 |
+
+Total 2,115 timed JSON files; 1,740 exact canonical animation-array SHA-256 hashes (not a claim of 1,740 distinct artistic motions). The last three use different systems: Legendary Monsters and Cataclysm contain Java animation classes for creature/boss models, and Eternal Hunts contains no comparable timed biped clips. Prioritize WoM, DawnDay, Epic Fight Extra and WoM Plus for current humanoid movement. Inspect monster classes when authoring species and bosses.
+
+## Concrete measured examples
+
+Representative file paths below are relative to each JAR's assets/<namespace>/animmodels/animations/biped/. Measurements are peak horizontal *raw root track* displacement from its first key, in asset coordinate units, not measured in-game displacement or permissible SAO travel. Matrix root data uses Blender XY plane (Z up); attribute root locations use XZ plane (Y up). Epic Fight's pinned JsonAssetLoader converts matrices through BLENDER_TO_MINECRAFT_COORD and bind transforms; attribute records provide loc/rot/sca directly. Never equate raw movement with server-approved displacement; animation properties, target scaling, clipping and root correction affect gameplay.
+
+| Reference | Clip | Duration seconds | Root keys | Tracks | Raw horizontal peak |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Epic Fight | combat/sword_auto1.json | .60 | 4 | 20 | .24 |
+| Epic Fight | combat/sword_auto2.json | .60 | 6 | 20 | .99 |
+| Epic Fight | combat/sword_dash.json | .60 | 5 | 20 | 1.48 |
+| WoM | combat/moonless_crescent.json | 1.90 | 15 | 22 | 1.78 |
+| WoM | combat/katana_harusaki.json | 4.67 | 30 | 22 | 4.64 |
+| Epic Fight Extra | combat/sword_auto1.json | 1.10 | 34 | 20 | 1.20 |
+| Epic Fight Extra | combat/sword_dash.json | 1.40 | 43 | 20 | 4.11 |
+| Epic Fight Extra | skill/rushing_tempo1.json | 1.10 | 34 | 20 | 2.13 |
+| Epic Fight Extra | skill/step_forward_onehand.json | .80 | 25 | 20 | 3.90 |
+| DawnDay | combat/milady_onehanded_dash.json | 1.25 | 76 | 20 | 2.60 |
+| DawnDay | skill/quickstep_forward.json | .97 | 59 | 30 | 4.99 |
+| DawnDay | skill/spinning_shadow.json | 2.28 | 138 | 20 | 5.49 |
+| WoM Plus | combat/evil_tachi_new_dash_skill.json | 2.67 | 161 | 30 | 2.56 |
+| WoM Plus | combat/evil_odachi_auto1.json | 3.50 | 211 | 28 | 5.97 |
+| Blades of Majestica | cleave/strike.json | 1.10 | 25 | 20 | 0 |
+
+Some deliberately stationary attacks (Majestica cleave) are valid; root motion should be skill-specific, not artificially applied to everything. Dense baked sampling is useful for complex fast rotations and blended footwork, but key count alone is not quality. DawnDay includes eight limb KINEMATICS helper tracks in 245 clips; WoM Plus in 101 clips. These are evidence of authored helper tracks, not evidence all are processed identically by the runtime. Several releases also include explicit Coord tracks.
+
+## Actual pinned Epic Fight API findings
+
+- JsonAssetLoader accepts both 16-value matrix tracks and attributes (loc, rot, sca). It has loadAnimationClip(Armature), loadClipForAnimation(StaticAnimation), and matrix/attribute-aware getTransformSheet. Use the pinned loader/exporter and verify coordinate/bind conventions instead of inventing a parallel transform format.
+- ActionAnimation exposes COORD, COORD_SET_BEGIN, COORD_SET_TICK, COORD_GET, MOVE_TIME, MOVE_ON_LINK, STOP_MOVEMENT, REMOVE_DELTA_MOVEMENT and MOVE_VERTICAL. MoveCoordFunctions exposes MODEL_COORD, WORLD_COORD, RAW_COORD, TRACE_TARGET_DISTANCE and other target/rotation providers. Actual ActionAnimation.move calls LivingEntity.move(MoverType.SELF, getCoordVector(...)) and synchronizes animation positions. This is a real motion interface, not a visual-only translation. Do not blindly enable stock motion because existing SAO validates target, floor and safe zones; avoid double motion with the separately driven step controller.
+- AttackAnimation supports Phase arrays, collider phases and timing. Epic Fight Extra includes MultiPhaseDashAttackAnimation and DodgeAttackAnimation. This is a useful architecture reference for one continuous master action with discrete hit windows, without importing that mod's assets/code or weakening the existing paid-strike sequence.
+- InverseKinematicsProvider exposes applyFabrikToJoint, ray-cast tip positioning and related simulation hooks. Evaluate the actual biped support and integration contracts before using it for feet; presence of an IK API (including dragon-specific functionality) does not prove it works for humanoid foot locking out of the box. Authoring-time IK with Blender is a viable primary route.
+- Epic Fight Extra has directional step/roll variants, one-/two-handed variants, guard, active guard, guard break and greatsword dodge-attacks. DawnDay and WoM Plus have weapon-specific guard/parry/stance/dash tracks. Use these patterns to inform our original unified K menu's contextual defensive techniques, rather than giving every weapon one generic animation.
+- Majestica has separately authored cleave windup/strike/cancel, judgement raise/call/cancel and plunge charge/plunge/cancel clips. Use explicit cancellation/recovery and preview evidence instead of hiding animation interruptions. Simply Swords Epicfied also has declarative constructor/properties entries and animation tracks: useful for future content tooling, not a reason to trust arbitrary external invocation strings.
+
+## Correct the current SAO pipeline
+
+The current EpicFightSaoAnimations.SkillStrike overrides getCoordVector to return Vec3.ZERO. The original motion-less behavior was intentional because the server separately drives Sonic Leap. The new experimental SaoSwordMotion/EpicFightSkillBridge adds short real ground steps, but the skeleton is not yet matched to those movements, and the branch has not been runtime accepted. EpicSaoSwordPath synthesizes a weapon-arm trajectory on a time-scaled stock attack, adds separate stance offsets and model-only turns. That can produce inconsistent hips/shoulders/legs, sliding feet and mismatched timing; the previous numerical blade/hit checks do not establish natural choreography.
+
+1. Author original Horizontal master action on the official compatible rig, with one continuous whole-body timeline: weight shift into preparation, step timed with pelvis motion, natural grip/wrist/elbow, chest rotation, planted support foot, free-arm counterbalance, contact, follow-through and recovery. Establish ground reference and separate authored physical-motion curve from local skeletal pose. Keep vertical movement and body turning bounded to legal action. Export via Blender/API and validate the same asset drives collision and rendered pose. Use original animations; no copying measured trajectories or restricted keyframes.
+2. Select a single physical movement owner. Either native Epic Fight coordinate motion with SAO-authorized bounded segments and verified network behavior, or existing server-authoritative movement driven by the exported phase curve, not a disconnected constant push. If the latter, keep the Epic Fight coordinate override intentionally disabled and reconcile the pose with measured displacement. Never apply both motion paths, teleport through walls or allow client authority over hits. On blocked movement, target loss, safe-zone/floor boundary, interruption or incompatible traversal, stop safely and choose valid in-place/cancel behavior; test different distances.
+3. Author all other skills individually. Keep Slant diagonal and Vertical overhead with genuine weight shift; Sonic Leap is a longer measured advance, not frozen dash; Horizontal Square requires lateral/rotational advancing footwork, Vertical Square coordinated rising/descending strikes and alternating steps. Rebuild Twin Fang, Cross Slash, Tempest, Rising Arc, Starfall and Eclipse as distinct continuous full-body actions. If separate runtime clips are retained, slice them from the same master action with shared boundary pose and velocity rather than reset legs to unrelated animations. Genuine pivots require feet/hip timing, not merely spinning the model in place. Preserve known hit/cost/wear/mastery/recovery/Skill Connect contracts or explicitly revalidate any changed timings.
+4. Compare actual real-client capture at front/side/three-quarter camera, full speed and slow motion, with measured entity displacement and timestamps for preparation, contact, follow-through and recovery. Inspect foot drift, knee/elbow orientation, grip, clipping, support foot, pelvis, pose continuity, hit/collider agreement, obstructed step, interruption, terrain and near target. Keep actual no-collateral, stamina/cooldown, save/reload and current Phase 1 gates. Do not mark complete until all twelve original animations look good in game. Preserve fallback until imported pilot and full roster accepted.
+
+## Asset permissions
+
+Epic Fight explicitly distinguishes GPL-3.0 code from all-rights-reserved assets (LICENSE-ASSETS); WoM, DawnDay, Epic Fight Extra, WoM Plus, Majestica and Eternal Hunts declare all rights reserved, Cataclysm distinguishes LGPL code from restricted assets, Legendary Monsters has an unresolved mod_license placeholder. Simply Swords Epicfied declares GPL-3.0-or-later but carries reimported asset namespaces; do not infer third-party art rights from the overall label. Treat uploaded clips as research/reference only unless exact permissions are verified. Keep any local reference files out of shipped mod and Git. No new runtime dependency is necessary for this study.
+
+Next implementation gate: one properly authored original full-body Horizontal with native export, synchronized measured movement and visually accepted gameplay before expanding roster. No Blender installation or manual animation required from player. Current execution environment has no Blender executable or Minecraft client available for that validation; do not claim completed import/render based on this analysis.
