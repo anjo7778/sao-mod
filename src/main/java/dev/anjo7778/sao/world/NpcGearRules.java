@@ -16,16 +16,16 @@ final class NpcGearRules {
             ||stack.getItem() instanceof dev.anjo7778.sao.item.NativeSteelWeapon||stack.is(Items.ENCHANTED_BOOK);
     }
     static int enchantmentWeight(ItemStack stack){
-        var enchantments=stack.getOrDefault(DataComponents.ENCHANTMENTS,ItemEnchantments.EMPTY);
+        var enchantments=stack.getOrDefault(stack.is(Items.ENCHANTED_BOOK)?DataComponents.STORED_ENCHANTMENTS:DataComponents.ENCHANTMENTS,ItemEnchantments.EMPTY);
         int weight=0;
-        for(var entry:enchantments.entrySet())weight+=Math.min(10,Math.max(0,entry.getIntValue()));
-        return Math.min(24,weight);
+        for(var entry:enchantments.entrySet())weight+=(entry.getKey().is(net.minecraft.tags.EnchantmentTags.CURSE)?-1:1)*Math.min(10,Math.max(0,entry.getIntValue()));
+        return Math.max(-24,Math.min(24,weight));
     }
     static int resalePrice(ItemStack stack){
         if(!equipment(stack))return 0;
         double remaining=stack.isDamageableItem()?1.0-(double)stack.getDamageValue()/stack.getMaxDamage():1.0;
         int base=NpcArmorChoice.slot(stack)!=null?NpcArmorChoice.price(stack):24;
         if(stack.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get()))base=32+8*dev.anjo7778.sao.item.NativeSteelSword.quality(stack).ordinal();
-        return Math.max(1,(int)((base+2*enchantmentWeight(stack))*remaining/3));
+        return Math.max(1,(int)((base+2*enchantmentWeight(stack)+2*stack.getRarity().ordinal())*remaining/3));
     }
 }
