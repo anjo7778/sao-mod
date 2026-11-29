@@ -142,7 +142,7 @@ public final class EpicFightClientProbe {
                 c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=2;ticks=0;
             }
             case 2->{
-                if(ticks<24||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
+                if(ticks<(avatarPhase==5?5:24)||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
                 if(avatarPhase==1){
                     if(!(c.screen instanceof HdAvatarScreen screen))return;
                     if(++avatarUiAge==1){
@@ -211,6 +211,10 @@ public final class EpicFightClientProbe {
                     require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
                     StudioTextures.testBlink();StudioTextures.sync(c);
                     require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Actual painted eye texture selected by player");
+                    avatarPhase=5;ticks=0;return;
+                }
+                if(avatarPhase==5){
+                    require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Blink held across rendered frames");
                     capture(c,"avatar-studio-contour-blink");
                     try{
                         AvatarLooks.save(c,AvatarLooks.current().withStudio(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT));
