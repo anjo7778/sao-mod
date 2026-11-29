@@ -68,7 +68,7 @@ public final class EpicFightSaoAnimations {
         @Override public void loadAnimation(){
             super.loadAnimation();
             if(path!=null){
-                animationClip=EpicSaoSwordPath.build(animationClip,Armatures.BIPED.get(),path);
+                animationClip=EpicSaoSwordPath.build(animationClip,Armatures.BIPED.get(),skill,strike);
                 authoredDuration=animationClip.getClipTime();
             }
             if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)

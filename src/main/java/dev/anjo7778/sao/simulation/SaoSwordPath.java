@@ -9,7 +9,7 @@ public record SaoSwordPath(Plane plane,int direction,float pre,float contact,flo
     public enum Plane { HORIZONTAL, DIAGONAL, VERTICAL, REVERSE_DIAGONAL;
         public boolean diagonal(){return this==DIAGONAL||this==REVERSE_DIAGONAL;}
     }
-    public record Frame(float x,float y,float z,float yaw,float planeX,float planeY){}
+    public record Frame(float x,float y,float z,float yaw,float planeX,float planeY,float levelWeight){}
     public SaoSwordPath {
         if(plane==null||Math.abs(direction)!=1||pre<.10f||contact<=pre||duration<=contact
             ||duration>.85f||!Float.isFinite(turning)||Math.abs(turning)>1)throw new IllegalArgumentException("Invalid sword path");
@@ -71,10 +71,43 @@ public record SaoSwordPath(Plane plane,int direction,float pre,float contact,flo
         float theta=time<pre?mix(guard,start,ease(time/pre)):
             time<=contact?mix(start,end,ease((time-pre)/(contact-pre))):
             mix(end,guard,ease((time-contact)/(duration-contact)));
+        return atTheta(theta);
+    }
+    private Frame atTheta(float theta){
         float alpha=switch(plane){case HORIZONTAL->0;case DIAGONAL->(float)Math.PI/4;case REVERSE_DIAGONAL->-(float)Math.PI/4;case VERTICAL->(float)Math.PI/2;};
         float sin=(float)Math.sin(theta),ca=(float)Math.cos(alpha),sa=(float)Math.sin(alpha);
         // Normal perpendicular to the slash plane keeps blade roll coherent.
-        return new Frame(sin*ca,sin*sa,-(float)Math.cos(theta),turning*sin, -sa,ca);
+        return new Frame(sin*ca,sin*sa,-(float)Math.cos(theta),turning*sin,-sa,ca,plane==Plane.HORIZONTAL?1:0);
+    }
+    private Frame ready(){return atTheta(.68f*direction);}
+    private static Frame blend(Frame a,Frame b,float t){
+        if(t<=0)return a;if(t>=1)return b;
+        float x=mix(a.x,b.x,t),y=mix(a.y,b.y,t),z=mix(a.z,b.z,t);
+        float len=(float)Math.sqrt(x*x+y*y+z*z);
+        float nx=mix(a.planeX,b.planeX,t),ny=mix(a.planeY,b.planeY,t);
+        float n=(float)Math.hypot(nx,ny);
+        // Every cut stays in the forward hemisphere; the four authored
+        // plane normals are never antipodal. Retain normalized blade and roll.
+        if(len<.1f||n<.1f)throw new IllegalStateException("Invalid chained pose interpolation");
+        return new Frame(x/len,y/len,z/len,mix(a.yaw,b.yaw,t),nx/n,ny/n,mix(a.levelWeight,b.levelWeight,t));
+    }
+    /** The exact contact interval of each verified strike is unchanged.
+     * Between strikes, settle into the following cut's preparation instead
+     * of returning to the dependency's ordinary attack/idle arm pose.
+     * The final authored direction/roll of strike N equals the first
+     * authored direction/roll of strike N+1. No combat timing changes. */
+    public static Frame sampleLinked(Skill skill,int strike,float time){
+        var path=get(skill,strike);
+        if(path==null||!Float.isFinite(time))throw new IllegalArgumentException("Invalid linked sword sample");
+        time=Math.max(0,Math.min(path.duration,time));
+        if(strike>0&&time<path.pre)
+            return path.atTheta(mix(.68f*path.direction,1.12f*path.direction,ease(time/path.pre)));
+        var next=get(skill,strike+1);
+        if(next!=null&&time>path.contact){
+            return blend(path.atTheta(-1.08f*path.direction),next.ready(),
+                ease((time-path.contact)/(path.duration-path.contact)));
+        }
+        return path.sample(time);
     }
     public float recovery(){return duration-.05f;}
 }

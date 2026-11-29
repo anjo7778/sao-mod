@@ -524,3 +524,12 @@ tasks.register('verifySwordSkillProgression', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SwordSkillProgressChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySwordSkillProgression') }
+
+
+tasks.register('verifyPostRenderCapture', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.PostRenderCaptureChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyPostRenderCapture') }

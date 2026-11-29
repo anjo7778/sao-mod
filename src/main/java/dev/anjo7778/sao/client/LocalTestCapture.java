@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
+import dev.anjo7778.sao.simulation.PostRenderCaptureWindow;
 import dev.anjo7778.sao.compat.CombatBackend;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +37,7 @@ import java.util.regex.Pattern;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class LocalTestCapture {
     private static final Pattern ID=Pattern.compile("[a-f0-9]{32}");
-    private static final int MAX_CLIPS=12,MAX_FRAMES=40;
+    private static final int MAX_CLIPS=12;
     private static final long MAX_BYTES=64L*1024*1024;
     private static final KeyMapping CAPTURE=new KeyMapping("key.sao.test_capture",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F9,"key.categories.sao");
     private static boolean checked,clips,failed;
@@ -44,7 +45,8 @@ public final class LocalTestCapture {
     private static Path directory,clip;
     private static FileChannel channel;
     private static FileLock lock;
-    private static int serial,frames,remaining,ticks;
+    private static int serial;
+    private static PostRenderCaptureWindow window;
     private static long bytes,menuId;
     private static boolean menuVisible,menuGesture;
     private static final Map<Long,Set<Integer>> observed=new HashMap<>();
@@ -140,17 +142,18 @@ public final class LocalTestCapture {
         var c=Minecraft.getInstance();
         if(!checked||failed||!clips||directory==null||c.player==null||c.getSingleplayerServer()==null)return;
         if(!Set.of("menu","skill","manual","guard","dodge").contains(kind))return;
-        if(bytes>=MAX_BYTES||remaining==0&&serial>=MAX_CLIPS){
+        int requested=kind.equals("menu")?10:PostRenderCaptureWindow.MAX_FRAMES;
+        if(bytes>=MAX_BYTES||!capturing()&&serial>=MAX_CLIPS){
             LocalActionTrace.note(id,"capture","quota_reached");return;
         }
-        if(remaining>0){
-            remaining=Math.max(remaining,Math.min(MAX_FRAMES-frames,10));
+        if(capturing()){
+            window.extend(requested);
             LocalActionTrace.clip(id,clip.getFileName().toString());return;
         }
         try{
             clip=safe(directory,directory.resolve(String.format(java.util.Locale.ROOT,"clip-%02d-%s",serial+1,kind)));
             Files.createDirectory(clip);
-            serial++;frames=0;remaining=kind.equals("menu")?10:MAX_FRAMES;ticks=0;
+            serial++;window=new PostRenderCaptureWindow(requested);
             LocalActionTrace.clip(id,clip.getFileName().toString());
         }catch(Exception e){failed=true;LogUtils.getLogger().warn("Could not start local test clip",e);}
     }
@@ -178,13 +181,33 @@ public final class LocalTestCapture {
         boolean pressed=false;while(CAPTURE.consumeClick())pressed=true;
         if(pressed&&c.screen==null)action("manual","key.sao.test_capture");
         observe(c);
-        if(remaining<=0||failed)return;
-        if(c.player==null||c.level==null||c.getSingleplayerServer()==null||c.screen!=null&&!(c.screen instanceof AincradMenu)){remaining=0;return;}
-        if(++ticks%4!=0)return; // five samples per simulated game second
+        if(!capturing()||failed)return;
+        if(!safeView(c)){finishClip();return;}
+        window.tick();
+        if(!window.active())finishClip();
+    }
+    private static boolean capturing(){return window!=null&&window.active();}
+    private static boolean safeView(Minecraft c){
+        return c.player!=null&&c.level!=null&&c.getSingleplayerServer()!=null&&c.getOverlay()==null
+            &&(c.screen==null||c.screen instanceof AincradMenu);
+    }
+    private static void finishClip(){
+        if(window==null)return;
+        window.close();
+        LogUtils.getLogger().info("SAO_LOCAL_CAPTURE_CLIP {} frames={} source=post_render",clip.getFileName(),window.frames());
+        window=null;
+    }
+    /** Only a newly completed Minecraft frame may be recorded. Keep the same
+     * 5 game-fps maximum, 40-frame/8s window and file naming for Studio. */
+    @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
+        if(!capturing()||failed)return;
+        var c=Minecraft.getInstance();
+        if(!safeView(c)){finishClip();return;}
+        if(!window.ready())return;
         try(var original=Screenshot.takeScreenshot(c.getMainRenderTarget())){
             int w=Math.min(960,original.getWidth());
             int h=Math.max(1,Math.round(original.getHeight()*(w/(float)original.getWidth())));
-            Path path=safe(directory,clip.resolve(String.format(java.util.Locale.ROOT,"frame-%03d.png",frames)));
+            Path path=safe(directory,clip.resolve(String.format(java.util.Locale.ROOT,"frame-%03d.png",window.frames())));
             if(w<original.getWidth()){
                 try(var image=new NativeImage(w,h,true)){
                     original.resizeSubRectTo(0,0,original.getWidth(),original.getHeight(),image);
@@ -192,9 +215,9 @@ public final class LocalTestCapture {
                 }
             }else original.writeToFile(path);
             long length=Files.size(path);
-            if(length>8*1024*1024||bytes+length>MAX_BYTES){Files.deleteIfExists(path);remaining=0;return;}
-            bytes+=length;frames++;remaining--;
-            if(remaining==0)LogUtils.getLogger().info("SAO_LOCAL_CAPTURE_CLIP {} frames={}",clip.getFileName(),frames);
-        }catch(Exception ex){remaining=0;failed=true;LogUtils.getLogger().warn("Local test capture failed",ex);}
+            if(length>8*1024*1024||bytes+length>MAX_BYTES){Files.deleteIfExists(path);finishClip();return;}
+            bytes+=length;window.captured();
+            if(!window.active())finishClip();
+        }catch(Exception ex){finishClip();failed=true;LogUtils.getLogger().warn("Local test capture failed",ex);}
     }
 }

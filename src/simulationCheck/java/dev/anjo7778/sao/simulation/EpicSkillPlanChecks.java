@@ -51,6 +51,27 @@ public final class EpicSkillPlanChecks {
             require(estimatedTicks<=EpicSkillPlan.get(skill).reserveTicks(),"All authored clips fit existing recovery: "+skill);
         }
         require(authoredStrikes==34&&distinctPaths.size()>=30,"Complete roster of distinct authored strike profiles");
+        int links=0;
+        for(var skill:SwordActions.Skill.values())for(int strike=0;strike<skill.move.hits;strike++){
+            var path=SaoSwordPath.get(skill,strike);
+            for(int i=0;i<=8;i++){
+                float t=i==8?path.contact():path.pre()+(path.contact()-path.pre())*i/8;
+                require(SaoSwordPath.sampleLinked(skill,strike,t).equals(path.sample(t)),"Exact verified contact pose unchanged "+skill+" "+strike);
+            }
+            for(int i=0;i<=60;i++){
+                var f=SaoSwordPath.sampleLinked(skill,strike,path.duration()*i/60);
+                require(Float.isFinite(f.yaw())&&f.levelWeight()>=0&&f.levelWeight()<=1,"Bounded linked pose");
+                require(Math.abs(f.x()*f.x()+f.y()*f.y()+f.z()*f.z()-1)<.0002,"Unit linked blade");
+                require(Math.abs(f.planeX()*f.planeX()+f.planeY()*f.planeY()-1)<.0002,"Unit linked roll");
+            }
+            if(strike+1<skill.move.hits){
+                links++;
+                var exit=SaoSwordPath.sampleLinked(skill,strike,path.duration());
+                var entry=SaoSwordPath.sampleLinked(skill,strike+1,0);
+                require(exit.equals(entry),"Consecutive strikes share exact authored preparation "+skill+" "+strike);
+            }
+        }
+        require(links==22,"Every inter-strike transition is authored");
         for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
             var plan=EpicSkillPlan.get(skill);
             var path=SaoSwordPath.get(skill,0);

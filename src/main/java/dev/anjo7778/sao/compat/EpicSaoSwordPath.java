@@ -23,8 +23,10 @@ import java.util.Map;
 final class EpicSaoSwordPath {
     private EpicSaoSwordPath(){}
     private static final String ARM="Arm_R",HAND="Hand_R",TOOL="Tool_R";
-    static synchronized AnimationClip build(AnimationClip source,Armature rig,SaoSwordPath path){
+    static synchronized AnimationClip build(AnimationClip source,Armature rig,dev.anjo7778.sao.simulation.SwordActions.Skill skill,int strike){
         verifyRotationConvention();
+        var path=SaoSwordPath.get(skill,strike);
+        if(path==null)throw new IllegalArgumentException("Missing authored sword path");
         var tracks=new LinkedHashMap<String,ArrayList<Keyframe>>();
         for(int i=0;i<rig.getJointNumber();i++){
             var joint=rig.searchJointById(i);
@@ -40,8 +42,13 @@ final class EpicSaoSwordPath {
             // replace the upper-body attack rather than overlaying its old swing.
             Pose base=source.getPoseInTime(Math.min(baseDuration,time/path.duration()*baseDuration));
             Pose authored=new Pose(new java.util.HashMap<>(base.getJointTransformData()));
-            frame(rig,authored,path.sample(time),path.plane());
-            float blend=smooth(Math.min(time/.095f,(path.duration()-time)/.095f));
+            frame(rig,authored,SaoSwordPath.sampleLinked(skill,strike,time));
+            // Only the beginning and end of the entire technique blend
+            // back to the installed stance. Intermediate clips keep their
+            // authored preparation and recovery through the real link.
+            float entry=strike==0?time/.095f:1f;
+            float exit=strike==skill.move.hits-1?(path.duration()-time)/.095f:1f;
+            float blend=smooth(Math.min(entry,exit));
             // Exact authored contact pose, smoothly linked to original stance outside it.
             if(time>=path.pre()&&time<=path.contact())blend=1;
             for(var e:tracks.entrySet()){
@@ -120,7 +127,7 @@ final class EpicSaoSwordPath {
         var desired=new Quaternionf().setFromNormalized(new Matrix3f().setColumn(0,x).setColumn(1,y).setColumn(2,z)).normalize();
         pose.putJointData(TOOL,stored(new Quaternionf(q).conjugate().mul(desired).normalize()));
     }
-    private static void frame(Armature rig,Pose pose,SaoSwordPath.Frame f,SaoSwordPath.Plane plane){
+    private static void frame(Armature rig,Pose pose,SaoSwordPath.Frame f){
         var blade=new Vector3f(f.x(),f.y(),f.z()).normalize();
         pose.putJointData("Torso",stored(new Quaternionf().rotationY(f.yaw()*.28f)));
         pose.putJointData("Chest",stored(new Quaternionf().rotationY(f.yaw()*.72f)));
@@ -134,13 +141,18 @@ final class EpicSaoSwordPath {
         float l1=shoulder.distance(elbowRest),l2=elbowRest.distance(wristRest);
         if(l1<.1f||l2<.1f||l1+l2>.9f)throw new IllegalStateException("Unexpected biped arm lengths");
         Vector3f wrist=new Vector3f(shoulder).add(-.13f,-.12f,-.045f).fma(.43f,blade);
-        if(plane==SaoSwordPath.Plane.HORIZONTAL)wrist.y=1.30f;
+        float levelWeight=f.levelWeight();
+        if(levelWeight>=1)wrist.y=1.30f;
+        else if(levelWeight>0)wrist.y+=(1.30f-wrist.y)*levelWeight;
         Vector3f offset=new Vector3f(wrist).sub(shoulder);
         float max=(l1+l2)*.97f,min=Math.abs(l1-l2)+.025f;
         // For a horizontal cut preserve the exact hand height when limiting reach.
-        if(plane==SaoSwordPath.Plane.HORIZONTAL&&Math.abs(offset.y)<max){
+        if(levelWeight>0&&Math.abs(offset.y)<max){
             float radial=(float)Math.sqrt(max*max-offset.y*offset.y),xz=(float)Math.hypot(offset.x,offset.z);
-            if(xz>radial){offset.x*=radial/xz;offset.z*=radial/xz;}
+            if(xz>radial){
+                float factor=levelWeight>=1?radial/xz:1+(radial/xz-1)*levelWeight;
+                offset.x*=factor;offset.z*=factor;
+            }
         }
         float d=Math.max(min,Math.min(max,offset.length()));
         Vector3f axis=new Vector3f(offset).normalize();
@@ -155,7 +167,7 @@ final class EpicSaoSwordPath {
         aimBone(rig,pose,HAND,TOOL,new Vector3f(end).sub(elbow).normalize());
         aimTool(rig,pose,blade,new Vector3f(f.planeX(),f.planeY(),0));
         var actualWrist=pos(rig,pose,TOOL);
-        if(actualWrist.distance(end)>.035f)throw new IllegalStateException("Authored wrist escaped arm solve: "+plane
+        if(actualWrist.distance(end)>.035f)throw new IllegalStateException("Authored wrist escaped arm solve: levelWeight="+levelWeight
             +" expected="+end+" actual="+actualWrist+" distance="+actualWrist.distance(end));
     }
     private static void verify(Armature rig,AnimationClip clip,SaoSwordPath path){

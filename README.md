@@ -189,3 +189,7 @@ Six basic/combination sword techniques now define actual blade trajectories and 
 
 ## v0.2.74 candidate
 Author the remaining six advanced sword techniques on a separate branch from verified build 447. All twelve now have upper-body blade trajectories, with real weapon collisions, original progression and damage rules, and improved post-render visual evidence. Candidate not yet verified; no Studio update required.
+
+
+## v0.2.75 candidate
+Preserve verified v0.2.74 blade contact paths while authoring continuous preparation/recovery between consecutive strikes. Local Studio clips now use fresh post-render samples with the original private report format and bounded capture budget. Full acceptance pending. No Studio update required.
