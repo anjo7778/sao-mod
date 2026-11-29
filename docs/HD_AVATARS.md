@@ -69,3 +69,7 @@ Local wide-arm PNGs can be installed at assets/sao/textures/npc/roles/<occupatio
 
 ### v0.2.84 — explicit slim rig candidate
 Slim UV textures use assets/sao/textures/npc/slim/ followed by the same UUID, pool or role path. Classic wins within the same priority tier; exact identity wins over generic, and generic over profession. The renderer switches between baked classic and slim geometry for each NPC and restores the previous model after rendering. No inference of model type from transparent pixels. Reload inspection limit 384, per-image bounds unchanged. Compile and alternating classic/slim visual tests remain required.
+
+
+### Presentation variants
+Optional assets use textures/npc/variants/<masculine|feminine>/<occupation>/<00-15>.png, with slim/ immediately after npc/ for narrow-arm UVs. Stable independent UUID bits choose presentation and preferred rig; these are cosmetic only, not identity or gameplay attributes. Existing exact, generic and occupation slots retain priority. A missing preferred rig tries the other rig in the same presentation and slot, then falls back to vanilla. Up to 896 matching entries are inspected at reload; image limits unchanged. No new artwork or runtime acceptance is implied.
