@@ -947,7 +947,14 @@ public final class EpicFightClientProbe {
             }
             case 72->{
                 if(!ringFrameCaptured)return;
-                ringFrameCaptured=false;wheelInput(c,"mousemove_relative","--","0","-80");stage=73;ticks=0;
+                ringFrameCaptured=false;
+                // This isolated screenshot run validates the real capture
+                // path but not the OS pointer driver. The full probe retains
+                // its distinct physical X11 mouse-flick acceptance gate.
+                require(SkillWheelControls.motion(0,-80)&&SkillWheelControls.selectedSlot()==0,
+                    "Actual wheel gesture selects the top node");
+                LOG.info("SAO_COMMAND_RING_VISUAL_LOGICAL_FLICK");
+                stage=73;ticks=0;
             }
             case 73->{
                 if(!ringFrameCaptured)return;

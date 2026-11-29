@@ -36,7 +36,7 @@ final class SkillWheelRenderer {
             double dx=(x+.5-TILE/2.0)/(TILE/2),dy=(y+.5-TILE/2.0)/(TILE/2),r=Math.hypot(dx,dy);
             double edge=clamp((.97-r)*64+.5),light=clamp(.5-dy*.48),alpha=0,red=1,green=1,blue=1;
             switch(tile){
-                case ORBIT -> alpha=Math.max(.63*line(r-SkillWheelLayout.SLOT_CENTER,.010),.18*line(r-SkillWheelLayout.SLOT_CENTER+.035,.006));
+                case ORBIT -> alpha=Math.max(.44*line(r-SkillWheelLayout.SLOT_CENTER,.006),.15*line(r-SkillWheelLayout.SLOT_CENTER+.035,.0035));
                 case GLASS -> {
                     // Ivory ice glass: soft vertical gradient, pearly rim, and subtle edge reflection.
                     red=.83+.16*light;green=.91+.09*light;blue=.95+.05*light;
@@ -91,8 +91,12 @@ final class SkillWheelRenderer {
         }
         var m=Minecraft.getInstance().getTextureManager();
         // DynamicTexture takes ownership of the full-size images.
-        m.register(ART,new DynamicTexture(art));m.register(ICONS,new DynamicTexture(icons));
-        m.register(COOLDOWN,new DynamicTexture(cooldown));installed=true;
+        var a=new DynamicTexture(art);var i=new DynamicTexture(icons);var c=new DynamicTexture(cooldown);
+        m.register(ART,a);m.register(ICONS,i);m.register(COOLDOWN,c);
+        // Linear filtering keeps circles and thin arcs smooth at GUI scales
+        // where an atlas cell is much larger than its screen-space node.
+        a.setFilter(true,false);i.setFilter(true,false);c.setFilter(true,false);
+        installed=true;
     }
     private static void tint(GuiGraphics g,int color,float alpha){
         g.setColor(((color>>16)&255)/255f,((color>>8)&255)/255f,(color&255)/255f,alpha);
