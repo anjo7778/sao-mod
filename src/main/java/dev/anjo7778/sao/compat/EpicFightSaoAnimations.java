@@ -2,6 +2,8 @@ package dev.anjo7778.sao.compat;
 
 import dev.anjo7778.sao.simulation.EpicSkillPlan;
 import dev.anjo7778.sao.simulation.SaoSwordPath;
+import dev.anjo7778.sao.simulation.SaoSwordMotion;
+import yesman.epicfight.api.animation.Pose;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.EpicFightSkillBridge;
 import net.minecraft.resources.ResourceLocation;
@@ -60,7 +62,7 @@ public final class EpicFightSaoAnimations {
             super(.10f,path==null?spec.clip().antic:path.pre()*.5f,path==null?spec.clip().pre:path.pre(),
                 path==null?spec.clip().contact:path.contact(),path==null?spec.clip().recovery:path.recovery(),
                 InteractionHand.MAIN_HAND,null,Armatures.BIPED.get().toolR,
-                skill==Skill.HORIZONTAL?"sao:biped/combat/horizontal_authored":"epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
+                SaoSwordMotion.hasNativeClip(skill)?"sao:biped/combat/"+skill.name().toLowerCase(java.util.Locale.ROOT)+"_authored":"epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
             this.accessor=id;
             this.skill=skill;this.strike=strike;this.spec=spec;this.path=path;
             this.hash=getFileHash(getLocation());
@@ -69,19 +71,25 @@ public final class EpicFightSaoAnimations {
         @Override public void loadAnimation(){
             super.loadAnimation();
             if(path!=null){
-                if(skill==Skill.HORIZONTAL){
-                    // Original authored, native 20-joint clip; never reconstruct
-                    // this pilot from an unrelated Epic Fight stock attack.
+                if(SaoSwordMotion.hasNativeClip(skill)){
+                    // Original native clips; not modified stock swings.
                     if(Math.abs(animationClip.getClipTime()-path.duration())>.001f)
-                        throw new IllegalStateException("Horizontal authored asset duration mismatch");
-                    for(int i=0;i<Armatures.BIPED.get().getJointNumber();i++){
-                        var joint=Armatures.BIPED.get().searchJointById(i);
-                        if(joint!=null&&!animationClip.hasJointTransform(joint.getName()))
-                            throw new IllegalStateException("Horizontal authored asset missing "+joint.getName());
-                    }
+                        throw new IllegalStateException(skill+" authored asset duration mismatch");
+                    // The pinned loader deliberately prunes non-collider joints on
+                    // a dedicated server. Require full coverage on the client and
+                    // the complete weapon ancestry on both sides.
+                    for(String joint:List.of("Root","Torso","Chest","Shoulder_R","Arm_R","Hand_R","Tool_R"))
+                        if(!animationClip.hasJointTransform(joint))
+                            throw new IllegalStateException(skill+" authored asset missing collider joint "+joint);
+                    if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)
+                        for(int i=0;i<Armatures.BIPED.get().getJointNumber();i++){
+                            var joint=Armatures.BIPED.get().searchJointById(i);
+                            if(joint!=null&&!animationClip.hasJointTransform(joint.getName()))
+                                throw new IllegalStateException(skill+" authored asset missing "+joint.getName());
+                        }
                     EpicSaoSwordPath.verify(Armatures.BIPED.get(),animationClip,path);
                     nativeAuthored=true;
-                    com.mojang.logging.LogUtils.getLogger().info("SAO_NATIVE_AUTHORED_HORIZONTAL_OK");
+                    com.mojang.logging.LogUtils.getLogger().info("SAO_NATIVE_AUTHORED_{}_OK",skill.name());
                 }else animationClip=EpicSaoSwordPath.build(animationClip,Armatures.BIPED.get(),skill,strike);
                 authoredDuration=animationClip.getClipTime();
             }
@@ -92,6 +100,16 @@ public final class EpicFightSaoAnimations {
         public boolean nativeAuthored(){return nativeAuthored;}
         @Override public String getFileHash(){return hash;}
         @Override public float getPlaySpeed(LivingEntityPatch<?> actor,DynamicAnimation animation){return .90f;}
+        // In these native assets Root translation is a local pelvis weight
+        // shift, NOT physical root travel. The server owns the separate step.
+        // Default Epic Fight root correction erases X/Z and its link correction
+        // adds the stock Z track back; both would desynchronize the feet.
+        @Override public void correctRootJoint(DynamicAnimation animation,Pose pose,LivingEntityPatch<?> actor,float time,float partialTicks){
+            if(!SaoSwordMotion.hasNativeClip(skill))super.correctRootJoint(animation,pose,actor,time,partialTicks);
+        }
+        @Override public void correctRawZCoord(LivingEntityPatch<?> actor,Pose pose,float time){
+            if(!SaoSwordMotion.hasNativeClip(skill))super.correctRawZCoord(actor,pose,time);
+        }
         @Override protected Vec3 getCoordVector(LivingEntityPatch<?> actor,AssetAccessor<? extends DynamicAnimation> animation){return Vec3.ZERO;}
         @Override protected int getMaxStrikes(LivingEntityPatch<?> actor,Phase phase){return 1;}
         @Override protected void attackTick(LivingEntityPatch<?> actor,AssetAccessor<? extends DynamicAnimation> animation){
