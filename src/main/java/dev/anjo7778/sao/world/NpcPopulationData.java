@@ -20,6 +20,8 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,AdventurerMarket.Wallet> wallets=new HashMap<>();
     private final Map<UUID,AdventurerMarket.Shop> shops=new HashMap<>();
     private final Map<UUID,net.minecraft.world.item.ItemStack> blades=new HashMap<>();
+    private final Map<UUID,List<net.minecraft.world.item.ItemStack>> spareBlades=new HashMap<>();
+    private static final int MAX_SPARE_BLADES=4;
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
@@ -142,6 +144,12 @@ public final class NpcPopulationData extends SavedData {
     public net.minecraft.world.item.ItemStack blade(UUID id){
         var stack=blades.get(id);return stack==null?net.minecraft.world.item.ItemStack.EMPTY:stack.copy();
     }
+    public boolean canUpgradeBlade(Profile profile,net.minecraft.world.item.ItemStack candidate,int price){
+        if(!HuntContract.melee(profile)||!candidate.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||candidate.getCount()!=1||candidate.getDamageValue()!=0)return false;
+        var owned=blade(profile.id());if(owned.isEmpty())return wallet(profile).col()>=price+12;
+        return spareBlades.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_BLADES&&NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition());
+    }
+    public List<net.minecraft.world.item.ItemStack> spareBlades(UUID id){return spareBlades.getOrDefault(id,List.of()).stream().map(net.minecraft.world.item.ItemStack::copy).toList();}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
     public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id);}
@@ -171,13 +179,14 @@ public final class NpcPopulationData extends SavedData {
             ||NpcRoutine.resting(b.profile(),time)||b.needs().health()<35||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK)return false;
         boolean blade=item.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get());
         if(!blade&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
-        if(blade&&(!HuntContract.melee(b.profile())||!blade(buyer).isEmpty()))return false;
+        if(blade&&!canUpgradeBlade(b.profile(),item,price))return false;
         var w=AdventurerMarket.buyGoods(wallet(b.profile()),price,epoch);
         int received=goodsReceipts(seller);
         if(w==null||received>AdventurerMarket.MAX-price)return false;
         wallets.put(buyer,w);goodsReceipts.put(seller,received+price);
         if(blade){
-            blades.put(buyer,item.copy());
+            var old=blades.put(buyer,item.copy());
+            if(old!=null&&!old.isEmpty())spareBlades.computeIfAbsent(buyer,k->new ArrayList<>()).add(old);
             var n=b.needs();capital.put(buyer,b.withNeeds(new Needs(n.health(),n.supplies(),100,n.partyReadiness(),n.danger())));
         }
         setDirty();return true;
@@ -574,6 +583,7 @@ public final class NpcPopulationData extends SavedData {
             h.putString("status",hunt.status().name());b.put("hunt",h);
         }
         var blade=blades.get(p.id());if(blade!=null&&!blade.isEmpty())b.put("blade",blade.save(registries));
+        var spares=spareBlades.get(p.id());if(spares!=null&&!spares.isEmpty()){var list=new ListTag();for(var spare:spares)list.add(spare.save(registries));b.put("spareBlades",list);}
         int receipts=goodsReceipts(p.id());if(receipts>0)b.putInt("goodsReceipts",receipts);
         int supplierPaid=supplierPayments(p.id());if(supplierPaid>0)b.putInt("supplierPayments",supplierPaid);
         var shop=shops.get(p.id());if(shop!=null){b.putInt("sold",shop.sold());b.putInt("restocked",shop.restocked());}
@@ -590,6 +600,17 @@ public final class NpcPopulationData extends SavedData {
             if(!HuntContract.melee(p)||!blade.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||blade.getCount()!=1
                 ||blade.getDamageValue()>=blade.getMaxDamage()||wallet(p).goodsOrders()==0)throw new IllegalArgumentException("Invalid purchased blade");
             blades.put(p.id(),blade);
+        }
+        if(b.contains("spareBlades",Tag.TAG_LIST)){
+            var list=b.getList("spareBlades",Tag.TAG_COMPOUND);
+            if(!HuntContract.melee(p)||list.size()>MAX_SPARE_BLADES||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid spare blades");
+            var spares=new ArrayList<net.minecraft.world.item.ItemStack>();
+            for(int i=0;i<list.size();i++){
+                var spare=net.minecraft.world.item.ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
+                if(!spare.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||spare.getCount()!=1||spare.getDamageValue()>=spare.getMaxDamage())throw new IllegalArgumentException("Invalid spare blade");
+                spares.add(spare);
+            }
+            if(!spares.isEmpty())spareBlades.put(p.id(),spares);
         }
         if(b.contains("goodsReceipts",Tag.TAG_INT)){
             int n=b.getInt("goodsReceipts");
