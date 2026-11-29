@@ -31,6 +31,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
         classicModel=this.model;
         slimModel=new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER_SLIM),true);
         addLayer(new CosmeticLayer(this));
+        addLayer(new NpcReliefLayer(this));
     }
     @Override public void render(CityNpc npc,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         var previous=this.model;
