@@ -213,7 +213,7 @@ public final class DeveloperSwordTest {
                 })))
             .then(Commands.literal("imported").then(Commands.argument("clip",StringArgumentType.word())
                 .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(
-                    java.util.List.of("attack_a","attack_b","heavy_cut","dash","regular_combo","heavy_combo","block"),b))
+                    dev.anjo7778.sao.compat.ImportedMotionLab.names(),b))
                 .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
                     String result=dev.anjo7778.sao.compat.ImportedMotionLab.play(p,StringArgumentType.getString(ctx,"clip"));
                     reply(p,result);return result.startsWith("[TEST] Playing")?1:0;

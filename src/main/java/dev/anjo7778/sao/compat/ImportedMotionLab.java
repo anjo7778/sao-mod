@@ -27,7 +27,18 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 public final class ImportedMotionLab {
     private static final String PREFIX="preview/ual2/";
     private static final String ASSETS="/assets/sao/animmodels/animations/"+PREFIX;
-    private record Clip(String name,float duration,double min,double max){}
+    private record Clip(String name,float duration,double min,double max,double minRight,double maxRight,boolean kaykit){
+        Clip(String name,float duration,double min,double max){this(name,duration,min,max,0,0,false);}
+        Clip{
+            if(name==null||!name.matches("[a-z0-9_]+")||!Float.isFinite(duration)||duration<=0||duration>10
+                ||!Double.isFinite(min)||!Double.isFinite(max)||!Double.isFinite(minRight)||!Double.isFinite(maxRight)
+                ||min>0||max<0||minRight>0||maxRight<0
+                ||Math.hypot(Math.max(-min,max),Math.max(-minRight,maxRight))>5.1)
+                throw new IllegalArgumentException("Invalid imported preview "+name);
+        }
+        String path(){return (kaykit?"preview/kaykit/":PREFIX)+name;}
+        String resource(){return "/assets/sao/animmodels/animations/"+path()+".json";}
+    }
     private static final Clip[] CLIPS={
         new Clip("attack_a",1.4f,0,1.024),
         new Clip("attack_b",47f/30f,-.076,.287),
@@ -43,30 +54,58 @@ public final class ImportedMotionLab {
         ACTIONS.clear();
         // Source-only compile candidate does not register dangling resource paths.
         // The test package bundles all seven original 30 Hz converted clips.
-        for(Clip clip:CLIPS)if(ImportedMotionLab.class.getResource(ASSETS+clip.name()+".json")==null)return;
-        for(Clip clip:CLIPS)
-            ACTIONS.put(clip.name(),builder.nextAccessor(PREFIX+clip.name(),a->new ImportedAction(a,clip)));
+        boolean complete=true;
+        for(Clip clip:CLIPS)if(ImportedMotionLab.class.getResource(clip.resource())==null)complete=false;
+        if(complete)for(Clip clip:CLIPS)registerClip(builder,clip);
+        var stream=ImportedMotionLab.class.getResourceAsStream("/assets/sao/preview/kaykit/catalog.json");
+        if(stream==null)return;
+        try(var reader=new java.io.InputStreamReader(stream,java.nio.charset.StandardCharsets.UTF_8)){
+            var root=com.google.gson.JsonParser.parseReader(reader).getAsJsonObject();
+            if(root.get("schema").getAsInt()!=1)throw new IllegalArgumentException("Unknown KayKit catalog");
+            var entries=root.getAsJsonArray("entries");
+            if(entries.size()!=34)throw new IllegalArgumentException("Incomplete KayKit expansion");
+            for(var entry:entries){
+                var e=entry.getAsJsonObject();
+                var clip=new Clip(e.get("name").getAsString(),e.get("duration").getAsFloat(),
+                    e.get("min").getAsDouble(),e.get("max").getAsDouble(),e.get("minRight").getAsDouble(),
+                    e.get("maxRight").getAsDouble(),true);
+                if(!clip.name().startsWith("kay_")||ImportedMotionLab.class.getResource(clip.resource())==null)
+                    throw new IllegalStateException("Missing KayKit resource "+clip.name());
+                registerClip(builder,clip);
+            }
+        }catch(Exception ex){throw new IllegalStateException("Invalid KayKit preview bundle",ex);}
+    }
+    private static void registerClip(AnimationManager.AnimationBuilder builder,Clip clip){
+        if(ACTIONS.containsKey(clip.name()))throw new IllegalArgumentException("Duplicate preview "+clip.name());
+        ACTIONS.put(clip.name(),builder.nextAccessor(clip.path(),a->new ImportedAction(a,clip)));
+    }
+    public static java.util.List<String> names(){return java.util.List.copyOf(ACTIONS.keySet());}
+    private static Vec3 right(float yaw,double length){
+        double angle=Math.toRadians(yaw);
+        return new Vec3(-Math.cos(angle)*length,0,-Math.sin(angle)*length);
     }
     private static Vec3 forward(float yaw,double length){
         double angle=Math.toRadians(yaw);
         return new Vec3(-Math.sin(angle)*length,0,Math.cos(angle)*length);
     }
     public static String play(ServerPlayer p,String name){
-        if(!DeveloperSwordTest.enabled(p)||!EpicFightSkillBridge.canStartImportedPreview(p))
-            return "[TEST] Equip a sword in battle mode and finish your current action.";
+        if(!DeveloperSwordTest.enabled(p))return "[TEST] Enable local Creative test mode first.";
         var clip=ACTIONS.get(name);
         if(clip==null)return "[TEST] Imported motion package missing or unknown clip.";
+        var info=clip.get().clip;
+        if(!EpicFightSkillBridge.canStartImportedPreview(p,!info.kaykit()))
+            return "[TEST] Enter battle mode and finish your current action (UAL2 requires a sword).";
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(patch==null||!p.onGround()||p.getAbilities().flying||p.isInWater()||p.isPassenger())
             return "[TEST] Stand on flat ground outside town.";
         // Preflight both directions, including the small retreat in attack B.
-        var info=clip.get().clip;
-        if(!SwordCombat.clearImportedPreviewCorridor(p,forward(patch.getYRot(),info.max()))
-            ||!SwordCombat.clearImportedPreviewCorridor(p,forward(patch.getYRot(),info.min())))
-            return "[TEST] Need a clear, supported corridor outside town (up to 5 blocks).";
+        for(double z:new double[]{info.min(),info.max()})
+            for(double x:new double[]{info.minRight(),info.maxRight()})
+                if(!SwordCombat.clearImportedPreviewCorridor(p,forward(patch.getYRot(),z).add(right(patch.getYRot(),x))))
+                    return "[TEST] Need a clear, supported corridor outside town (up to 5 blocks).";
         patch.setAttackTarget(null);
         patch.playAnimationSynchronized(clip,0);
-        return "[TEST] Playing imported "+name+" with authored ground movement; no combat damage.";
+        return "[TEST] Playing imported "+name+"; "+(info.max()-info.min()+info.maxRight()-info.minRight()>.01?"authored ground movement":"in-place source")+"; no combat damage.";
     }
     private static final class ImportedAction extends ActionAnimation {
         private final Clip clip;
@@ -108,6 +147,7 @@ public final class ImportedMotionLab {
             // Native source -Z is forward. Derive exact per-tick movement
             // from source coordinates, not from generated sword trajectories.
             Vec3 step=forward(actor.getYRot(),a.z-b.z);
+            if(clip.kaykit())step=step.add(right(actor.getYRot(),b.x-a.x));
             if(!Double.isFinite(step.lengthSqr())||step.lengthSqr()>1.2*1.2)return Vec3.ZERO;
             // Built-in Epic Fight move() applies ordinary entity collision.
             // Also reject newly obstructed/unsupported intermediate segments.

@@ -20,13 +20,23 @@ group = mod_group_id
 // Optional CC0 motion lab payload, kept separate from all normal paid skills.
 // The ordinary build works without user-supplied archive assets.
 def motionLabArchive = providers.gradleProperty('importedMotionAssets')
+def kaykitArchive = providers.gradleProperty('kaykitMotionAssets')
 tasks.named('processResources', ProcessResources).configure {
     if (motionLabArchive.isPresent()) {
         from(zipTree(file(motionLabArchive.get()))) {
             include 'assets/sao/animmodels/animations/preview/ual2/*.json'
             include 'assets/sao/animmodels/animations/biped/combat/ual2/*.json'
             include 'assets/sao/preview/ual2/*'
+            include 'assets/sao/animmodels/animations/preview/kaykit/*.json'
+            include 'assets/sao/preview/kaykit/*'
         }
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    if(kaykitArchive.isPresent())from(zipTree(file(kaykitArchive.get()))) {
+        include 'assets/sao/animmodels/animations/preview/kaykit/*.json'
+        include 'assets/sao/preview/kaykit/*'
     }
 }
 
