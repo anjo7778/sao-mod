@@ -1,7 +1,7 @@
-name: Compile wheel polish base (not a release)
+name: Compile command ring candidate (not a release)
 on:
   push:
-    branches: ['stage1/skill-wheel-polish']
+    branches: ['stage1/sao-command-ring']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,11 +22,11 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
       - name: Compile experimental base only; original accepted UAL2 bundle and KayKit supplied separately
-        run: bash ./gradlew --no-daemon assemble
+        run: bash ./gradlew --no-daemon assemble verifySkillWheelVisuals verifySkillWheelGestures
       - name: Upload unsigned base (not gameplay accepted)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: sao-wheel-polish-base-${{ github.run_number }}
+          name: sao-command-ring-base-${{ github.run_number }}
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar

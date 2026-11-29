@@ -53,8 +53,8 @@ public final class SkillFavoritesScreen extends Screen {
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(super.mouseClicked(x,y,button))return true;
-        if(button==0&&Math.hypot(x-cx,y-cy)<=radius&&Math.hypot(x-cx,y-cy)>=radius*dev.anjo7778.sao.simulation.SkillWheelLayout.INNER){
-            int n=SkillWheelGesture.sector(x-cx,y-cy,radius*dev.anjo7778.sao.simulation.SkillWheelLayout.INNER);
+        if(button==0){
+            int n=dev.anjo7778.sao.simulation.SkillWheelLayout.hitNode(x-cx,y-cy,radius);
             if(n>=0){selected=n;status="Assign a technique to slot "+(n+1)+".";rebuildWidgets();return true;}
         }
         return false;

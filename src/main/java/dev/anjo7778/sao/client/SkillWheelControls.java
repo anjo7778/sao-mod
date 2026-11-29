@@ -131,7 +131,8 @@ public final class SkillWheelControls {
         while(MODIFIER.consumeClick()){}
     }
     static String label(Skill skill){return skill==null?"Empty":Component.translatable("skill.sao."+skill.name().toLowerCase(java.util.Locale.ROOT)).getString();}
-    private static long openedAt,renderedFrames;
+    private static long openedAt,selectedAt,renderedFrames;
+    private static int priorSelection=-2;
     private static int renderedSlot=-1;
     static long renderedFrames(){return renderedFrames;}
     static int renderedSlot(){return renderedSlot;}
@@ -149,20 +150,25 @@ public final class SkillWheelControls {
         if(!valid(c)||c.options.hideGui){openedAt=0;return;}
         var g=event.getGuiGraphics();var favorites=SkillFavoritesStore.current();
         if(!GESTURE.visible()){
-            openedAt=0;
+            openedAt=0;priorSelection=-2;
             if(MenuPreferences.hud&&MenuPreferences.skillHud&&AincradHud.active()&&!GESTURE.held())SkillWheelRenderer.hud(g,favorites);
             return;
         }
         long now=System.nanoTime();if(openedAt==0)openedAt=now;
-        float fade=.82f+.18f*Math.min(1,(now-openedAt)/100_000_000f);
+        float t=Math.min(1,(now-openedAt)/125_000_000f),opening=1-(1-t)*(1-t)*(1-t);
+        int selected=GESTURE.selected();
+        if(priorSelection!=selected){priorSelection=selected;selectedAt=now;}
+        float q=Math.min(1,(now-selectedAt)/95_000_000f),selection=1-(1-q)*(1-q);
+        float fade=.72f+.28f*opening;
         var layout=SkillWheelLayout.of(g.guiWidth(),g.guiHeight());
         var profile=ProfileNetwork.clientSnapshot();
         g.pose().pushPose();
         try{
             g.pose().translate(0,0,400);
-            g.fill(0,0,g.guiWidth(),g.guiHeight(),0x2409141f);
-            SkillWheelRenderer.draw(g,layout.cx(),layout.cy(),layout.radius(),favorites,GESTURE.selected(),false,fade);
-            SkillWheelRenderer.focusPanel(g,layout,favorites,GESTURE.selected(),binding(),profile!=null&&profile.swordTest());
+            // Keep the battlefield visible. Very light focus tint, no opaque modal panel.
+            g.fill(0,0,g.guiWidth(),g.guiHeight(),0x1609141f);
+            SkillWheelRenderer.draw(g,layout.cx(),layout.cy(),layout.radius(),favorites,selected,false,fade,opening,selection);
+            SkillWheelRenderer.focusPanel(g,layout,favorites,selected,binding(),profile!=null&&profile.swordTest(),fade);
         }finally{g.pose().popPose();}
         renderedSlot=GESTURE.selected();renderedFrames++;
     }

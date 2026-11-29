@@ -21,7 +21,15 @@ public final class SkillWheelVisualChecks{
                 ||l.panelWidth()>viewport[0])throw new AssertionError("Clipped radial overlay "+l);
             for(int i=0;i<8;i++){
                 int x=SkillWheelLayout.offsetX(i,l.radius()),y=SkillWheelLayout.offsetY(i,l.radius());
-                if(SkillWheelGesture.sector(x,y,1)!=i)throw new AssertionError("Artwork and gesture direction disagree");
+                if(SkillWheelGesture.sector(x,y,1)!=i||SkillWheelLayout.hitNode(x,y,l.radius())!=i)
+                    throw new AssertionError("Artwork, editor and gesture direction disagree");
+                int nr=SkillWheelLayout.nodeRadius(l.radius());
+                if(Math.hypot(x,y)+nr*1.1>l.radius()||Math.hypot(x,y)-nr*1.1<SkillWheelLayout.coreRadius(l.radius()))
+                    throw new AssertionError("Overlapping node or core");
+                int j=(i+1)%8;
+                if(Math.hypot(x-SkillWheelLayout.offsetX(j,l.radius()),y-SkillWheelLayout.offsetY(j,l.radius()))<nr*2.2)
+                    throw new AssertionError("Overlapping adjacent nodes");
+                if(SkillWheelLayout.hitNode(0,0,l.radius())!=-1)throw new AssertionError("Core should not assign a slot");
             }
         }
         System.out.println("SAO_SKILL_WHEEL_VISUALS_PASS 12 distinct trajectories, status and eight responsive layouts");
