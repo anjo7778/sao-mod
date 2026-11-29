@@ -34,6 +34,7 @@ public final class EpicSkillLedger {
     }
     public int cooldown(Skill skill,long now){return (int)Math.max(0,Math.min(SwordActions.MAX_SKILL_COOLDOWN,Math.max(global,ready[skill.ordinal()])-now));}
     public boolean recovering(long now){return now<recovery;}
+    public int recoveryTicks(long now){return (int)Math.max(0,Math.min(SwordActions.MAX_SKILL_COOLDOWN,recovery-now));}
     public boolean canStart(long now,long mastery,float percent){
         return supported(selected)&&selected.unlocked(mastery)&&!recovering(now)&&cooldown(selected,now)==0
             &&Float.isFinite(percent)&&percent>=selected.move.cost;

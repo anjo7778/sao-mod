@@ -64,6 +64,7 @@ public final class SwordActions {
         }
     }
     private int stamina=MAX_STAMINA,nextCombo,hitIndex,landedHits;
+    private boolean heldGuard;
     private Phase phase=Phase.IDLE;
     private Move move=Move.BASIC;
     private SwordPose.Kind pose;
@@ -71,11 +72,13 @@ public final class SwordActions {
     private final long[] skillReady=new long[Skill.values().length];
     public int stamina(){return stamina;}
     public Phase phase(){return phase;}
+    public boolean heldGuard(){return heldGuard&&phase==Phase.GUARD;}
     public Move move(){return move;}
     public int landedHits(){return landedHits;}
     public double claimedDamage(){if(claimTick<0)throw new IllegalStateException("No claimed hit");return move.hitDamage(hitIndex);}
     public int visualCode(long clockNow,long levelTime){
         if(pose==null||phase==Phase.IDLE||clockNow<start||clockNow>=end)return 0;
+        if(heldGuard()&&pose==SwordPose.Kind.GUARD)return SwordPose.encode(pose,levelTime-Math.min(3,clockNow-start));
         if(move.extended()&&pose==move.nativePose(0)){
             int strike=(int)Math.min(move.hits-1,(clockNow-start)/move.spacing);
             var kind=move.nativePose(strike);
@@ -96,8 +99,8 @@ public final class SwordActions {
         if(claimTick>=0&&now>claimTick){claimTick=-1;abortHits();}
         if(nextCombo!=0&&now>=comboUntil)breakCombo();
         if(phase==Phase.WINDUP&&now>=activeAt+2)abortHits();
-        if((phase==Phase.GUARD||phase==Phase.DODGE)&&now>=activeAt)phase=Phase.RECOVERY;
-        if(phase!=Phase.IDLE&&now>=end){phase=Phase.IDLE;pose=null;landedHits=0;}
+        if((phase==Phase.GUARD||phase==Phase.DODGE)&&now>=activeAt){phase=Phase.RECOVERY;heldGuard=false;}
+        if(phase!=Phase.IDLE&&now>=end){phase=Phase.IDLE;pose=null;landedHits=0;heldGuard=false;}
         if(now>last&&phase==Phase.IDLE&&last>=0)stamina=Math.min(MAX_STAMINA,stamina+2);
         last=now;
     }
@@ -152,8 +155,22 @@ public final class SwordActions {
     public boolean guard(long now){
         advance(now);
         if(phase!=Phase.IDLE||stamina<GUARD_COST)return false;
-        stamina-=GUARD_COST;landedHits=0;pose=SwordPose.Kind.GUARD;phase=Phase.GUARD;start=now;activeAt=now+8;end=activeAt+6;
+        heldGuard=false;stamina-=GUARD_COST;landedHits=0;pose=SwordPose.Kind.GUARD;phase=Phase.GUARD;start=now;activeAt=now+8;end=activeAt+6;
         counterUntil=-1;breakCombo();return true;
+    }
+    /** Short renewable lease. A renewal is not a fresh parry window. */
+    public boolean startHeldGuard(long now){
+        if(!guard(now))return false;
+        heldGuard=true;activeAt=now+7;end=activeAt+6;return true;
+    }
+    public boolean renewHeldGuard(long now){
+        advance(now);
+        if(!heldGuard())return false;
+        activeAt=now+7;end=activeAt+6;return true;
+    }
+    public void releaseGuard(long now){
+        advance(now);if(!heldGuard())return;
+        heldGuard=false;phase=Phase.RECOVERY;pose=null;end=now+6;
     }
     public boolean dodge(long now){return dodge(now,0);}
     public boolean dodge(long now,int direction){
@@ -169,10 +186,10 @@ public final class SwordActions {
         if(phase==Phase.DODGE&&moved){phase=Phase.RECOVERY;return Defense.EVADE;}
         if(phase!=Phase.GUARD||!frontal)return Defense.NONE;
         if(now-start<3){
-            phase=Phase.IDLE;pose=null;end=now;counterUntil=now+12;return Defense.PARRY;
+            heldGuard=false;phase=Phase.IDLE;pose=null;end=now;counterUntil=now+12;return Defense.PARRY;
         }
-        if(stamina<8){phase=Phase.RECOVERY;return Defense.NONE;}
-        stamina-=8;phase=Phase.RECOVERY;return Defense.BLOCK;
+        if(stamina<8){heldGuard=false;phase=Phase.RECOVERY;pose=null;return Defense.NONE;}
+        stamina-=8;if(!heldGuard())phase=Phase.RECOVERY;return Defense.BLOCK;
     }
     /** Durable recovery-only checkpoint. No pending hit, counter, combo, or pose survives reload. */
     public record Saved(int stamina,long tick,int recovery,int globalCooldown,java.util.List<Integer> cooldowns){
@@ -209,13 +226,13 @@ public final class SwordActions {
     /** A confirmed heavy hit interrupts unfinished strikes; never refunds cost or cooldown. */
     public void stagger(long now){
         advance(now);
-        phase=Phase.RECOVERY;end=Math.max(end,now+12);
+        heldGuard=false;phase=Phase.RECOVERY;end=Math.max(end,now+12);
         claimTick=-1;counterUntil=-1;pose=null;breakCombo();landedHits=0;
     }
     /** Cancel without refunding the cost or resetting recovery or skill cooldowns. */
     public void cancel(long now){
         advance(now);
-        if(phase!=Phase.IDLE){phase=Phase.RECOVERY;end=Math.max(end,now+6);}
+        heldGuard=false;if(phase!=Phase.IDLE){phase=Phase.RECOVERY;end=Math.max(end,now+6);}
         claimTick=-1;counterUntil=-1;pose=null;breakCombo();
     }
 }

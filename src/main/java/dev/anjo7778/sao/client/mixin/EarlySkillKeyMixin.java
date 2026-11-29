@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class EarlySkillKeyMixin {
     @Inject(method="keyPress(JIIII)V",at=@At("HEAD"),cancellable=true)
     private void sao$observeSkill(long window,int key,int scan,int action,int modifiers,CallbackInfo ci){
-        if(SkillWheelControls.keyboard(window,key,scan,action)){ci.cancel();return;}
+        if(SkillWheelControls.keyboard(window,key,scan,action)||dev.anjo7778.sao.client.NativeGuardControls.keyboard(window,key,scan,action)){ci.cancel();return;}
         AincradMenuControls.earlySkillKey(window,key,scan,action);
     }
 }

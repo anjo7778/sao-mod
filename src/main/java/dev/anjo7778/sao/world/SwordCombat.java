@@ -309,6 +309,7 @@ public final class SwordCombat {
         boolean available=eligible(p)&&supports(p);
         if(s==null){if(!available)return;s=session(p);}
         advance(s,p,level);
+        if(s.clock.heldGuard()&&(p.isUsingItem()||p.isShiftKeyDown()||!p.onGround()))s.clock.releaseGuard(now(level));
         if(!available||!outside(p,level)){
             if(s.clock.phase()!=Phase.RECOVERY)s.clock.cancel(now(level));
             else s.clock.breakCombo();
@@ -381,6 +382,16 @@ public final class SwordCombat {
     public static void intent(ServerPlayer p,int action,int direction){
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){EpicFightSkillBridge.intent(p,action,direction);return;}
         var level=p.serverLevel();
+        if(action==dev.anjo7778.sao.network.CombatNetwork.GUARD_RELEASE){
+            var s=SESSIONS.get(p);if(s!=null){s.clock.releaseGuard(now(level));persist(s,p,level);sync(p,s,eligible(p)&&supports(p));}return;
+        }
+        if(action==dev.anjo7778.sao.network.CombatNetwork.GUARD_HOLD){
+            if(!eligible(p)||!supports(p)||!outside(p,level)||p.isUsingItem()||p.isShiftKeyDown()||!p.onGround())return;
+            var s=session(p);advance(s,p,level);long t=now(level);
+            boolean changed=direction==0?s.clock.startHeldGuard(t):direction==1&&s.clock.renewHeldGuard(t);
+            if(changed){if(direction==0){s.capture(p,level);s.target=null;LocalActionTrace.receipt("guard_started",null);}persist(s,p,level);sync(p,s,true);}
+            return;
+        }
         boolean direct=action==dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL;
         if(!direct&&(action<0||action>5))return;
         if(!eligible(p)){notice(p,scope(p,level)?"survival":"world");return;}

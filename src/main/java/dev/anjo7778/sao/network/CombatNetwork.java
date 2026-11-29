@@ -18,7 +18,7 @@ public final class CombatNetwork {
     private CombatNetwork(){}
     public static Snapshot snapshot(){return client;}
     public static void clear(){client=null;}
-    public static final int DIRECT_SKILL=7;
+    public static final int DIRECT_SKILL=7, GUARD_HOLD=8, GUARD_RELEASE=9;
     public static void cast(dev.anjo7778.sao.simulation.SwordActions.Skill skill,long trace){
         if(skill!=null)intent(DIRECT_SKILL,skill.ordinal(),trace);
     }
@@ -50,12 +50,14 @@ public final class CombatNetwork {
         PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,stamina,phase.ordinal(),move.ordinal(),combo,skillCooldown,skillUnlocked,pose,selectedSkill,landedHits,reaction));
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("4");
+        var r=event.registrar("5");
         r.playToServer(Intent.TYPE,Intent.CODEC,(payload,context)->context.enqueueWork(()->{
             boolean valid=switch(payload.action()){
                 case 0,3,4->payload.direction()==0;
                 case 1->payload.direction()>=0&&payload.direction()<=3;
                 case 5,DIRECT_SKILL->SwordActions.Skill.fromIndex(payload.direction())!=null;
+                case GUARD_HOLD->payload.direction()==0||payload.direction()==1;
+                case GUARD_RELEASE->payload.direction()==0;
                 default->false;
             };
             if(context.player() instanceof ServerPlayer p&&valid)LocalActionTrace.server(p,payload.trace(),payload.action(),()->SwordCombat.intent(p,payload.action(),payload.direction()));

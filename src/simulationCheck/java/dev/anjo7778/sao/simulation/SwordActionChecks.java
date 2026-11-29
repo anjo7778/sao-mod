@@ -37,6 +37,15 @@ public final class SwordActionChecks {
         boolean rejected=false;
         try{f.advance(99999);}catch(IllegalArgumentException expected){rejected=true;}
         check(rejected,"Reject backward clock");
+        var hold=new SwordActions();
+        check(hold.startHeldGuard(0)&&hold.renewHeldGuard(3)&&hold.renewHeldGuard(6),"Renewable held defense");
+        check(hold.defend(7,true,false)==BLOCK&&hold.heldGuard()&&hold.stamina()==84,"Sustained block pays actual stamina");
+        check(hold.renewHeldGuard(9)&&hold.defend(10,false,false)==NONE,"Rear attack remains unguarded");
+        check(hold.defend(11,true,false)==BLOCK&&hold.stamina()==76,"No refreshed parry");
+        hold.releaseGuard(12);check(!hold.heldGuard()&&!hold.renewHeldGuard(13),"Release stops defense");
+        var lease=new SwordActions();check(lease.startHeldGuard(0),"Lease start");lease.advance(7);
+        check(!lease.heldGuard()&&!lease.renewHeldGuard(8),"Lost input expires and cannot restart");
+        var early=new SwordActions();check(early.startHeldGuard(0)&&early.defend(2,true,false)==PARRY&&!early.renewHeldGuard(3),"One parry per physical press");
         System.out.println("PASS: sword action costs, single hit, miss, guard/parry/block, counter, dodge, cancellation and stamina");
         var combo=new SwordActions();
         check(combo.attack(0)&&combo.move()==SwordActions.Move.BASIC&&combo.claimHit(4),"First strike");

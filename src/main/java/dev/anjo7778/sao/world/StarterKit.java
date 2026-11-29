@@ -59,5 +59,7 @@ public final class StarterKit {
     public static void copyOnRespawn(PlayerEvent.Clone event){
         if(event.getOriginal().getPersistentData().getBoolean(CLAIMED))
             event.getEntity().getPersistentData().putBoolean(CLAIMED,true);
+        if(event.getOriginal().getPersistentData().getBoolean("sao_epic_defense_initialized_v1"))
+            event.getEntity().getPersistentData().putBoolean("sao_epic_defense_initialized_v1",true);
     }
 }

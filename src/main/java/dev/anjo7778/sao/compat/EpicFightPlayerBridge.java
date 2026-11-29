@@ -27,9 +27,10 @@ public final class EpicFightPlayerBridge {
     public static void tick(ServerPlayer p){
         if(!eligible(p)){ENTERED.remove(p);return;}
         var level=p.serverLevel();
-        if(ENTERED.get(p)==level)return;
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(patch==null)return;
+        if(!p.isCreative()&&!level.getServer().isDedicatedServer())EpicDefenseBootstrap.initialize(p,patch);
+        if(ENTERED.get(p)==level)return;
         // Once per world entry, not every tick: players retain Epic Fight's mode toggle.
         patch.toEpicFightMode(true);
         ENTERED.put(p,level);

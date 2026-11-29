@@ -22,7 +22,6 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class AincradMenuControls {
     private static final KeyMapping MENU=new KeyMapping("key.sao.menu",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_M,"key.categories.sao");
-    private static final KeyMapping GUARD=nativeKey("key.sao.guard",GLFW.GLFW_KEY_G);
     private static final KeyMapping DODGE=nativeKey("key.sao.dodge",GLFW.GLFW_KEY_V);
     private static final KeyMapping SKILL=new KeyMapping("key.sao.sword_skill",InputConstants.Type.KEYSYM,CombatBackend.epicFightLoaded()?GLFW.GLFW_KEY_X:GLFW.GLFW_KEY_R,"key.categories.sao");
     private static final KeyMapping CYCLE_SKILL=new KeyMapping("key.sao.cycle_sword_skill",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_B,"key.categories.sao");
@@ -38,7 +37,7 @@ public final class AincradMenuControls {
     private static boolean consume(KeyMapping key){if(key==null)return false;boolean pressed=false;while(key.consumeClick())pressed=true;return pressed;}
     @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Keys {
-        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);event.register(SKILL);event.register(CYCLE_SKILL);event.register(LEGACY_CYCLE);if(!CombatBackend.epicFightLoaded()){event.register(GUARD);event.register(DODGE);}}
+        @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MENU);event.register(SKILL);event.register(CYCLE_SKILL);event.register(LEGACY_CYCLE);if(!CombatBackend.epicFightLoaded()){event.register(DODGE);}}
     }
     private static boolean allowed(Minecraft c){
         var s=ProfileNetwork.clientSnapshot();
@@ -137,7 +136,7 @@ public final class AincradMenuControls {
             lastLevel=c.level;ProfileNetwork.clearClient();CombatNetwork.clear();armed=false;latched=false;
             ticks=0;lastCombat=-10000;rawSkill=rawCycle=rawMenu=false;skillDown=false;fallbackSkill=false;
         }
-        boolean guard=consume(GUARD),dodge=consume(DODGE),queuedSkill=consume(SKILL),book=consume(CYCLE_SKILL)|rawCycle,cycle=consume(LEGACY_CYCLE);
+        boolean dodge=consume(DODGE),queuedSkill=consume(SKILL),book=consume(CYCLE_SKILL)|rawCycle,cycle=consume(LEGACY_CYCLE);
         boolean configured=c.player!=null&&configuredDown(c),testX=c.player!=null&&testXDown(c);
         boolean down=configured||testX;
         boolean skill=rawSkill||down&&!skillDown||queuedSkill&&SKILL.getKey().getType()==InputConstants.Type.MOUSE;
@@ -164,15 +163,14 @@ public final class AincradMenuControls {
             if(allowed(c)&&c.getSingleplayerServer()!=null)c.setScreen(new SkillFavoritesScreen(null));else unavailable(c);
             return;
         }
-        if(c.screen==null&&!SkillWheelControls.held()&&(cycle||guard||dodge||skill)){
+        if(c.screen==null&&!SkillWheelControls.held()&&!NativeGuardControls.held()&&(cycle||dodge||skill)){
             // Server owns mode, mastery, equipped weapon, timing and target.
             // Do not drop a real key press because a snapshot is briefly stale.
-            long id=LocalTestCapture.action(cycle?"cycle":guard?"guard":dodge?"dodge":"skill",
-                (cycle?LEGACY_CYCLE:guard?GUARD:dodge?DODGE:SKILL).getName());
+            long id=LocalTestCapture.action(cycle?"cycle":dodge?"dodge":"skill",
+                (cycle?LEGACY_CYCLE:dodge?DODGE:SKILL).getName());
             if(!allowed(c)){LocalTestCapture.rejected(id,"profile_unavailable");unavailable(c);}
             else if(c.player.isSpectator()||c.player.isPassenger()){LocalTestCapture.rejected(id,"spectator_or_passenger");notice(c,"survival");}
             else if(cycle)CombatNetwork.intent(3,0,id);
-            else if(guard){CombatNetwork.intent(0,0,id);lastCombat=ticks;}
             else if(dodge){
                 int direction=c.options.keyLeft.isDown()?1:c.options.keyRight.isDown()?2:c.options.keyUp.isDown()?3:0;
                 CombatNetwork.intent(1,direction,id);lastCombat=ticks;
@@ -181,7 +179,7 @@ public final class AincradMenuControls {
                 CombatNetwork.intent(4,0,id);lastCombat=ticks;
             }
         }
-        if(SkillWheelControls.held()){armed=false;return;}
+        if(SkillWheelControls.held()||NativeGuardControls.held()){armed=false;return;}
         boolean both=chord(c);
         if(!both){armed=false;latched=false;}
         if(c.screen!=null){armed=false;if(both)latched=true;return;}
