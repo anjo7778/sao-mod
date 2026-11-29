@@ -27,6 +27,9 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,EnumMap<EquipmentSlot,ItemStack>> ownedArmor=new HashMap<>();
     private final Map<UUID,List<ItemStack>> spareArmor=new HashMap<>();
     private static final int MAX_SPARE_ARMOR=12;
+    private static final int MAX_EXTRA_GEAR=24;
+    private final Map<UUID,List<ItemStack>> extraGear=new HashMap<>();
+    private final Map<UUID,Integer> lootedGear=new HashMap<>();
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
@@ -187,6 +190,40 @@ public final class NpcPopulationData extends SavedData {
         setDirty();
     }
     public List<ItemStack> spareArmor(UUID id){return spareArmor.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
+    public List<ItemStack> extraGear(UUID id){return extraGear.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
+    /** Called only by a validated actual drops event. Caller consumes the exact drop after success. */
+    boolean acceptGearDrop(long floor,UUID id,ItemStack stack){
+        var s=state(floor,id);
+        if(s==null||s.profile().occupation()!=Occupation.ADVENTURER||!NpcGearRules.equipment(stack)||lootedGear.getOrDefault(id,0)>=AdventurerMarket.MAX)return false;
+        var slot=NpcArmorChoice.slot(stack);
+        if(slot!=null){
+            var current=armor(id,slot);
+            if(NpcArmorChoice.value(stack)>NpcArmorChoice.value(current)+0.5&&(current.isEmpty()||spareArmor.getOrDefault(id,List.of()).size()<MAX_SPARE_ARMOR)){
+                var old=ownedArmor.computeIfAbsent(id,k->new EnumMap<>(EquipmentSlot.class)).put(slot,stack.copy());
+                if(old!=null&&!old.isEmpty())spareArmor.computeIfAbsent(id,k->new ArrayList<>()).add(old);
+                return creditedLoot(id);
+            }
+        }
+        if(stack.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())&&HuntContract.melee(s.profile())){
+            var current=blade(id);
+            boolean better=current.isEmpty()||bladeValue(stack)>bladeValue(current);
+            if(better&&(current.isEmpty()||spareBlades.getOrDefault(id,List.of()).size()<MAX_SPARE_BLADES)){
+                var old=blades.put(id,stack.copy());
+                if(old!=null&&!old.isEmpty())spareBlades.computeIfAbsent(id,k->new ArrayList<>()).add(old);
+                return creditedLoot(id);
+            }
+        }
+        var bag=extraGear.computeIfAbsent(id,k->new ArrayList<>());
+        if(bag.size()>=MAX_EXTRA_GEAR)return false;
+        bag.add(stack.copy());return creditedLoot(id);
+    }
+    private static double bladeValue(ItemStack s){
+        if(s.isEmpty())return 0;
+        double remaining=1.0-(double)s.getDamageValue()/s.getMaxDamage();
+        return (20+4*dev.anjo7778.sao.item.NativeSteelSword.quality(s).ordinal()+NpcGearRules.enchantmentWeight(s)*1.5)*(0.5+0.5*remaining);
+    }
+    private boolean creditedLoot(UUID id){lootedGear.merge(id,1,Integer::sum);setDirty();return true;}
+    private long gearAcquisitions(Profile p){return (long)wallet(p).goodsOrders()+lootedGear.getOrDefault(p.id(),0);}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
     public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id);}
@@ -482,7 +519,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15&&schema!=16)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -570,7 +607,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",15);ListTag capitals=new ListTag();
+        root.putInt("schema",16);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -642,6 +679,8 @@ public final class NpcPopulationData extends SavedData {
         var spares=spareBlades.get(p.id());if(spares!=null&&!spares.isEmpty()){var list=new ListTag();for(var spare:spares)list.add(spare.save(registries));b.put("spareBlades",list);}
         var pieces=ownedArmor.get(p.id());if(pieces!=null&&!pieces.isEmpty()){var list=new ListTag();for(var piece:pieces.values())list.add(piece.save(registries));b.put("armor",list);}
         var armorSpare=spareArmor.get(p.id());if(armorSpare!=null&&!armorSpare.isEmpty()){var list=new ListTag();for(var piece:armorSpare)list.add(piece.save(registries));b.put("spareArmor",list);}
+        var extra=extraGear.get(p.id());if(extra!=null&&!extra.isEmpty()){var list=new ListTag();for(var gear:extra)list.add(gear.save(registries));b.put("extraGear",list);}
+        int loot=lootedGear.getOrDefault(p.id(),0);if(loot>0)b.putInt("lootedGear",loot);
         int receipts=goodsReceipts(p.id());if(receipts>0)b.putInt("goodsReceipts",receipts);
         int supplierPaid=supplierPayments(p.id());if(supplierPaid>0)b.putInt("supplierPayments",supplierPaid);
         var shop=shops.get(p.id());if(shop!=null){b.putInt("sold",shop.sold());b.putInt("restocked",shop.restocked());}
@@ -653,15 +692,27 @@ public final class NpcPopulationData extends SavedData {
             var w=b.getCompound("wallet");
             wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned")));
         }
+        if(b.contains("lootedGear",Tag.TAG_INT)){
+            int count=b.getInt("lootedGear");
+            if(p.occupation()!=Occupation.ADVENTURER||count<=0||count>AdventurerMarket.MAX)throw new IllegalArgumentException("Invalid gear acquisition count");
+            lootedGear.put(p.id(),count);
+        }
+        if(b.contains("extraGear",Tag.TAG_LIST)){
+            var list=b.getList("extraGear",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_EXTRA_GEAR||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid gear inventory");
+            var bag=new ArrayList<ItemStack>();
+            for(int i=0;i<list.size();i++){var item=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();if(!NpcGearRules.equipment(item))throw new IllegalArgumentException("Invalid gear item");bag.add(item);}
+            if(!bag.isEmpty())extraGear.put(p.id(),bag);
+        }
         if(b.contains("blade")){
             var blade=net.minecraft.world.item.ItemStack.parse(registries,b.get("blade")).orElseThrow();
             if(!HuntContract.melee(p)||!blade.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||blade.getCount()!=1
-                ||blade.getDamageValue()>=blade.getMaxDamage()||wallet(p).goodsOrders()==0)throw new IllegalArgumentException("Invalid purchased blade");
+                ||blade.getDamageValue()>=blade.getMaxDamage()||gearAcquisitions(p)==0)throw new IllegalArgumentException("Invalid purchased blade");
             blades.put(p.id(),blade);
         }
         if(b.contains("spareBlades",Tag.TAG_LIST)){
             var list=b.getList("spareBlades",Tag.TAG_COMPOUND);
-            if(!HuntContract.melee(p)||list.size()>MAX_SPARE_BLADES||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid spare blades");
+            if(!HuntContract.melee(p)||list.size()>MAX_SPARE_BLADES||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid spare blades");
             var spares=new ArrayList<net.minecraft.world.item.ItemStack>();
             for(int i=0;i<list.size();i++){
                 var spare=net.minecraft.world.item.ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
@@ -672,7 +723,7 @@ public final class NpcPopulationData extends SavedData {
         }
         if(b.contains("armor",Tag.TAG_LIST)){
             var list=b.getList("armor",Tag.TAG_COMPOUND);
-            if(p.occupation()!=Occupation.ADVENTURER||list.size()>4||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid owned armor");
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>4||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid owned armor");
             var pieces=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
             for(int i=0;i<list.size();i++){
                 var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();var slot=NpcArmorChoice.slot(piece);
@@ -682,7 +733,7 @@ public final class NpcPopulationData extends SavedData {
         }
         if(b.contains("spareArmor",Tag.TAG_LIST)){
             var list=b.getList("spareArmor",Tag.TAG_COMPOUND);
-            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_SPARE_ARMOR||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid spare armor");
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_SPARE_ARMOR||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid spare armor");
             var pieces=new ArrayList<ItemStack>();
             for(int i=0;i<list.size();i++){
                 var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
