@@ -14,7 +14,7 @@ public final class StudioDrape {
     public static Point hair(Point rest,float length,float volume,StudioMotion.Frame frame){
         float d=Math.max(0,rest.y()+7.6f),w=smooth(d/13);
         float y=rest.y()<=-7.6f?rest.y():-7.6f+d*length;
-        float x=rest.x()+Math.copySign(Math.max(0,Math.abs(rest.x())-3)*(volume-1),rest.x());
+        float x=rest.x()+Math.signum(rest.x())*Math.max(0,Math.abs(rest.x())-3)*(volume-1);
         return new Point(x+frame.side()*w*1.45f,y,rest.z()+(rest.z()>0?frame.back()*w*1.9f:0));
     }
     public static Point cloth(Point rest,Point fitted,StudioMotion.Frame frame){

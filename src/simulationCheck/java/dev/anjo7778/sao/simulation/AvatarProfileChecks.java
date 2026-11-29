@@ -107,6 +107,9 @@ public final class AvatarProfileChecks {
         require(map.at(surface.toggle(),rect,22/64f,25/64f).flat());
         var posed=StudioDrape.hair(new StudioShape.Point(4,-7.6f,2),1.4f,1.2f,new StudioMotion.Frame(1,1));
         require(Math.abs(posed.y()+7.6f)<.00001f&&Math.abs(posed.z()-2)<.00001f);
+        var hairRest=new StudioShape.Point(-4,0,4);var hairStill=new StudioMotion.Frame(0,0);
+        require(StudioDrape.hair(hairRest,1,.6f,hairStill).x()>hairRest.x());
+        require(StudioDrape.hair(hairRest,1,1.4f,hairStill).x()<hairRest.x());
         var inside=new StudioShape.Point(0,5,1);
         var outside=StudioDrape.clearTorso(inside,new StudioShape.Point(0,5,4),shape,.35f,true);
         require(outside.z()>=2.34f);
