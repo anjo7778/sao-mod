@@ -193,3 +193,7 @@ Author the remaining six advanced sword techniques on a separate branch from ver
 
 ## v0.2.75 candidate
 Preserve verified v0.2.74 blade contact paths while authoring continuous preparation/recovery between consecutive strikes. Local Studio clips now use fresh post-render samples with the original private report format and bounded capture budget. Full acceptance pending. No Studio update required.
+
+
+## v0.2.76 candidate
+Add bounded footwork accents and free-arm balance to the authored sword animations, preserving the actual weapon transform and existing combat rules. Sonic Leap keeps its verified dash legs. Full-body spins, terrain-aware foot placement and visual review remain. Full acceptance pending; no Studio update required.

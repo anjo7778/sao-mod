@@ -79,6 +79,7 @@ public final class EpicFightClientProbe {
     private static int interruptWear;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
     private static final java.util.Set<String> sampledSwordPoses=new java.util.HashSet<>();
+    private static final java.util.Set<String> sampledStances=new java.util.HashSet<>();
     private EpicFightClientProbe(){}
 
     /** Capture once per newly rendered frame, at most once per two game
@@ -271,7 +272,7 @@ public final class EpicFightClientProbe {
             }
             case 7->{
                 if(ticks<12)return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();sampledSwordPoses.clear();
+                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();sampledSwordPoses.clear();sampledStances.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
             }
@@ -319,6 +320,7 @@ public final class EpicFightClientProbe {
                 for(int i=0;i<skill.move.hits;i++){
                     if(Access.skillAction(c,skill,i)){
                         sampledSwordPoses.add(Access.swordPose(c));
+                        sampledStances.add(Access.stancePose(c));
                         if(renderedStrikes.add(i)){
                             skillVisual=true;
                             capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
@@ -330,6 +332,8 @@ public final class EpicFightClientProbe {
                     for(int strike=0;strike<skill.move.hits;strike++)
                         require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
                     LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
+                    require(sampledStances.size()>=3,"Live animated stance and free arm: "+skill);
+                    LOG.info("SAO_EF_STANCE_{}_OK poses={}",skill.name(),sampledStances.size());
                 }
                 require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits&&sampledSwordPoses.size()>=3,
                     "Every synchronized paid clip, moving sword arm, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" poses="+sampledSwordPoses.size()+" confirmed="+skillConfirmed);
@@ -769,6 +773,13 @@ public final class EpicFightClientProbe {
             var pose=p.getAnimator().getPose(.5f);
             require(pose.getJointTransformData().size()>=8,"Actually sampled skeletal animation");
             return pose.toString();
+        }
+        static String stancePose(Minecraft c){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            var pose=patch.getAnimator().getPose(.5f);
+            return pose.orElseEmpty("Thigh_R").rotation().toString()+pose.orElseEmpty("Leg_R").rotation().toString()
+                +pose.orElseEmpty("Thigh_L").rotation().toString()+pose.orElseEmpty("Leg_L").rotation().toString()
+                +pose.orElseEmpty("Arm_L").rotation().toString();
         }
         static String swordPose(Minecraft c){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);

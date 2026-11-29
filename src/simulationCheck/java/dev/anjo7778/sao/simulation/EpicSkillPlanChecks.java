@@ -72,6 +72,28 @@ public final class EpicSkillPlanChecks {
             }
         }
         require(links==22,"Every inter-strike transition is authored");
+        int steps=0;
+        for(var skill:SwordActions.Skill.values())for(int strike=0;strike<skill.move.hits;strike++){
+            var path=SaoSwordPath.get(skill,strike);
+            var start=SaoSwordStance.sample(skill,strike,0);
+            var end=SaoSwordStance.sample(skill,strike,path.duration());
+            require(start.lateral()==0&&start.lift()==0&&start.forward()==0&&start.counterbalance()==0
+                &&end.lateral()==0&&end.lift()==0&&end.forward()==0&&end.counterbalance()==0,"No stance snap at clip boundaries");
+            var contact=SaoSwordStance.sample(skill,strike,(path.pre()+path.contact())*.5f);
+            require(contact.lift()==0&&contact.counterbalance()>0,"Plant foot at contact, counterbalance free arm");
+            for(int i=0;i<=60;i++){
+                var f=SaoSwordStance.sample(skill,strike,path.duration()*i/60);
+                require(f.rightFoot()==contact.rightFoot()&&Math.abs(f.lateral())<=.106f&&Math.abs(f.forward())<=.106f
+                    &&f.lift()>=0&&f.lift()<=.066f&&f.counterbalance()>=0&&f.counterbalance()<=.81f,"Bounded authored stance");
+                if(skill==SONIC_LEAP)require(f.lateral()==0&&f.forward()==0&&f.lift()==0,"Retain verified rush footwork");
+            }
+            if(skill!=SONIC_LEAP){
+                require(Math.abs(contact.lateral())>.05f&&Math.abs(contact.forward())>.05f,"Meaningful stepping direction");
+                require(SaoSwordStance.sample(skill,strike,path.pre()*.5f).lift()>.06f,"Lift before planting");
+                steps++;
+            }
+        }
+        require(steps==33,"All non-rush strikes have stance accents");
         for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
             var plan=EpicSkillPlan.get(skill);
             var path=SaoSwordPath.get(skill,0);

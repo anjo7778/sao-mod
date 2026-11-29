@@ -1,6 +1,7 @@
 package dev.anjo7778.sao.compat;
 
 import dev.anjo7778.sao.simulation.SaoSwordPath;
+import dev.anjo7778.sao.simulation.SaoSwordStance;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Matrix3f;
@@ -19,7 +20,8 @@ import java.util.Map;
 /** Two-bone arm solve against the installed biped skeleton. The authored
  * weapon trajectory is baked into the actual animation used by rendering
  * AND Epic Fight's weapon collider. No detached visual blade or fake damage.
- * The base dependency supplies a grounded lower-body stance only. */
+ * Preserve the base root and support-leg path, adding bounded stepping
+ * and free-arm counterbalance without changing any weapon-joint transform. */
 final class EpicSaoSwordPath {
     private EpicSaoSwordPath(){}
     private static final String ARM="Arm_R",HAND="Hand_R",TOOL="Tool_R";
@@ -37,6 +39,7 @@ final class EpicSaoSwordPath {
         for(int i=0;i<=count;i++)times.add(path.duration()*i/count);
         times.add(path.pre());times.add(path.contact());times.add((path.pre()+path.contact())*.5f);
         float baseDuration=source.getClipTime();
+        int stanceSamples=0,counterSamples=0;
         for(float time:times){
             // Keep the lower-body movement from the verified stance/dash;
             // replace the upper-body attack rather than overlaying its old swing.
@@ -51,12 +54,22 @@ final class EpicSaoSwordPath {
             float blend=smooth(Math.min(entry,exit));
             // Exact authored contact pose, smoothly linked to original stance outside it.
             if(time>=path.pre()&&time<=path.contact())blend=1;
-            for(var e:tracks.entrySet()){
-                String name=e.getKey();
-                var key=JointTransform.interpolate(base.orElseEmpty(name),authored.orElseEmpty(name),blend);
-                e.getValue().add(new Keyframe(time,key));
-            }
+            // Bake the exact prior upper-body clip first. Stance adjustments
+            // affect only separate skeleton branches, never Root/Torso/Tool_R.
+            Pose baked=new Pose(new java.util.HashMap<>());
+            for(var name:tracks.keySet())
+                baked.putJointData(name,JointTransform.interpolate(base.orElseEmpty(name),authored.orElseEmpty(name),blend));
+            var bladeBefore=new OpenMatrix4f(matrix(rig,baked,TOOL));
+            var stance=SaoSwordStance.sample(skill,strike,time);
+            if(stepLeg(rig,baked,stance))stanceSamples++;
+            if(counterArm(rig,baked,stance))counterSamples++;
+            sameMatrix(bladeBefore,matrix(rig,baked,TOOL),"stance altered weapon joint");
+            for(var e:tracks.entrySet())
+                e.getValue().add(new Keyframe(time,baked.orElseEmpty(e.getKey())));
         }
+        if(counterSamples<2||skill!=dev.anjo7778.sao.simulation.SwordActions.Skill.SONIC_LEAP&&stanceSamples<2)
+            throw new IllegalStateException("Insufficient authored stance samples "+skill+" strike "+strike);
+        com.mojang.logging.LogUtils.getLogger().debug("SAO_AUTHORED_STANCE {} strike={} stepFrames={} counterFrames={}",skill,strike+1,stanceSamples,counterSamples);
         var out=new AnimationClip();
         for(var e:tracks.entrySet())out.addJointTransform(e.getKey(),new TransformSheet(e.getValue()));
         out.setClipTime(path.duration());out.bakeKeyframes();
@@ -169,6 +182,95 @@ final class EpicSaoSwordPath {
         var actualWrist=pos(rig,pose,TOOL);
         if(actualWrist.distance(end)>.035f)throw new IllegalStateException("Authored wrist escaped arm solve: levelWeight="+levelWeight
             +" expected="+end+" actual="+actualWrist+" distance="+actualWrist.distance(end));
+    }
+    private static void sameMatrix(OpenMatrix4f a,OpenMatrix4f b,String label){
+        if(vec(a.toTranslationVector()).distance(vec(b.toTranslationVector()))>.0001f)
+            throw new IllegalStateException(label+" (translation)");
+        for(var axis:java.util.List.of(new Vector3f(1,0,0),new Vector3f(0,1,0),new Vector3f(0,0,1)))
+            if(direction(a,axis).distance(direction(b,axis))>.0001f)throw new IllegalStateException(label+" (rotation)");
+    }
+    /** Preserve an existing animated bone's local translation and scale,
+     * and rotate its actual world-space direction toward the desired aim. */
+    private static void rotateToward(Armature rig,Pose pose,String joint,Vector3f current,Vector3f desired){
+        var basis=physicalRotation(matrix(rig,pose,joint));
+        var worldTurn=new Quaternionf().rotationTo(new Vector3f(current).normalize(),new Vector3f(desired).normalize());
+        var delta=new Quaternionf(basis).conjugate().mul(worldTurn).mul(basis);
+        var old=pose.orElseEmpty(joint).copy();
+        old.rotation().set(delta.conjugate().mul(old.rotation()).normalize());
+        pose.putJointData(joint,old);
+    }
+    private static Vector3f ankle(Armature rig,Pose pose,String leg,float length){
+        var m=matrix(rig,pose,leg);
+        // The installed biped has no separate ankle joint. Its lower leg
+        // extends along local +Y for the same length as the upper leg.
+        return vec(m.toTranslationVector()).add(m.m10*length,m.m11*length,m.m12*length);
+    }
+    private static boolean stepLeg(Armature rig,Pose pose,SaoSwordStance.Frame f){
+        if(Math.abs(f.lateral())+f.lift()+Math.abs(f.forward())<.0001f)return false;
+        String side=f.rightFoot()?"_R":"_L",support=f.rightFoot()?"_L":"_R";
+        String thigh="Thigh"+side,leg="Leg"+side,kneeName="Knee"+side;
+        var supportMatrix=new OpenMatrix4f(matrix(rig,pose,"Leg"+support));
+        var supportKnee=new OpenMatrix4f(matrix(rig,pose,"Knee"+support));
+        var hip=pos(rig,pose,thigh);var knee=pos(rig,pose,leg);
+        float lowerLength=Math.abs(rig.searchJointByName(leg).getLocalTransform().toTranslationVector().y);
+        if(lowerLength<.25f||lowerLength>.50f)throw new IllegalStateException("Unexpected lower-leg bind length");
+        var foot=ankle(rig,pose,leg,lowerLength);
+        float l1=hip.distance(knee),l2=knee.distance(foot),max=(l1+l2)*.997f,min=Math.abs(l1-l2)+.008f;
+        if(l1<.15f||l2<.15f||l1+l2>1.1f)throw new IllegalStateException("Unexpected sword leg proportions");
+        Vector3f offset=new Vector3f(f.lateral(),f.lift(),-f.forward());
+        Vector3f target=null;
+        // Keep the original foot height during contact. Reduce the requested
+        // movement if the original pose is near full leg extension.
+        for(float scale=1;scale>=.03125f;scale*=.5f){
+            var candidate=new Vector3f(foot).fma(scale,offset);
+            float distance=candidate.distance(hip);
+            if(distance>=min&&distance<=max){target=candidate;break;}
+        }
+        if(target==null||target.distance(foot)<.004f)return false;
+        var axis=new Vector3f(target).sub(hip);
+        float distance=axis.length();axis.div(distance);
+        var pole=new Vector3f(knee).sub(hip);
+        pole.fma(-pole.dot(axis),axis);
+        if(pole.lengthSquared()<.000001f){
+            pole.set(0,0,-1).fma(axis.z,axis);
+            if(pole.lengthSquared()<.000001f)pole.set(1,0,0).fma(-axis.x,axis);
+        }
+        pole.normalize();
+        float along=(l1*l1-l2*l2+distance*distance)/(2*distance);
+        float bend=(float)Math.sqrt(Math.max(0,l1*l1-along*along));
+        var desiredKnee=new Vector3f(hip).fma(along,axis).fma(bend,pole);
+        var oldLeg=pose.orElseEmpty(leg).rotation();
+        rotateToward(rig,pose,thigh,new Vector3f(knee).sub(hip),new Vector3f(desiredKnee).sub(hip));
+        var actualKnee=pos(rig,pose,leg);
+        rotateToward(rig,pose,leg,ankle(rig,pose,leg,lowerLength).sub(actualKnee),
+            new Vector3f(target).sub(actualKnee));
+        // Knee helper is a sibling of the shin in this rig; carry half the
+        // shin's local adjustment to keep its joint skin from lagging.
+        var shinDelta=new Quaternionf(pose.orElseEmpty(leg).rotation()).mul(new Quaternionf(oldLeg).conjugate());
+        var helper=pose.orElseEmpty(kneeName).copy();
+        helper.rotation().set(new Quaternionf().slerp(shinDelta,.5f).mul(helper.rotation()).normalize());
+        pose.putJointData(kneeName,helper);
+        var actual=ankle(rig,pose,leg,lowerLength);
+        if(actual.distance(target)>.035f||actual.y<foot.y-.035f)
+            throw new IllegalStateException("Sword stepping foot missed its bounded target");
+        sameMatrix(supportMatrix,matrix(rig,pose,"Leg"+support),"support leg changed");
+        sameMatrix(supportKnee,matrix(rig,pose,"Knee"+support),"support knee changed");
+        return actual.distance(foot)>.004f;
+    }
+    private static boolean counterArm(Armature rig,Pose pose,SaoSwordStance.Frame f){
+        if(f.counterbalance()<.001f)return false;
+        // Aim the free arm toward a relaxed counterweight, not a second
+        // weapon strike. Blend against its existing natural joint direction.
+        var arm=pos(rig,pose,"Arm_L");var elbow=pos(rig,pose,"Hand_L");
+        var initial=new Vector3f(elbow).sub(arm).normalize();
+        var goal=new Vector3f(-.48f,-.78f,.29f).normalize();
+        var desired=new Vector3f(initial).lerp(goal,f.counterbalance()*.62f);
+        if(desired.lengthSquared()<.01f)return false;
+        rotateToward(rig,pose,"Arm_L",initial,desired);
+        var forearm=pos(rig,pose,"Tool_L").sub(pos(rig,pose,"Hand_L")).normalize();
+        var lower=new Vector3f(forearm).lerp(new Vector3f(-.16f,-.42f,-.89f).normalize(),f.counterbalance()*.45f);
+        if(lower.lengthSquared()>.01f)rotateToward(rig,pose,"Hand_L",forearm,lower);
+        return initial.dot(desired.normalize())<.9999f;
     }
     private static void verify(Armature rig,AnimationClip clip,SaoSwordPath path){
         Vector3f start=null,end=null;
