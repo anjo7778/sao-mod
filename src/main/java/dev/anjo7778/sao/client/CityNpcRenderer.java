@@ -32,6 +32,9 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
         slimModel=new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER_SLIM),true);
         addLayer(new CosmeticLayer(this));
         addLayer(new NpcReliefLayer(this));
+        addLayer(new net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer<>(this,
+            new net.minecraft.client.model.HumanoidModel<CityNpc>(c.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
+            new net.minecraft.client.model.HumanoidModel<CityNpc>(c.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),c.getModelManager()));
     }
     @Override public void render(CityNpc npc,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         var previous=this.model;
