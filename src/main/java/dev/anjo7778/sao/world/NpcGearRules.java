@@ -26,6 +26,6 @@ final class NpcGearRules {
         double remaining=stack.isDamageableItem()?1.0-(double)stack.getDamageValue()/stack.getMaxDamage():1.0;
         int base=NpcArmorChoice.slot(stack)!=null?NpcArmorChoice.price(stack):24;
         if(stack.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get()))base=32+8*dev.anjo7778.sao.item.NativeSteelSword.quality(stack).ordinal();
-        return Math.max(1,(int)((base+2*enchantmentWeight(stack)+2*stack.getRarity().ordinal())*remaining/3));
+        return Math.max(1,(int)((base+2*enchantmentWeight(stack)+2*dev.anjo7778.sao.item.GearIdentity.rarity(stack).ordinal())*remaining/3));
     }
 }
