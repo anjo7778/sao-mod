@@ -52,6 +52,14 @@ public final class EpicFightClientProbe {
     private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
     private static int stage,ticks;
     private static int motionSkill=-1,motionTick=-100;
+    private static final java.util.concurrent.atomic.AtomicReference<Throwable> captureFailure=new java.util.concurrent.atomic.AtomicReference<>();
+    private static final java.util.concurrent.ThreadPoolExecutor captureWriter=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(32),
+        r->{var t=new Thread(r,"SAO gameplay evidence PNG writer");t.setDaemon(true);return t;});
+    private static void checkCapture(){
+        Throwable failure=captureFailure.get();
+        if(failure!=null)throw new IllegalStateException("Actual framebuffer evidence write failed",failure);
+    }
     private static CompletableFuture<Void> pending;
     private static Vec3 origin,centerCamera;
     private static final java.util.Map<BlockPos,net.minecraft.world.level.block.state.BlockState> cameraWall=new java.util.HashMap<>();
@@ -93,6 +101,7 @@ public final class EpicFightClientProbe {
         if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
         if(ticks-motionTick<1)return;
         motionTick=ticks;
+        checkCapture();
         Skill skill=PORTED[skillIndex];
         String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
         sequence(c,name,ticks);
@@ -688,6 +697,10 @@ public final class EpicFightClientProbe {
             }
             case 27->{
                 if(ticks<30||c.player.isCreative())return;
+                if(!captureWriter.isShutdown())captureWriter.shutdown();
+                checkCapture();
+                if(!captureWriter.isTerminated())return;
+                LOG.info("SAO_EF_CAPTURE_DRAINED_OK");
                 LOG.info("SAO_EF_PROBE_PASS");stage=14;
             }
             default->{}
@@ -811,20 +824,30 @@ public final class EpicFightClientProbe {
         c.keyboardHandler.keyPress(window,key,0,GLFW.GLFW_RELEASE,0);
     }
     private static void sequence(Minecraft c,String name,int tick){
-        try{
-            var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
-            Files.createDirectories(dir);
-            try(var img=Screenshot.takeScreenshot(c.getMainRenderTarget())){
-                img.writeToFile(dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
-            }
-        }catch(Exception ex){throw new IllegalStateException(ex);}
+        var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
+        writeFramebuffer(c,dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
     }
     private static void capture(Minecraft c,String name){
-        try{
-            var dir=c.gameDirectory.toPath().resolve("epic-fight-probe");Files.createDirectories(dir);
-            try(var img=Screenshot.takeScreenshot(c.getMainRenderTarget())){img.writeToFile(dir.resolve(name+".png"));}
-        }catch(Exception ex){throw new IllegalStateException(ex);}
+        writeFramebuffer(c,c.gameDirectory.toPath().resolve("epic-fight-probe").resolve(name+".png"));
     }
+    /** Minecraft readback is synchronous; only detached image encoding and
+     * file writes run on the worker. Never fabricate or repeat frames, and
+     * never silently lose evidence on a saturated queue. */
+    private static void writeFramebuffer(Minecraft c,java.nio.file.Path path){
+        checkCapture();
+        var image=Screenshot.takeScreenshot(c.getMainRenderTarget());
+        try{
+            captureWriter.execute(()->{
+                try(image){
+                    Files.createDirectories(path.getParent());
+                    image.writeToFile(path);
+                }catch(Throwable ex){captureFailure.compareAndSet(null,ex);}
+            });
+        }catch(RuntimeException ex){
+            image.close();throw new IllegalStateException("Framebuffer evidence queue saturated",ex);
+        }
+    }
+
     private static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 
     /** Separate optional API linkage, loaded only by the explicitly enabled probe. */

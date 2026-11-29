@@ -20,10 +20,10 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 /** Uses local vanilla player skins; no account lookup or network skin download. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerModel<CityNpc>> {
-    private static java.util.UUID lastCosmetic;
-    private static long cosmeticFrames;
-    static long cosmeticFrames(){return cosmeticFrames;}
-    static java.util.UUID lastCosmetic(){return lastCosmetic;}
+    private static java.util.UUID watchedCosmetic;
+    private static long watchedFrames;
+    static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;}
+    static long watchedFrames(){return watchedFrames;}
     public CityNpcRenderer(EntityRendererProvider.Context c){
         super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
         addLayer(new CosmeticLayer(this));
@@ -44,7 +44,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             pose.pushPose();
             try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
             finally{pose.popPose();}
-            if(drawn){cosmeticFrames++;lastCosmetic=actor.getUUID();}
+            if(drawn&&watchedCosmetic!=null&&watchedCosmetic.equals(actor.getUUID()))watchedFrames++;
         }
     }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){

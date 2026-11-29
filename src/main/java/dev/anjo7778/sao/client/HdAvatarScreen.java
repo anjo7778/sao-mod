@@ -358,7 +358,7 @@ public final class HdAvatarScreen extends Screen {
         if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
         if(tab==2){
             int note=skinStep?optionY+4*(r+2)+8:l.bottom()-23;
-            text(g,"PNG · square · multiples of 64",x,note,w,MUTED);
+            text(g,"Square PNG / 64n",x,note,w,MUTED);
             text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);
         }
         if(tab==3||tab==4){
@@ -368,8 +368,8 @@ public final class HdAvatarScreen extends Screen {
         }
         if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";
-        text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-33,width-2*l.margin(),GOLD);
-        text(g,status,l.margin(),height-24-1,width-2*l.margin(),MUTED);
+        text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-42,width-2*l.margin(),GOLD);
+        text(g,status,l.margin(),height-31,width-2*l.margin(),MUTED);
         super.render(g,mx,my,partial);
     }
     @Override public void onClose(){

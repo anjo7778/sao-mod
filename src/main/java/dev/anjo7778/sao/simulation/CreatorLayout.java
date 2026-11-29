@@ -10,7 +10,7 @@ public record CreatorLayout(int width,int height,int margin,int top,int bottom,
         int nav=Math.max(64,Math.min(124,available*18/100));
         int options=Math.max(105,Math.min(252,available*35/100));
         int stage=Math.max(20,available-nav-options);
-        int top=31,bottom=Math.max(top+28,h-35);
+        int top=31,bottom=Math.max(top+28,h-44);
         int row=Math.max(10,Math.min(23,(bottom-top-28)/7-2));
         return new CreatorLayout(w,h,margin,top,bottom,margin,nav,margin+nav+gap,stage,
             margin+nav+gap+stage+gap,options,row);

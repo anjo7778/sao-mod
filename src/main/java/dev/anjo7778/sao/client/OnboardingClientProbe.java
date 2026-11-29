@@ -44,9 +44,17 @@ public final class OnboardingClientProbe {
     private static java.util.UUID npcId;
     private static net.minecraft.world.phys.Vec3 returnPosition;
     private static float returnYaw,returnPitch;
-    private static long npcFrames;
+    private static long npcFrames,lastPostNpcFrames;
+    private static boolean npcWasNoAi;
+    private static net.minecraft.client.CameraType returnCamera;
     @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
+        long frames=CityNpcRenderer.watchedFrames();
+        boolean watchedDrawn=frames>lastPostNpcFrames;
+        lastPostNpcFrames=frames;
         var c=Minecraft.getInstance();if(capturePending!=null&&c.screen==captureScreen){
+            // The chosen NPC must have actually submitted geometry in the
+            // just-rendered framebuffer, not simply have drawn sometime earlier.
+            if("08-npc-closeup".equals(capturePending)&&!watchedDrawn)return;
             capture(c,capturePending);captureDone=capturePending;capturePending=null;
         }
     }
@@ -211,10 +219,13 @@ public final class OnboardingClientProbe {
             }
             case 15->{
                 if(c.screen!=null||ticks<15)return;
+                returnCamera=c.options.getCameraType();c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
                 action(c,p->{
                     var level=p.serverLevel();
                     var nearby=level.getEntitiesOfClass(dev.anjo7778.sao.entity.CityNpc.class,p.getBoundingBox().inflate(50),
-                        n->n.isAlive()&&n.appearance().hasGeometry()&&CityRules.isCity(level,n.getBlockX(),n.getBlockZ()));
+                        n->n.isAlive()&&!n.isInvisible()&&n.appearance().hasGeometry()
+                            &&n.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty()
+                            &&CityRules.isCity(level,n.getBlockX(),n.getBlockZ()));
                     nearby.sort(java.util.Comparator.comparingDouble(p::distanceToSqr));
                     for(var npc:nearby){
                         for(int[] offset:new int[][]{{0,3},{3,0},{0,-3},{-3,0},{3,3},{-3,-3}}){
@@ -229,22 +240,45 @@ public final class OnboardingClientProbe {
                             double dx=npc.getX()-eye.x,dz=npc.getZ()-eye.z;
                             float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
                             require(p.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+.5,java.util.Set.of(),yaw,0),"Real safe close-up view");
-                            npcId=npc.getUUID();return;
+                            npcId=npc.getUUID();
+                            // Pause this naturally spawned actor only for the
+                            // disposable close-up. Restore its AI before saving.
+                            npcWasNoAi=npc.isNoAi();npc.setNoAi(true);
+                            npc.getNavigation().stop();npc.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                            LOG.info("SAO_NPC_CLOSEUP_TARGET {} appearance={} distance={}",npcId,npc.appearance(),npc.distanceTo(p));
+                            return;
                         }
                     }
                     throw new IllegalStateException("No naturally projected cosmetic NPC with a safe close-up view");
-                });npcFrames=CityNpcRenderer.cosmeticFrames();next();
+                });next();
             }
             case 16->{
-                if(ticks<20)return;
+                if(ticks==1){
+                    CityNpcRenderer.watchCosmetic(npcId);lastPostNpcFrames=0;npcFrames=0;
+                }
                 var npc=java.util.stream.StreamSupport.stream(c.level.entitiesForRendering().spliterator(),false)
                     .filter(e->e instanceof dev.anjo7778.sao.entity.CityNpc&&e.getUUID().equals(npcId)).findFirst().orElse(null);
-                if(npc==null||npc.distanceTo(c.player)>9)return;
+                if(npc==null||npc.distanceTo(c.player)>9){
+                    if(ticks%40==0)LOG.info("SAO_NPC_CLOSEUP_WAIT target={} clientPresent={} distance={}",npcId,npc!=null,npc==null?-1:npc.distanceTo(c.player));
+                    return;
+                }
                 double dx=npc.getX()-c.player.getX(),dz=npc.getZ()-c.player.getZ();
-                c.player.setYRot((float)(Math.toDegrees(Math.atan2(dz,dx))-90));c.player.setXRot(0);
-                if(CityNpcRenderer.cosmeticFrames()<=npcFrames||!npcId.equals(CityNpcRenderer.lastCosmetic()))return;
+                double dy=npc.getY()+npc.getBbHeight()*.62-c.player.getEyeY();
+                float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
+                float pitch=(float)-Math.toDegrees(Math.atan2(dy,Math.hypot(dx,dz)));
+                c.player.setYRot(yaw);c.player.yRotO=yaw;c.player.setXRot(pitch);c.player.xRotO=pitch;
+                if(ticks<12)return;
+                if(CityNpcRenderer.watchedFrames()<=npcFrames){
+                    if(ticks%40==0)LOG.info("SAO_NPC_CLOSEUP_WAIT target={} appearance={} watchedFrames={}",npcId,((dev.anjo7778.sao.entity.CityNpc)npc).appearance(),CityNpcRenderer.watchedFrames());
+                    return;
+                }
                 if(!captured(c,"08-npc-closeup"))return;
+                LOG.info("SAO_NPC_CLOSEUP_RENDERED_OK {} frames={}",npcId,CityNpcRenderer.watchedFrames());
+                CityNpcRenderer.watchCosmetic(null);c.options.setCameraType(returnCamera);
                 action(c,p->{
+                    var actor=p.serverLevel().getEntity(npcId);
+                    require(actor instanceof dev.anjo7778.sao.entity.CityNpc,"Watched natural NPC still exists");
+                    ((dev.anjo7778.sao.entity.CityNpc)actor).setNoAi(npcWasNoAi);
                     require(p.teleportTo(p.serverLevel(),returnPosition.x,returnPosition.y,returnPosition.z,java.util.Set.of(),returnYaw,returnPitch),"Return from disposable close-up");
                     verifyKit(p);
                 });next();
