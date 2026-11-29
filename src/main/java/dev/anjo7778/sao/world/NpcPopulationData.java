@@ -160,6 +160,8 @@ public final class NpcPopulationData extends SavedData {
         if(spareBlades.getOrDefault(profile.id(),List.of()).size()>=MAX_SPARE_BLADES)return false;
         if(NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition()))return true;
         return wallet(profile).col()-price>=NpcEquipmentChoice.reserve(profile.ambition())
+            &&(dev.anjo7778.sao.item.NativeSteelSword.quality(candidate).ordinal()<=dev.anjo7778.sao.item.NativeSteelSword.quality(owned).ordinal()
+                ||NpcGearRules.enchantmentWeight(candidate)>NpcGearRules.enchantmentWeight(owned)||dev.anjo7778.sao.item.GearIdentity.rarity(candidate).ordinal()>dev.anjo7778.sao.item.GearIdentity.rarity(owned).ordinal())
             &&bladePotential(candidate)>bladePotential(owned)+3;
     }
     public List<net.minecraft.world.item.ItemStack> spareBlades(UUID id){return spareBlades.getOrDefault(id,List.of()).stream().map(net.minecraft.world.item.ItemStack::copy).toList();}
@@ -213,12 +215,12 @@ public final class NpcPopulationData extends SavedData {
             &&(shield(profile).isEmpty()||shieldValue(stack)>shieldValue(shield(profile))+2);
     }
     /** Only the actual successful SAO block consumes shield durability. */
-    public boolean wearShield(Profile profile,ItemStack expected,int amount){
+    public boolean wearShield(Profile profile,ItemStack expected,int amount,net.minecraft.server.level.ServerLevel level){
         var bag=extraGear.get(profile.id());
         if(amount<1||bag==null||!usableShield(expected)||!ItemStack.matches(shield(profile),expected))return false;
         for(int i=0;i<bag.size();i++)if(ItemStack.matches(bag.get(i),expected)){
-            var after=expected.copy();after.setDamageValue(Math.min(after.getMaxDamage(),after.getDamageValue()+amount));
-            if(after.getDamageValue()>=after.getMaxDamage())bag.remove(i);else bag.set(i,after);
+            var after=expected.copy();after.hurtAndBreak(amount,level,null,item->{});
+            if(after.isEmpty()||after.getDamageValue()>=after.getMaxDamage())bag.remove(i);else bag.set(i,after);
             setDirty();return true;
         }
         return false;
@@ -261,7 +263,7 @@ public final class NpcPopulationData extends SavedData {
         if(bag.size()>=MAX_EXTRA_GEAR)return false;
         bag.add(stack.copy());return creditedLoot(id);
     }
-    private static double bladePotential(ItemStack s){
+    static double bladePotential(ItemStack s){
         return s.isEmpty()?0:20+4*dev.anjo7778.sao.item.NativeSteelSword.quality(s).ordinal()+NpcGearRules.enchantmentWeight(s)*1.5+dev.anjo7778.sao.item.GearIdentity.rarity(s).ordinal();
     }
     private static double bladeValue(ItemStack s){
@@ -422,11 +424,13 @@ public final class NpcPopulationData extends SavedData {
         // General equipment readiness is a separate service; never silently reset it here.
         setDirty();return true;
     }
-    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held){
+    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held){return wearBlade(id,held,null);}
+    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held,net.minecraft.server.level.ServerLevel level){
         var stack=blades.get(id);
         if(stack==null||!net.minecraft.world.item.ItemStack.matches(stack,held))return false;
-        var next=stack.copy();next.setDamageValue(next.getDamageValue()+1);
-        if(next.getDamageValue()>=next.getMaxDamage()){
+        var next=stack.copy();
+        if(level==null)next.setDamageValue(next.getDamageValue()+1);else next.hurtAndBreak(1,level,null,item->{});
+        if(next.isEmpty()||next.getDamageValue()>=next.getMaxDamage()){
             blades.remove(id);
             var spares=spareBlades.get(id);
             if(spares!=null&&!spares.isEmpty()){
@@ -902,6 +906,11 @@ public final class NpcPopulationData extends SavedData {
                 ||hunt.active()&&hunt.floor()!=p.currentFloor())throw new IllegalArgumentException("Invalid hunt floor");
             hunts.put(p.id(),hunt);
             if(hunt.active()&&quarryClaims.put(hunt.quarry(),p.id())!=null)throw new IllegalArgumentException("Duplicate active quarry");
+        }
+        if(p.occupation()==Occupation.ADVENTURER){
+            long ownedCount=(blade(p.id()).isEmpty()?0:1)+spareBlades.getOrDefault(p.id(),List.of()).size()+spareArmor.getOrDefault(p.id(),List.of()).size()+extraGear.getOrDefault(p.id(),List.of()).size();
+            var armor=ownedArmor.get(p.id());if(armor!=null)ownedCount+=armor.size();
+            if(ownedCount>gearAcquisitions(p))throw new IllegalArgumentException("Gear exceeds recorded acquisitions");
         }
         if(b.contains("sold",Tag.TAG_INT)){
             var service=AdventurerMarket.forRole(p.occupation());
