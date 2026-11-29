@@ -49,6 +49,7 @@ final class StudioTextures {
         try{render.run();}finally{preview=prior;}
     }
     static String status(){return status;}
+    static List<ResourceLocation> textureIds(){return List.copyOf(allocated);}
     static void testBlink(){force=12;}
     static void stopTestBlink(){force=0;}
     static void clear(Minecraft c){
@@ -92,7 +93,7 @@ final class StudioTextures {
     private static ResourceLocation make(Minecraft c,NativeImage src,Grade grade,StudioFacePaint.Plan plan,float amount){
         NativeImage image=StudioFacePaint.paint(src,grade,plan,amount);DynamicTexture tex=null;
         try{
-            tex=new DynamicTexture(image);image=null;
+            tex=new StudioPbrSkinTexture(image);image=null;
             var id=ResourceLocation.fromNamespaceAndPath("sao","avatar/studio/"+(++serial));
             c.getTextureManager().register(id,tex);allocated.add(id);tex=null;return id;
         }finally{if(image!=null)image.close();if(tex!=null)tex.close();}

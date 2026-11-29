@@ -105,6 +105,19 @@ public final class AvatarProfileChecks {
         Arrays.fill(normal,0xffeb80b8);map=new StudioMaterial.Maps(new StudioMaterial.Atlas(64,source),new StudioMaterial.Atlas(64,normal),null);
         var norm=map.at(surface,rect,22/64f,25/64f);require(norm.x()>.2f&&norm.z()>.5f&&!norm.flat());
         require(map.at(surface.toggle(),rect,22/64f,25/64f).flat());
+        // Studio XYZ normal and roughness/metal/micro map conversion to
+        // real LabPBR 1.3 channel assignments, without invented AO/height.
+        int[] material=new int[64*64];Arrays.fill(material,0xff80ff40);
+        var labMaps=new StudioMaterial.Maps(new StudioMaterial.Atlas(64,source),new StudioMaterial.Atlas(64,normal),new StudioMaterial.Atlas(64,material));
+        var labSettings=new StudioMaterial.Settings(true,1,.5f,0,1);
+        var lab=StudioMaterial.labPbr(labMaps,labSettings,false,true);
+        int ln=lab.normal(22,25),ls=lab.specular(22,25);
+        require((ln&255)>128&&(ln>>>16&255)==255&&(ln>>>24)==255);
+        require((ls>>>8&255)==255&&(ls&255)>=126&&(ls&255)<=128&&(ls>>>24)==255);
+        require(lab.normal(12,12)==0xffff8080&&lab.specular(12,12)==0xff000a00);
+        require(lab.normal(63,0)==0xffff8080&&lab.rgbaBytes()==32768);
+        var disabledLab=StudioMaterial.labPbr(labMaps,labSettings.toggle(),false,false);
+        require(disabledLab.normal(22,25)==0xffff8080&&disabledLab.specular(22,25)==0xff000a00);
         var posed=StudioDrape.hair(new StudioShape.Point(4,-7.6f,2),1.4f,1.2f,new StudioMotion.Frame(1,1));
         require(Math.abs(posed.y()+7.6f)<.00001f&&Math.abs(posed.z()-2)<.00001f);
         var hairRest=new StudioShape.Point(-4,0,4);var hairStill=new StudioMotion.Frame(0,0);

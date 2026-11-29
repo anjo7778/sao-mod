@@ -412,7 +412,7 @@ public final class HdAvatarScreen extends Screen {
         }
         if(tab==6){
             text(g,String.format(java.util.Locale.ROOT,"Chest %.2f / waist %.2f",draft.studio().shape().chest(),draft.studio().shape().waist()),x,l.bottom()-22,w,MUTED);
-            text(g,StudioTextures.status(),x,l.bottom()-12,w,MUTED);
+            text(g,draft.studio().surface().enabled()?StudioIrisMaterials.status():StudioTextures.status(),x,l.bottom()-12,w,MUTED);
         }
         if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";

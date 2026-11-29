@@ -152,7 +152,7 @@ public final class HdAvatarSkins {
             if(!face||!body)throw new IOException("Missing base face or torso; use a correctly UV-mapped Minecraft skin");
             var relief=SkinReliefRenderer.prepare(image,selected==PlayerSkin.Model.SLIM);
             var preparedMaps=StudioMaps.prepare(image,maps);
-            candidate=new DynamicTexture(image);
+            candidate=new StudioPbrSkinTexture(image);
             image=null; // owned by DynamicTexture
             c.getTextureManager().register(id,candidate);registered=true;
             if(save)persist(path(c),bytes,selected,maps);

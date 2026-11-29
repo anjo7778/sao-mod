@@ -60,6 +60,49 @@ public final class StudioMaterial {
             return unit(-k*dx,-k*dy,1);
         }
     }
+    /** LabPBR 1.3 normal/specular maps in NativeImage ABGR order. The
+     * original studio's third normal channel is Z, not AO. We deliberately
+     * provide neutral AO/height and emission when none was authored. */
+    public static final class LabPbr {
+        private final int size;private final int[] normals,specular;
+        private LabPbr(int size,int[] normals,int[] specular){this.size=size;this.normals=normals;this.specular=specular;}
+        public int size(){return size;}
+        public int normal(int x,int y){return normals[y*size+x];}
+        public int specular(int x,int y){return specular[y*size+x];}
+        public long rgbaBytes(){return 8L*size*size;}
+    }
+    private static float clamp01(float n){return Math.max(0,Math.min(1,n));}
+    private static int channel(float n){return Math.max(0,Math.min(255,Math.round(n)));}
+    private static int abgr(int r,int g,int b,int a){return a<<24|b<<16|g<<8|r;}
+    private static int signedChannel(float n){return channel(128+127*n);}
+    /** Generate once per appearance change, not while rendering. Nearest
+     * sampling and per-face clamping keep slim UV islands and cutouts safe. */
+    public static LabPbr labPbr(Maps maps,Settings settings,boolean slim,boolean protectFace){
+        Objects.requireNonNull(maps);Objects.requireNonNull(settings);
+        int size=maps.source.size;int[] normal=new int[size*size],specular=new int[size*size];
+        Arrays.fill(normal,0xffff8080);Arrays.fill(specular,0xff000a00);
+        if(!settings.enabled)return new LabPbr(size,normal,specular);
+        for(Rect face:slim?SLIM:WIDE){
+            int x0=Math.round(face.u0*size),x1=Math.round(face.u1*size),y0=Math.round(face.v0*size),y1=Math.round(face.v1*size);
+            for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
+                float u=(x+.5f)/size,v=(y+.5f)/size;
+                if(alpha(maps.source.sample(face,u,v))<128||protectFace&&face.face)continue;
+                Normal n=maps.at(settings,face,u,v);
+                normal[y*size+x]=abgr(signedChannel(n.x),signedChannel(n.y),255,255);
+                int material=maps.material==null?0:maps.material.sample(face,u,v);
+                float roughness=alpha(material)>=128?red(material)/255f:.84f;
+                float metallic=alpha(material)>=128?green(material)/255f*settings.metal:0;
+                roughness=clamp01(roughness+settings.roughBias);
+                // LabPBR smoothness is perceptual. Use a binary conductor
+                // choice (255 = albedo-tinted metal) rather than invalid
+                // intermediate reserved metal IDs.
+                int smooth=channel(255*(1-(float)Math.sqrt(roughness)));
+                int reflectance=metallic>=.5f?255:10;
+                specular[y*size+x]=abgr(smooth,reflectance,0,255);
+            }
+        }
+        return new LabPbr(size,normal,specular);
+    }
     private static final List<Rect> WIDE=atlas(false),SLIM=atlas(true);
     private StudioMaterial(){}
     private static int red(int c){return c&255;}private static int green(int c){return c>>>8&255;}

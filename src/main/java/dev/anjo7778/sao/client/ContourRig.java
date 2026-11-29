@@ -48,7 +48,7 @@ public final class ContourRig {
         var appearance=AvatarLooks.forActor(actor);var style=appearance.studio().shape();
         var maps=npc?entry.maps():HdAvatarSkins.surfaceMaps();var settings=appearance.studio().surface();
         boolean slim=npc?entry.slim():HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM;
-        NativeSurfaceDetail.Context detail=settings.enabled()&&settings.strength()>0&&maps!=null
+        NativeSurfaceDetail.Context detail=settings.enabled()&&settings.strength()>0&&maps!=null&&(npc||!StudioIrisMaterials.shaderMapped(c))
             ?new NativeSurfaceDetail.Context(maps,settings,slim,appearance.studio().eyes().enabled()):null;
         if(!style.enabled()&&detail==null)return;
         if(!npc&&c.screen==null&&c.options.getCameraType().isFirstPerson())return;

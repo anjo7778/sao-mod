@@ -276,7 +276,7 @@ public final class EpicContourMesh {
         var appearance=AvatarLooks.current();Shape shape=appearance.studio().shape();
         var settings=appearance.studio().surface();
         boolean slim=actor.getSkin().model()==PlayerSkin.Model.SLIM;
-        var maps=settings.enabled()&&settings.strength()>0&&SkinReliefRenderer.near(actor)?HdAvatarSkins.surfaceMaps():null;
+        var maps=settings.enabled()&&settings.strength()>0&&SkinReliefRenderer.near(actor)&&!StudioIrisMaterials.shaderMapped(net.minecraft.client.Minecraft.getInstance())?HdAvatarSkins.surfaceMaps():null;
         boolean preserveFace=appearance.studio().eyes().enabled();
         if((!shape.enabled()&&maps==null)||failedGeneration==SkinReliefRenderer.generation())return false;
         if(mesh!=(actor.getSkin().model()==PlayerSkin.Model.SLIM?Meshes.ALEX:Meshes.BIPED).get())return false;
