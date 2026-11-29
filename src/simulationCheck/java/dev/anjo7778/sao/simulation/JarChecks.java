@@ -21,7 +21,7 @@ public final class JarChecks {
             }
             for(var entry:java.util.Collections.list(jar.entries())){
                 String name=entry.getName();
-                if(name.matches(".*(?:ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe)(?:\\$.*)?\\.class"))
+                if(name.matches(".*(?:ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe)(?:\\$.*)?\\.class"))
                     throw new AssertionError("Privileged development fixture present in release JAR: "+name);
             }
         }

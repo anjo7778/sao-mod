@@ -109,6 +109,12 @@ neoForge {
             systemProperty 'sao.expansionPhase', providers.gradleProperty('expansionPhase').getOrElse('off')
         }
 
+        onboardingProbe {
+            client()
+            gameDirectory = project.file('run-onboarding')
+            systemProperty 'sao.onboardingPhase', providers.gradleProperty('onboardingPhase').getOrElse('off')
+        }
+
         expansionTravelProbe {
             client()
             gameDirectory = project.file('run-expansion-travel')
@@ -542,3 +548,6 @@ tasks.register('verifyAvatarProfile', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.AvatarProfileChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyAvatarProfile') }
+
+// Privileged disposable onboarding client fixture never ships.
+tasks.named('jar') { exclude('**/OnboardingClientProbe*.class') }

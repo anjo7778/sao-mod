@@ -18,6 +18,7 @@ public final class CharacterIdentityScreen extends Screen {
     private String typed="",status="Choose your character identity.";
     private boolean requested,confirmed,waiting,starting,eligible,claimed;
     private int waitTicks;
+    private ProfileNetwork.IdentitySnapshot beforeStart;
     public CharacterIdentityScreen(Screen parent){super(Component.literal("Aincrad | Character identity"));this.parent=parent;}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int x,int y,float partial){}
@@ -44,7 +45,7 @@ public final class CharacterIdentityScreen extends Screen {
     private void confirm(){
         if(confirmed){
             if(!eligible||claimed)return;
-            starting=true;waiting=true;waitTicks=0;status="Entering Aincrad...";setControls();ProfileNetwork.beginAdventure();return;
+            beforeStart=ProfileNetwork.identitySnapshot();starting=true;waiting=true;waitTicks=0;status="Entering Aincrad...";setControls();ProfileNetwork.beginAdventure();return;
         }
         try{
             var proposed=new CharacterIdentity(name.getValue(),starter);
@@ -61,8 +62,8 @@ public final class CharacterIdentityScreen extends Screen {
                 starter=Starter.byId(s.starter());cycle.setMessage(Component.literal(starter.label));
                 status=eligible&&!claimed?"Identity saved. Ready to Link Start.":claimed?"Adventure already started.":"Identity saved. No items granted.";
             }
-            if(starting&&claimed){starting=false;waiting=false; minecraft.setScreen(new LinkStartScreen());return;}
-            if(starting&&("NO_SPACE".equals(s.result())||"INELIGIBLE".equals(s.result())||"IDENTITY_REQUIRED".equals(s.result()))){
+            if(starting&&s!=beforeStart&&claimed){starting=false;waiting=false; minecraft.setScreen(new LinkStartScreen());return;}
+            if(starting&&s!=beforeStart&&("NO_SPACE".equals(s.result())||"INELIGIBLE".equals(s.result())||"IDENTITY_REQUIRED".equals(s.result()))){
                 starting=false;waiting=false;status="NO_SPACE".equals(s.result())?"Free 4–5 inventory slots and retry.":"Return to the safe capital in survival.";
             }
             setControls();
