@@ -322,9 +322,9 @@ public final class OnboardingClientProbe {
                 LOG.info("SAO_NPC_CLOSEUP_RENDERED_OK {} frames={}",npcId,CityNpcRenderer.watchedFrames());
                 CityNpcRenderer.watchCosmetic(null);c.options.setCameraType(returnCamera);c.options.hideGui=previousHudHidden;
                 action(c,p->{
-                    var actor=p.serverLevel().getEntity(npcId);
-                    require(actor instanceof dev.anjo7778.sao.entity.CityNpc,"Watched natural NPC still exists");
-                    var restored=(dev.anjo7778.sao.entity.CityNpc)actor;
+                    var serverActor=p.serverLevel().getEntity(npcId);
+                    require(serverActor instanceof dev.anjo7778.sao.entity.CityNpc,"Watched natural NPC still exists");
+                    var restored=(dev.anjo7778.sao.entity.CityNpc)serverActor;
                     restored.setYRot(npcYaw);restored.setXRot(npcPitch);restored.yBodyRot=npcBodyYaw;restored.setYHeadRot(npcHeadYaw);restored.setNoAi(npcWasNoAi);
                     require(p.teleportTo(p.serverLevel(),returnPosition.x,returnPosition.y,returnPosition.z,java.util.Set.of(),returnYaw,returnPitch),"Return from disposable close-up");
                     verifyKit(p);
