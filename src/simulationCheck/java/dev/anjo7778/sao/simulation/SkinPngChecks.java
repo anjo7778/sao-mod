@@ -7,9 +7,12 @@ public final class SkinPngChecks {
     }
     private static void reject(byte[] b){try{SkinPngRules.dimension(b);}catch(IllegalArgumentException ex){return;}throw new AssertionError("Invalid header accepted");}
     public static void main(String[] args){
-        for(int n:new int[]{64,128,256,512,1024})if(SkinPngRules.dimension(header(n,n))!=n)throw new AssertionError("Valid dimensions");
-        for(int n:new int[]{-1,0,32,1254,2048,Integer.MAX_VALUE})reject(header(n,n));
-        reject(header(256,128));reject(new byte[33]);reject(new byte[SkinPngRules.MAX_BYTES+1]);
+        for(int n=64;n<=8192;n+=64)if(SkinPngRules.dimension(header(n,n))!=n)throw new AssertionError("Valid dimensions "+n);
+        if(SkinPngRules.rgbaBytes(8192)!=268435456L)throw new AssertionError("Exact 8K decoded budget");
+        for(int n=64;n<=1024;n+=64)if(SkinPngRules.npcDimension(header(n,n))!=n)throw new AssertionError("NPC dimensions");
+        try{SkinPngRules.npcDimension(header(2048,2048));throw new AssertionError("NPC budget bypass");}catch(IllegalArgumentException expected){}
+        for(int n:new int[]{-1,0,32,1254,8191,8256,16384,Integer.MAX_VALUE})reject(header(n,n));
+        reject(header(256,128));reject(new byte[33]);try{SkinPngRules.validateLength((long)SkinPngRules.MAX_BYTES+1,SkinPngRules.MAX_BYTES);throw new AssertionError("Oversize length accepted");}catch(IllegalArgumentException expected){}
         System.out.println("PASS: bounded HD skin PNG preflight");
     }
 }

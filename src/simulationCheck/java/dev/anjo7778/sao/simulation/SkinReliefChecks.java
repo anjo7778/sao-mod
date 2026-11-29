@@ -4,7 +4,7 @@ import dev.anjo7778.sao.simulation.SkinReliefMesh.*;
 public final class SkinReliefChecks {
     static void require(boolean b,String s){if(!b)throw new AssertionError(s);}
     public static void main(String[] args){
-        for(int size:new int[]{64,128,256,512,1024})for(boolean slim:new boolean[]{false,true}){
+        for(int size:new int[]{64,128,192,256,320,448,512,768,960,1024,1088,2048})for(boolean slim:new boolean[]{false,true}){
             var empty=SkinReliefMesh.build(size,slim,2,(x,y)->0);
             require(empty.values().stream().allMatch(List::isEmpty),"transparent overlay is empty");
             var solid=SkinReliefMesh.build(size,slim,2,(x,y)->255);
@@ -17,6 +17,15 @@ public final class SkinReliefChecks {
             for(Part p:Part.values())require(cut.get(p).stream().anyMatch(Patch::wall),"alpha edges "+p);
             for(Part p:Part.values())for(Patch q:cut.get(p))if(q.wall())
                 require(((int)(q.sampleU()*size)/(size/64)+(int)(q.sampleV()*size)/(size/64))%2==0,"edge samples opaque texels");
+        }
+        // Check exact non-power-of-two UV boundary coverage and full 8K relief input.
+        for(int size:new int[]{192,320,448,1088,8128,8192}){
+            int scale=size/64;
+            var full=SkinReliefMesh.build(size,false,4,(x,y)->x>=40*scale&&x<48*scale&&y>=8*scale&&y<16*scale?255:0);
+            var front=full.get(Part.HAT).stream().filter(q->!q.wall()).toList();
+            require(front.size()==1,"One exact front for odd and 8K scales "+size);
+            var f=front.getFirst();require(f.u0()==40/64f&&f.u1()==48/64f&&f.v0()==8/64f&&f.v1()==16/64f,"No UV shift "+size);
+            for(var wall:full.get(Part.HAT))if(wall.wall())require(wall.sampleU()>=40/64f&&wall.sampleU()<48/64f&&wall.sampleV()>=8/64f&&wall.sampleV()<16/64f,"Wall source remains in correct face");
         }
         var fine=SkinReliefMesh.build(1024,false,4,(x,y)->x>=40*16&&x<40*16+4&&y>=8*16&&y<8*16+4?255:0);
         require(!fine.get(Part.HAT).isEmpty(),"Quarter-pixel HD detail");

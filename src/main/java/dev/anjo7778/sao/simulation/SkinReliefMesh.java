@@ -31,27 +31,32 @@ public final class SkinReliefMesh {
             new Rect(x+d+w,y+d,d,h),new Rect(x+2*d+w,y+d,w,h));
     }
     public static EnumMap<Part,List<Patch>> build(int size,boolean slim,int density,Alpha alpha){
-        if(size<64||size>1024||size%64!=0||(density!=1&&density!=2&&density!=4))throw new IllegalArgumentException("Invalid relief resolution");
-        density=Math.min(density,size/64);
+        if(!SkinPngRules.validSize(size,SkinPngRules.MAX_SIZE)||(density!=1&&density!=2&&density!=4))throw new IllegalArgumentException("Invalid relief resolution");
+        int scale=size/64;density=Math.min(density,scale);
         var result=new EnumMap<Part,List<Patch>>(Part.class);
         for(Part part:Part.values()){
             List<Patch> out=new ArrayList<>();
             for(Rect face:faces(part,slim)){
-                int w=face.w*density,h=face.h*density,step=size/(64*density);
+                int w=face.w*density,h=face.h*density;
+                // Partition each vanilla UV pixel exactly, including odd scales.
+                // Integer pixel boundaries avoid seams or sampling adjacent atlas faces.
                 boolean[][] cells=new boolean[h][w],done=new boolean[h][w];
                 float[][] sampleU=new float[h][w],sampleV=new float[h][w];
                 for(int j=0;j<h;j++)for(int i=0;i<w;i++){
-                    int px=(face.x*density+i)*step,py=(face.y*density+j)*step;
-                    int coverage=0,best=Integer.MAX_VALUE;float center=(step-1)*.5f;
-                    for(int v=0;v<step;v++)for(int u=0;u<step;u++)if(alpha.at(px+u,py+v)>=128){
-                        coverage++;int distance=(int)(4*((u-center)*(u-center)+(v-center)*(v-center)));
+                    int px=face.x*scale+i*scale/density,py=face.y*scale+j*scale/density;
+                    int sx=face.x*scale+(i+1)*scale/density-px,sy=face.y*scale+(j+1)*scale/density-py;
+                    int coverage=0,best=Integer.MAX_VALUE;float centerX=(sx-1)*.5f,centerY=(sy-1)*.5f;
+                    for(int v=0;v<sy;v++)for(int u=0;u<sx;u++)if(alpha.at(px+u,py+v)>=128){
+                        coverage++;int distance=(int)(4*((u-centerX)*(u-centerX)+(v-centerY)*(v-centerY)));
                         if(distance<best){best=distance;sampleU[j][i]=(px+u+.5f)/size;sampleV[j][i]=(py+v+.5f)/size;}
                     }
                     // Tiny alpha flecks remain in the original full-resolution texture,
                     // but never create a disproportionately thick disconnected relief wall.
-                    cells[j][i]=coverage>=Math.max(1,(step*step+3)/4);
+                    cells[j][i]=coverage>=Math.max(1,(sx*sy+3)/4);
                 }
-                float unit=1f/(64*density),u0=face.x/64f,v0=face.y/64f;
+                float[] u=new float[w+1],v=new float[h+1];
+                for(int i=0;i<=w;i++)u[i]=(face.x*scale+i*scale/density)/(float)size;
+                for(int j=0;j<=h;j++)v[j]=(face.y*scale+j*scale/density)/(float)size;
                 // Greedy rectangular fronts preserve all original image UVs.
                 for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(cells[j][i]&&!done[j][i]){
                     int end=i+1;while(end<w&&cells[j][end]&&!done[j][end])end++;
@@ -60,12 +65,12 @@ public final class SkinReliefMesh {
                         for(int k=i;k<end;k++)if(!cells[bottom][k]||done[bottom][k])break outer;
                         bottom++;
                     }
-                    for(int v=j;v<bottom;v++)Arrays.fill(done[v],i,end,true);
-                    out.add(new Patch(u0+i*unit,v0+j*unit,u0+end*unit,v0+bottom*unit,false,0,0));
+                    for(int yy=j;yy<bottom;yy++)Arrays.fill(done[yy],i,end,true);
+                    out.add(new Patch(u[i],v[j],u[end],v[bottom],false,0,0));
                 }
                 // Only the silhouette and transparent cutout edges acquire side walls.
                 for(int j=0;j<h;j++)for(int i=0;i<w;i++)if(cells[j][i]){
-                    float a=u0+i*unit,b=v0+j*unit,c=a+unit,d=b+unit,cu=sampleU[j][i],cv=sampleV[j][i];
+                    float a=u[i],b=v[j],c=u[i+1],d=v[j+1],cu=sampleU[j][i],cv=sampleV[j][i];
                     if(i==0||!cells[j][i-1])out.add(new Patch(a,b,a,d,true,cu,cv));
                     if(i==w-1||!cells[j][i+1])out.add(new Patch(c,d,c,b,true,cu,cv));
                     if(j==0||!cells[j-1][i])out.add(new Patch(c,b,a,b,true,cu,cv));

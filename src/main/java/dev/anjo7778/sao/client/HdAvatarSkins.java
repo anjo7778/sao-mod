@@ -17,7 +17,7 @@ import org.slf4j.Logger;
 
 /** Local singleplayer cosmetic only. No account skin modifications, packets,
  * remote assets, texture allocation or filesystem I/O from render callbacks.
- * One active RGBA texture (at most 4 MiB decoded) plus a bounded import candidate. */
+ * One active full-resolution RGBA texture (at most 256 MiB decoded) plus a bounded import candidate. */
 public final class HdAvatarSkins {
     private static final Logger LOG=LogUtils.getLogger();
     private static final int MAGIC=0x53414f01;
@@ -62,8 +62,8 @@ public final class HdAvatarSkins {
             boolean slim=in.readBoolean();
             int len=in.readInt();
             if(len<33||len>SkinPngRules.MAX_BYTES)throw new IOException("Invalid saved skin size");
-            byte[] bytes=in.readNBytes(len);
-            if(bytes.length!=len||in.read()!=-1)throw new IOException("Truncated or oversized avatar");
+            byte[] bytes=new byte[len];in.readFully(bytes);
+            if(in.read()!=-1)throw new IOException("Oversized avatar");
             install(c,bytes,slim?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
         }catch(Exception ex){LOG.warn("Invalid saved SAO avatar; retaining normal skin",ex);}
     }
@@ -71,20 +71,19 @@ public final class HdAvatarSkins {
         if(!allowed(c))throw new IOException("Open an Aincrad singleplayer world first");
         if(!Files.isRegularFile(file)||!file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
             throw new IOException("Select a PNG skin");
-        byte[] bytes;
-        try(var in=Files.newInputStream(file)){bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);}
+        byte[] bytes=readPng(file);
         sync(c);install(c,bytes,selected,true);
     }
     /** Staged import: upload one validated candidate, leave the saved PNG unchanged. */
     static void previewImport(Minecraft c,Path file,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c)||!Files.isRegularFile(file)||!file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
             throw new IOException("Select a PNG skin in Aincrad");
-        byte[] bytes;try(var in=Files.newInputStream(file)){bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);}
+        byte[] bytes=readPng(file);
         sync(c);install(c,bytes,selected,false);
     }
     static void previewModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active avatar");
-        sync(c);if(current!=null&&selected!=model)install(c,current,selected,false);
+        sync(c);changeActiveModel(c,selected,false);
     }
     static void previewAccount(Minecraft c)throws IOException{
         if(!allowed(c))throw new IOException("No active avatar");
@@ -96,14 +95,32 @@ public final class HdAvatarSkins {
     }
     public static void changeModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
-        if(current!=null&&selected!=model)install(c,current,selected,true);
+        sync(c);changeActiveModel(c,selected,true);
     }
     public static void reset(Minecraft c)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
         Files.deleteIfExists(path(c));release(c);activePath=path(c);
     }
+    private static byte[] readPng(Path file)throws IOException{
+        long length=Files.size(file);SkinPngRules.validateLength(length,SkinPngRules.MAX_BYTES);
+        byte[] bytes=new byte[(int)length];
+        try(var in=new DataInputStream(Files.newInputStream(file))){in.readFully(bytes);if(in.read()!=-1)throw new IOException("Skin file changed while reading");}
+        return bytes;
+    }
+    private static void changeActiveModel(Minecraft c,PlayerSkin.Model selected,boolean save)throws IOException{
+        if(current==null||selected==model)return;
+        var active=c.getTextureManager().getTexture(texture);
+        if(!(active instanceof DynamicTexture dynamic)||dynamic.getPixels()==null)throw new IOException("Active texture unavailable");
+        // Classic/slim changes reuse the original GPU/CPU image; do not decode
+        // or upload a second 8K allocation just to change the UV mesh.
+        var relief=SkinReliefRenderer.prepare(dynamic.getPixels(),selected==PlayerSkin.Model.SLIM);
+        if(save)persist(path(c),current,selected);
+        model=selected;SkinReliefRenderer.activate(relief);
+    }
     private static void install(Minecraft c,byte[] bytes,PlayerSkin.Model selected,boolean save)throws IOException{
         int n=SkinPngRules.dimension(bytes);
+        int gpuLimit=com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize();
+        if(n>gpuLimit)throw new IOException("GPU texture limit is "+gpuLimit+" pixels; choose a smaller skin");
         NativeImage image=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes));
         DynamicTexture candidate=null;
         ResourceLocation id=ResourceLocation.fromNamespaceAndPath("sao","avatar/local/"+(++serial));
@@ -113,10 +130,10 @@ public final class HdAvatarSkins {
             // Base face/torso pixels must not be entirely transparent. Overlay transparency is preserved.
             int scale=n/64;
             boolean face=false,body=false;
-            for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)
-                face|=(image.getPixelRGBA(x,y)>>>24)!=0;
-            for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)
-                body|=(image.getPixelRGBA(x,y)>>>24)!=0;
+            faceScan:for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)
+                if((image.getPixelRGBA(x,y)>>>24)!=0){face=true;break faceScan;}
+            torsoScan:for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)
+                if((image.getPixelRGBA(x,y)>>>24)!=0){body=true;break torsoScan;}
             if(!face||!body)throw new IOException("Missing base face or torso; use a correctly UV-mapped Minecraft skin");
             var relief=SkinReliefRenderer.prepare(image,selected==PlayerSkin.Model.SLIM);
             candidate=new DynamicTexture(image);

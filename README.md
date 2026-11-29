@@ -227,3 +227,6 @@ The first-entry candidate now includes an original animated Link Start with a sk
 
 
 The RPG character studio candidate replaces F8's previous small wardrobe and separate identity popup with one full-screen creator. First-entry and existing-world customization use the same real 3D preview. PNG changes are staged until explicit confirmation. Only supported cosmetics are offered; editable individual face features are not yet implemented. Actual graphical acceptance is still required.
+
+
+Current player skin import candidate: first-entry creator asks for a local square Minecraft UV PNG, any multiple of 64 up to **8192×8192**. Import via picker or drag/drop; explicit account fallback available. F8 reopens the studio. No scaling or custom mesh import. NPC textures retain their lower separate budget. 8K uses up to 256 MiB for one decoded RGBA image, plus its GPU allocation and temporary import overhead. Actual client verification pending.

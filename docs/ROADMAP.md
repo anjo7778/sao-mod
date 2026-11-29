@@ -167,3 +167,6 @@ After the foundation contracts and required Stage 1B vertical slices are accepte
 
 
 Stage 1B creation quality clarification: user explicitly prefers a full-screen RPG character customization experience rather than a generic Minecraft wardrobe. The studio should center the actual preview with independent body/face framing, directly selectable supported assets, meaningful color choices, integrated identity/start equipment review, and explicit cancel/confirm. Facial subfeature editing requires authored UV masks and safe custom HD texture handling rather than guessed pixels; retain arbitrary imported HD skins unchanged. Require real graphical inspection of the actual creator at multiple GUI sizes, not mockups or a compilation-only gate.
+
+
+Player avatar resolution correction: 8K maximum, every square multiple of 64 (64 through 8192). First-entry character creation explicitly offers PNG selection before customization; account skin is a voluntary fallback. Retain the standard Minecraft UV rig, original resolution, bounded detail geometry and hardware preflight. NPC texture budget is separate. Prior 1024-only player limits are superseded, not an acceptance claim for 8K before runtime evidence.

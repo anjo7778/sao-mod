@@ -40,6 +40,7 @@ public final class HdAvatarScreen extends Screen {
     private int tab,age,waitTicks;
     private float angle,zoom=1;
     private boolean rotating,head,skinDirty,requested,confirmed,waiting,starting,eligible,claimed,leaving;
+    private boolean skinStep,skinReady;
     private ProfileNetwork.IdentitySnapshot beforeStart;
     private EditBox name;
     private String typed;
@@ -48,7 +49,8 @@ public final class HdAvatarScreen extends Screen {
     public HdAvatarScreen(Screen parent){this(parent,false);}
     public HdAvatarScreen(Screen parent,boolean onboarding){
         super(Component.literal("Aincrad | Character creation"));this.parent=parent;this.onboarding=onboarding;
-        var c=Minecraft.getInstance();draft=AvatarLooks.current();tab=onboarding?0:2;
+        var c=Minecraft.getInstance();draft=AvatarLooks.current();tab=2;skinStep=onboarding;skinReady=!onboarding;
+        if(skinStep)status="Import your 64–8192 pixel avatar PNG or explicitly choose a fallback.";
         chosen=HdAvatarSkins.size()>0?HdAvatarSkins.model():c.player==null?PlayerSkin.Model.WIDE:c.player.getSkin().model();
         typed=c.player==null?"":c.player.getName().getString();
     }
@@ -60,29 +62,31 @@ public final class HdAvatarScreen extends Screen {
         var l=layout;int y=l.top()+7;
         int navStep=Math.max(12,Math.min(27,(l.panelHeight()-12)/TABS.length));
         for(int i=0;i<TABS.length;i++){
-            final int n=i;button(TABS[i],l.navX()+4,y+i*navStep,l.navW()-8,navStep-2,i==tab,()->selectTab(n));
+            final int n=i;var nav=button(TABS[i],l.navX()+4,y+i*navStep,l.navW()-8,navStep-2,i==tab,()->selectTab(n));
+            nav.active=!waiting&&(!skinStep||n==2);
         }
         int vx=l.stageX()+4,viewW=l.stageW()-8,half=viewW/2;
         button("Full body",vx,l.bottom()-18,half-2,14,!head,()->view(false));
         button("Face",vx+half,l.bottom()-18,viewW-half,14,head,()->view(true));
         buildOptions();
         int total=width-2*l.margin(),footer=height-20,quarter=total/4;
-        button("Randomize",l.margin(),footer,quarter-3,17,false,this::randomize);
-        button("Reset 3D",l.margin()+quarter,footer,quarter-3,17,false,()->update(old->AvatarAppearance.DEFAULT));
+        button("Randomize",l.margin(),footer,quarter-3,17,false,this::randomize).active=!skinStep&&!waiting;
+        button("Reset 3D",l.margin()+quarter,footer,quarter-3,17,false,()->update(old->AvatarAppearance.DEFAULT)).active=!skinStep&&!waiting;
         button("Cancel",l.margin()+2*quarter,footer,quarter-3,17,false,this::onClose);
         primary=button(primaryLabel(),l.margin()+3*quarter,footer,total-3*quarter,17,true,this::primary);
-        primary.active=!waiting;
+        primary.active=!waiting&&(!skinStep||skinReady);
         if(tab==5&&name!=null)name.setEditable(!confirmed&&!waiting);
         if(!requested){requested=true;ProfileNetwork.requestIdentity();}
     }
     private String primaryLabel(){
+        if(skinStep)return "Continue";
         if(tab!=5)return onboarding?"Continue":"Apply appearance";
         if(!confirmed)return "Confirm identity";
         if(eligible&&!claimed)return "Link Start";
         return "Apply appearance";
     }
     private void selectTab(int n){
-        if(waiting)return;
+        if(waiting||skinStep&&n!=2)return;
         tab=n;head=n==2||n==3;zoom=1;angle=0;rebuildWidgets();
     }
     private void view(boolean face){head=face;zoom=1;rebuildWidgets();}
@@ -123,8 +127,13 @@ public final class HdAvatarScreen extends Screen {
                 y=grid(y,2,2,i->i==0?"Classic arms":"Slim arms",
                     i->chosen==(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM),
                     i->changeModel(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM));
-                button("Use account skin",x,y+3,w,r,HdAvatarSkins.size()==0,this::accountSkin);
-                choices(y+r+13,2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                button("Import avatar PNG",x,y+3,w,r,skinReady&&HdAvatarSkins.size()>0,this::chooseFile);
+                button("Use account skin",x,y+r+6,w,r,skinReady&&HdAvatarSkins.size()==0,this::accountSkin);
+                if(skinStep){
+                    if(HdAvatarSkins.size()>0)button("Use this imported skin",x,y+2*r+9,w,r,skinReady,()->{
+                        skinReady=true;status="Using the displayed HD avatar.";rebuildWidgets();
+                    });
+                }else choices(y+2*r+16,2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
             }
             case 3->{
                 y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
@@ -167,14 +176,24 @@ public final class HdAvatarScreen extends Screen {
     }
     private void accountSkin(){
         if(waiting)return;
-        try{HdAvatarSkins.previewAccount(minecraft);skinDirty=true;chosen=minecraft.player.getSkin().model();
+        try{HdAvatarSkins.previewAccount(minecraft);skinDirty=true;skinReady=true;chosen=minecraft.player.getSkin().model();
             status="Account skin preview. Confirm to save.";rebuildWidgets();}
         catch(Exception e){status="Could not preview account skin.";}
+    }
+    private void chooseFile(){
+        if(waiting)return;
+        try(var stack=org.lwjgl.system.MemoryStack.stackPush()){
+            var patterns=stack.mallocPointer(1);
+            patterns.put(stack.UTF8("*.png")).flip();
+            String path=org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(
+                "Import Aincrad avatar skin (PNG)", "",patterns,"Minecraft UV skin (*.png)",false);
+            if(path!=null)onFilesDrop(List.of(Path.of(path)));
+        }catch(Exception|LinkageError ex){status="File picker unavailable. Drag a PNG onto this screen.";}
     }
     @Override public void onFilesDrop(List<Path> files){
         if(waiting)return;
         if(files.size()!=1){status="Drop one UV-mapped PNG at a time.";return;}
-        try{HdAvatarSkins.previewImport(minecraft,files.getFirst(),chosen);skinDirty=true;
+        try{HdAvatarSkins.previewImport(minecraft,files.getFirst(),chosen);skinDirty=true;skinReady=true;
             status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();rebuildWidgets();}
         catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid PNG":e.getMessage());}
     }
@@ -188,6 +207,10 @@ public final class HdAvatarScreen extends Screen {
     }
     private void primary(){
         if(waiting)return;
+        if(skinStep){
+            if(!skinReady)return;
+            skinStep=false;selectTab(0);status="Customize your imported avatar.";return;
+        }
         if(tab!=5){
             if(onboarding){selectTab(5);return;}
             if(commitAppearance())onClose();return;
@@ -230,6 +253,7 @@ public final class HdAvatarScreen extends Screen {
     }
     // Test access to exact real editor/preview path.
     AvatarAppearance draft(){return draft;}
+    boolean awaitingSkin(){return skinStep&&!skinReady;}
     void previewChoice(AvatarAppearance a){update(old->a);}
     void confirmDraft(){primary();}
     int previewCenterX(){return layout.previewCenterX();}
@@ -323,19 +347,19 @@ public final class HdAvatarScreen extends Screen {
         var l=layout;g.fill(0,0,width,height,0xff101a24);
         g.fill(0,0,width,27,0xff17232e);g.fill(0,27,width,28,EDGE);
         text(g,onboarding?"AINCRAD   /   CREATE CHARACTER":"AINCRAD   /   CHARACTER STUDIO",l.margin(),7,width-2*l.margin(),INK);
-        text(g,"AVATAR CONFIGURATION   •   FLOOR 01",l.margin(),17,width-2*l.margin(),MUTED);
+        text(g,skinStep?"STEP 01  /  IMPORT YOUR AVATAR":"AVATAR CONFIGURATION   •   FLOOR 01",l.margin(),17,width-2*l.margin(),MUTED);
         panel(g,l.navX(),l.top(),l.navW(),l.panelHeight());
         panel(g,l.optionsX(),l.top(),l.optionsW(),l.panelHeight());stage(g);
         int x=l.optionLeft(),y=l.top(),w=l.optionWidth(),r=l.row();
-        text(g,TABS[tab].toUpperCase(java.util.Locale.ROOT),x,y+5,w,GOLD);
-        text(g,DESCRIPTIONS[tab],x,y+15,w,MUTED);
+        text(g,skinStep?"IMPORT YOUR AVATAR":TABS[tab].toUpperCase(java.util.Locale.ROOT),x,y+5,w,GOLD);
+        text(g,skinStep?"Choose a Minecraft UV skin":DESCRIPTIONS[tab],x,y+15,w,MUTED);
         int optionY=l.optionTop();
         if(tab==0&&draft.ancestry()==Ancestry.HUMAN)text(g,"Human · no racial attachment",x,optionY+r+10,w,MUTED);
         if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
         if(tab==2){
-            int note=optionY+4*(r+2)+18;
-            text(g,"Drop a 64–1024 UV PNG to preview",x,note,w,MUTED);
-            text(g,"Face details come from your skin",x,note+10,w,MUTED);
+            int note=skinStep?optionY+4*(r+2)+8:l.bottom()-23;
+            text(g,"PNG · square · multiples of 64",x,note,w,MUTED);
+            text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);
         }
         if(tab==3||tab==4){
             int rows=tab==3?3:2;

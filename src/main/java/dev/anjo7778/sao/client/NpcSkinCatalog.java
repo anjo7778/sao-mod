@@ -30,7 +30,7 @@ public final class NpcSkinCatalog {
                 if(!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
                 if(++inspected>64)break;
                 try(var in=e.getValue().open()){
-                    byte[] bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);int size=SkinPngRules.dimension(bytes);
+                    byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);int size=SkinPngRules.npcDimension(bytes);
                     try(var img=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes))){
                         if(img.getWidth()!=size||img.getHeight()!=size)continue;
                         int scale=size/64;boolean face=false,torso=false;

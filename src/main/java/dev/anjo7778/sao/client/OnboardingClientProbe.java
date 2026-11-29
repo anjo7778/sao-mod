@@ -37,7 +37,7 @@ public final class OnboardingClientProbe {
     private static final String PHASE=System.getProperty("sao.onboardingPhase","off");
     private static final String WORLD="sao-onboarding-test",ALIAS="Aincrad Scout";
     private static int stage,ticks;
-    private static boolean opened,backupConfirmed,done,identityEdited;
+    private static boolean opened,backupConfirmed,done,identityEdited,skinImported;
     private static String capturePending,captureDone;
     private static Screen captureScreen;
     private static net.minecraft.world.phys.Vec3 guideStart;
@@ -88,6 +88,8 @@ public final class OnboardingClientProbe {
             if(stage==0&&ticks>=60&&s!=null&&s.owner().equals(c.player.getUUID())){
                 require(c.screen==null,"Completed character must not reopen onboarding");
                 require(s.confirmed()&&s.claimed()&&ALIAS.equals(s.name()),"Confirmed identity and claim persisted");
+                if(HdAvatarSkins.size()!=8192)return;
+                verifyHd(c,8192);LOG.info("SAO_AVATAR_8K_REOPEN_OK");
                 action(c,OnboardingClientProbe::verifyKit);next();
             }else if(stage==1&&ticks>=10){ProfileNetwork.beginAdventure();next();}
             else if(stage==2&&s!=null&&"ALREADY_CLAIMED".equals(s.result())){
@@ -103,7 +105,19 @@ public final class OnboardingClientProbe {
             case 0->{
                 if(ticks<15||!(c.screen instanceof HdAvatarScreen screen))return;
                 require(s!=null&&s.onboarding()&&!s.claimed(),"Automatic onboarding in new preset");
+                if(!skinImported){
+                    require(screen.awaitingSkin(),"First entry asks for explicit skin choice");
+                    if(!captured(c,"00-avatar-import"))return;
+                    var first=fixture(c,192);screen.onFilesDrop(java.util.List.of(first));verifyHd(c,192);
+                    var large=fixture(c,8192);screen.onFilesDrop(java.util.List.of(large));verifyHd(c,8192);
+                    var texture=HdAvatarSkins.texture();
+                    press(screen,"Slim arms");require(texture.equals(HdAvatarSkins.texture()),"Model change reuses full resolution texture");
+                    press(screen,"Classic arms");verifyHd(c,8192);
+                    require(!screen.awaitingSkin(),"Validated upload enables continue");
+                    skinImported=true;LOG.info("SAO_AVATAR_8K_IMPORT_OK");return;
+                }
                 if(!captured(c,"01-wardrobe"))return;
+                press(screen,"Continue");
                 press(screen,"Body");press(screen,"Tall");
                 require(screen.draft().body()==dev.anjo7778.sao.simulation.AvatarAppearance.Body.TALL
                     &&AvatarLooks.current().body()!=screen.draft().body(),"Direct body choice only changes draft");
@@ -248,6 +262,22 @@ public final class OnboardingClientProbe {
         long window=c.getWindow().getWindow();
         c.keyboardHandler.keyPress(window,key,0,org.lwjgl.glfw.GLFW.GLFW_PRESS,0);
         c.keyboardHandler.keyPress(window,key,0,org.lwjgl.glfw.GLFW.GLFW_RELEASE,0);
+    }
+    private static java.nio.file.Path fixture(Minecraft c,int size){
+        var file=c.gameDirectory.toPath().resolve("sao-avatar-fixture-"+size+".png");
+        try(var image=new com.mojang.blaze3d.platform.NativeImage(size,size,false)){
+            image.fillRect(0,0,size,size,0xff778899);
+            int scale=size/64;
+            image.fillRect(40*scale,8*scale,4*scale,8*scale,0);
+            image.writeToFile(file);
+            return file;
+        }catch(java.io.IOException ex){throw new IllegalStateException("Could not create disposable skin fixture",ex);}
+    }
+    private static void verifyHd(Minecraft c,int expected){
+        require(HdAvatarSkins.size()==expected&&c.player.getSkin().texture().equals(HdAvatarSkins.texture()),"Actual avatar resolution "+expected);
+        var t=c.getTextureManager().getTexture(HdAvatarSkins.texture());
+        require(t instanceof net.minecraft.client.renderer.texture.DynamicTexture d&&d.getPixels()!=null
+            &&d.getPixels().getWidth()==expected&&d.getPixels().getHeight()==expected,"Full resolution dynamic texture retained");
     }
     private static void verifyKit(ServerPlayer p){
         require(StarterKit.claimed(p),"Real persisted claim marker");
