@@ -22,8 +22,8 @@ public final class SaoSwordMotion {
         if(skill==null||strike<0||strike>=skill.move.hits)throw new IllegalArgumentException("Invalid strike");
         return switch(skill){
             case HORIZONTAL->new Profile(.18,.16,5); // matches the authored full-body asset
-            case SLANT->new Profile(.28,-.14,5);
-            case VERTICAL->new Profile(.32,.08,6);
+            case SLANT->new Profile(.20,-.14,5); // original left-leading diagonal cut
+            case VERTICAL->new Profile(.19,.10,6); // original right-leading overhead cut
             case SONIC_LEAP->new Profile(0,0,0); // existing measured rush, separately controlled
             case HORIZONTAL_SQUARE->switch(strike){
                 case 0->new Profile(.24,.18,5);
@@ -60,20 +60,41 @@ public final class SaoSwordMotion {
         if(remaining<=.02)return 0;
         return Math.min(MAX_SPEED,remaining*.72);
     }
-    /** Normalized displacement from the original Horizontal asset's
+    public static boolean hasNativeClip(Skill skill){
+        return skill==Skill.HORIZONTAL||skill==Skill.SLANT||skill==Skill.VERTICAL;
+    }
+    public static double nativeWindup(Skill skill){
+        if(skill==null)return 0;
+        return switch(skill){
+            case HORIZONTAL->.19;
+            case SLANT->.18;
+            case VERTICAL->.23;
+            default->0;
+        };
+    }
+    /** Normalized displacement from the original native asset's
      * preparation timeline. The actual actor is driven only by the
      * server, and the remaining nominal curve never grants a hit. */
     public static double horizontalProgress(double phase){
-        if(!Double.isFinite(phase))return 0;
-        double u=Math.max(0,Math.min(1,phase/.19));
+
+        return nativeProgress(Skill.HORIZONTAL,phase);
+    }
+    public static double nativeProgress(Skill skill,double phase){
+        double windup=nativeWindup(skill);
+        if(!Double.isFinite(phase)||windup<=0)return 0;
+        double u=Math.max(0,Math.min(1,phase/windup));
         return u*u*(3-2*u);
     }
     public static double horizontalSpeed(double budget,double advanced,double sideways,double phase){
+        return nativeSpeed(Skill.HORIZONTAL,budget,advanced,sideways,phase);
+    }
+    public static double nativeSpeed(Skill skill,double budget,double advanced,double sideways,double phase){
+        double windup=nativeWindup(skill);
         if(!Double.isFinite(budget)||!Double.isFinite(advanced)||!Double.isFinite(sideways)||
-            !Double.isFinite(phase)||phase<0||phase>=.19||budget<=0||budget>MAX_STEP||
+            !Double.isFinite(phase)||windup<=0||phase<0||phase>=windup||budget<=0||budget>MAX_STEP||
             advanced<-.035||advanced>budget+.035||Math.abs(sideways)>MAX_DRIFT)return 0;
         // At .90 animation speed each server tick advances .045 seconds.
-        double desired=budget*horizontalProgress(phase+.045);
+        double desired=budget*nativeProgress(skill,phase+.045);
         return Math.min(MAX_SPEED,Math.max(0,Math.min(budget-advanced,desired-advanced)));
     }
     public static boolean safeGap(double before,double after){
