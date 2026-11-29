@@ -59,12 +59,14 @@ public final class NpcSkinCatalog {
     static ResourceLocation skin(UUID id){
         var current=valid;var exact=current.exact().get(id);if(exact!=null)return exact;
         var slimExact=current.slim().get(id.toString());if(slimExact!=null)return slimExact;
+        var assigned=NpcSkinAssignments.get(id);
+        if(assigned!=null)return current.shared().containsValue(assigned)||current.pool().containsValue(assigned)||current.slim().containsValue(assigned)?assigned:null;
         var sharedKey=NpcAvatarDefaults.availableSharedSlot(id,current.shared().navigableKeySet());
-        if(sharedKey!=null)return current.shared().get(sharedKey);
+        if(sharedKey!=null){var chosen=current.shared().get(sharedKey);NpcSkinAssignments.remember(id,chosen);return chosen;}
         int slot=NpcAvatarDefaults.skinSlot(id);
         // Legacy generic pool is used when no shared library is installed.
-        var generic=current.pool().get(slot);if(generic!=null)return generic;
-        var slimGeneric=current.slim().get(String.format(Locale.ROOT,"pool/%02d",slot));if(slimGeneric!=null)return slimGeneric;
+        var generic=current.pool().get(slot);if(generic!=null){NpcSkinAssignments.remember(id,generic);return generic;}
+        var slimGeneric=current.slim().get(String.format(Locale.ROOT,"pool/%02d",slot));if(slimGeneric!=null){NpcSkinAssignments.remember(id,slimGeneric);return slimGeneric;}
         return null;
     }
 }
