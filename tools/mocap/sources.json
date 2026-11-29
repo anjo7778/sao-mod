@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "sources": [
+    {
+      "id": "bandai",
+      "name": "Bandai Namco Research Motiondataset 1 and 2",
+      "url": "https://github.com/BandaiNamcoResearchInc/Bandai-Namco-Research-Motiondataset",
+      "kind": "mocap",
+      "license": "CC-BY-NC-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+      "credit": "Bandai Namco Research Inc. (2022); Kobayashi et al., Motion Capture Dataset for Practical Use of AI-based Motion Editing and Stylization (2023)",
+      "redistribution": "noncommercial",
+      "method": "git",
+      "revision": "74ead3ba1ae4696404e6086233779f60de8bf9ef",
+      "folder": "bandai-namco",
+      "profile": "bandai"
+    },
+    {
+      "id": "lafan1",
+      "name": "Ubisoft La Forge LAFAN1",
+      "url": "https://github.com/ubisoft/ubisoft-laforge-animation-dataset",
+      "kind": "mocap",
+      "license": "CC-BY-NC-ND-4.0",
+      "license_url": "https://github.com/ubisoft/ubisoft-laforge-animation-dataset/blob/master/license.txt",
+      "credit": "Ubisoft Entertainment (2018); Harvey, Yurick, Nowrouzezahrai and Pal, Robust Motion In-Betweening (2020)",
+      "redistribution": "no-adapted-material",
+      "method": "git",
+      "revision": "94084601bacdf9cc3764b5c73daaeccae6035fac",
+      "folder": "ubisoft-laforge",
+      "archives": [
+        "lafan1/lafan1.zip"
+      ],
+      "profile": "lafan"
+    },
+    {
+      "id": "accad",
+      "name": "ACCAD Open Motion Project",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "kind": "mocap",
+      "license": "CC-BY-3.0",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "credit": "Open Motion Project by ACCAD / The Ohio State University; adapted for the SAO Epic Fight biped",
+      "redistribution": "attribution",
+      "method": "http",
+      "folder": "accad",
+      "profile": "accad",
+      "downloads": [
+        {
+          "url": "https://accad.osu.edu/sites/accad.osu.edu/files/Female1_bvh.zip",
+          "file": "Female1_bvh.zip"
+        },
+        {
+          "url": "https://accad.osu.edu/sites/accad.osu.edu/files/Male1_bvh.zip",
+          "file": "Male1_bvh.zip"
+        },
+        {
+          "url": "https://accad.osu.edu/sites/accad.osu.edu/files/Male2_bvh.zip",
+          "file": "Male2_bvh.zip"
+        }
+      ]
+    },
+    {
+      "id": "kaykit",
+      "name": "KayKit Character Animations Free 1.1",
+      "url": "https://kaylousberg.itch.io/kaykit-character-animations",
+      "kind": "authored",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "credit": "Kay Lousberg / KayKit",
+      "redistribution": "unrestricted",
+      "method": "http",
+      "folder": "cc0-animations",
+      "profile": "kaykit",
+      "downloads": [
+        {
+          "url": "https://media.githubusercontent.com/media/MightyBubble/Ludots-Assets/fab331eff1cb9c552c60399ea10186ef675cd460/animations/KayKit-Character-Animations-Free-1.1.zip",
+          "file": "animations/KayKit-Character-Animations-Free-1.1.zip",
+          "sha256": "65882f31f905ad2e953819648a59287cdeab8f623908d5ef701971d3758be20f"
+        }
+      ]
+    },
+    {
+      "id": "ual1",
+      "name": "Quaternius Universal Animation Library Standard",
+      "url": "https://quaternius.itch.io/universal-animation-library",
+      "kind": "authored",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "credit": "Quaternius and Gonzalo Furnier",
+      "redistribution": "unrestricted",
+      "method": "http",
+      "folder": "cc0-animations",
+      "profile": "ual",
+      "downloads": [
+        {
+          "url": "https://media.githubusercontent.com/media/MightyBubble/Ludots-Assets/fab331eff1cb9c552c60399ea10186ef675cd460/animations/Quaternius-Universal-Animation-Library-Standard.zip",
+          "file": "animations/Quaternius-Universal-Animation-Library-Standard.zip",
+          "sha256": "cc73fc4e495b82958207316596317a3f40b9fa38065bde1027937452da537724"
+        }
+      ]
+    },
+    {
+      "id": "ual2",
+      "name": "Quaternius Universal Animation Library 2 Standard",
+      "url": "https://quaternius.itch.io/universal-animation-library-2",
+      "kind": "authored",
+      "license": "CC0-1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "credit": "Quaternius and Gonzalo Furnier",
+      "redistribution": "unrestricted",
+      "method": "http",
+      "folder": "cc0-animations",
+      "profile": "ual",
+      "downloads": [
+        {
+          "url": "https://media.githubusercontent.com/media/MightyBubble/Ludots-Assets/fab331eff1cb9c552c60399ea10186ef675cd460/animations/Quaternius-Universal-Animation-Library-2-Standard.zip",
+          "file": "animations/Quaternius-Universal-Animation-Library-2-Standard.zip",
+          "sha256": "4008ea208a604773a2b2177d965f0f5d3195498b5bf838c3f5785d68e95f2a68"
+        }
+      ]
+    },
+    {
+      "id": "100style",
+      "name": "100STYLE original BVH dataset",
+      "url": "https://www.ianxmason.com/100style/",
+      "kind": "mocap",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "credit": "The 100STYLE Dataset \u2014 Ian Mason; Mason, Starke and Komura (2022)",
+      "redistribution": "attribution",
+      "method": "http",
+      "folder": "100style",
+      "profile": "100style",
+      "downloads": [
+        {
+          "url": "https://zenodo.org/records/8127870/files/100STYLE.zip?download=1",
+          "file": "100STYLE.zip",
+          "md5": "3cf627852fd8192024c04a8d0ef49583"
+        }
+      ]
+    }
+  ],
+  "discovered_not_downloaded": [
+    {
+      "name": "Rokoko free mocap collection (263 assets)",
+      "url": "https://www.rokoko.com/resources/download-263-rokoko-motion-capture-assets",
+      "reason": "Publisher download form asks for identity/email and marketing consent; no personal information submitted automatically. FBX import adapter would also be required."
+    },
+    {
+      "name": "Mocap ATLAS free samples",
+      "url": "https://www.mocapatlas.com/collections/free-mocap-animations",
+      "license_url": "https://www.mocapatlas.com/pages/license",
+      "reason": "Products expose a checkout instead of a direct animation URL. Free assets permit private retargeting, but terms restrict extractable libraries/public asset sharing. Kept as a private-use lead; no checkout submitted."
+    },
+    {
+      "name": "RancidMilk CMU conversions",
+      "url": "https://rancidmilk.itch.io/free-character-animations",
+      "reason": "Re-exports the CMU data already held by the project; avoid downloading the same motions again."
+    },
+    {
+      "name": "SFU Motion Capture Database",
+      "url": "https://mocap.cs.sfu.ca/",
+      "reason": "Research-only grant does not clearly authorize use in a personal RPG; excluded pending permission."
+    },
+    {
+      "name": "Mixamo",
+      "url": "https://www.mixamo.com/",
+      "reason": "Account and interactive downloads required; no unauthenticated bulk endpoint. Do not download third-party Mixamo dumps."
+    },
+    {
+      "name": "AMASS",
+      "url": "https://amass.is.tue.mpg.de/",
+      "reason": "Registration and separate constituent dataset and body-model terms; not automatically eligible."
+    },
+    {
+      "name": "KinemIQ free game animations",
+      "url": "https://kinemiq.app/free-game-animations/",
+      "reason": "Primarily re-exports of ACCAD, 100STYLE and Quaternius already acquired; avoid duplicate libraries."
+    },
+    {
+      "name": "CMU Graphics Lab Motion Capture Database",
+      "url": "http://mocap.cs.cmu.edu/",
+      "reason": "Previously downloaded/indexed by the project; avoid re-downloading. BVH importer can scan an existing local copy."
+    },
+    {
+      "name": "UMONS-TAICHI",
+      "url": "https://github.com/numediart/UMONS-TAICHI",
+      "license_url": "https://github.com/numediart/UMONS-TAICHI/blob/master/README.md",
+      "reason": "Originals are marker trajectories (C3D/TSV) or Kinect joint positions, not solved BVH/glTF rotations. Reliable fitting and twist reconstruction need a separate adapter. Repository declares CC BY-NC-SA 4.0 while the Zenodo record declares CC BY 4.0; retain the more restrictive terms pending clarification."
+    },
+    {
+      "name": "MA-Pose",
+      "url": "https://figshare.com/articles/dataset/MA-Pose/30455879",
+      "license": "CC-BY-4.0",
+      "reason": "Publisher API exposes a 6.3 GB raw keypoint/animation archive. A keypoint-to-solved-skeleton adapter and schema inspection are needed; prioritize available rotation-based captures over another large unsupported archive."
+    },
+    {
+      "name": "MoCap Online free sword pack",
+      "url": "https://mocaponline.itch.io/free-3d-sword-animation-pack",
+      "license_url": "https://mocaponline.com/pages/standard-license",
+      "reason": "Publisher terms require assets to remain non-extractable within a distributed game, conflicting with ordinary extractable animation JSON in this public mod. Separate AI-use permission restrictions also apply. No assets or personal information submitted."
+    }
+  ]
+}

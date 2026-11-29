@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "baseline_commit": "5583eaf312ebb659876bfe746eb3a5bb4564f3d7",
+  "resources": {
+    "src/main/java/dev/anjo7778/sao/compat/EpicSaoSwordPath.java": "6d8c8429330bb1e1d97253a8fb273d633b43f17620fbbdb3057a4970e105f3f6",
+    "src/main/java/dev/anjo7778/sao/simulation/EpicSkillPlan.java": "44f3c5c7b836e0916d332286e1ffa9b6054cab199c916778beaba0d54db91443"
+  },
+  "format": "UTF-8 with normalized LF line endings"
+}

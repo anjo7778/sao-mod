@@ -54,3 +54,6 @@ repo/
 
 **/__pycache__/
 *.pyc
+
+/.local/
+/run-mocap/

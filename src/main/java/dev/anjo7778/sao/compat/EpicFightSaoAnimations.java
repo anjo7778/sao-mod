@@ -37,6 +37,7 @@ public final class EpicFightSaoAnimations {
                 }
                 SKILLS.put(plan.skill(),List.copyOf(clips));
             }
+            MocapLibrary.register(builder);
         });
     }
     public static AnimationAccessor<SkillStrike> get(Skill skill){return get(skill,0);}
