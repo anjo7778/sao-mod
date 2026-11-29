@@ -53,7 +53,8 @@ public final class EpicFightClientProbe {
     private static int stage,ticks;
     private static int motionSkill=-1,motionTick=-100;
     private static CompletableFuture<Void> pending;
-    private static Vec3 origin;
+    private static Vec3 origin,centerCamera;
+    private static EpicCameraBridge.Live cameraBefore;
     private static String previousPose;
     private static int avatarPhase,avatarUiAge,avatarFramesBefore,avatarEpicBefore,avatarScaleBefore;
     private static UUID target;
@@ -169,7 +170,9 @@ public final class EpicFightClientProbe {
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");
                     LOG.info("SAO_EF_OWNER_OK");
-                    origin=c.player.position();release(c);c.options.keyUp.setDown(true);stage=3;ticks=0;return;
+                    cameraBefore=EpicCameraBridge.snapshot();
+                    EpicCameraBridge.preview(new dev.anjo7778.sao.simulation.CameraProfile(dev.anjo7778.sao.simulation.CameraProfile.Mode.CENTER,8,0));
+                    stage=37;ticks=0;return;
                 }
                 require(!HumanoidMotionRenderer.enabled(c.player),"Native player motion must be disabled");
                 var snap=CombatNetwork.snapshot();
@@ -218,6 +221,27 @@ public final class EpicFightClientProbe {
                 avatarFramesBefore=AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames();
                 KeyMapping.click(InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_F8));
                 avatarPhase=1;ticks=24;return;
+            }
+            case 37->{
+                if(ticks<12)return;
+                require(EpicCameraBridge.active(),"Actual Epic Fight TPS controller active for centered preset");
+                centerCamera=c.gameRenderer.getMainCamera().getPosition().subtract(c.player.getEyePosition());
+                capture(c,"camera-centered");
+                EpicCameraBridge.preview(new dev.anjo7778.sao.simulation.CameraProfile(dev.anjo7778.sao.simulation.CameraProfile.Mode.RIGHT,8,0));
+                stage=38;ticks=0;
+            }
+            case 38->{
+                if(ticks<12)return;
+                require(EpicCameraBridge.active(),"Actual Epic Fight TPS controller active for shoulder preset");
+                Vec3 shoulder=c.gameRenderer.getMainCamera().getPosition().subtract(c.player.getEyePosition());
+                require(shoulder.distanceTo(centerCamera)>.20,"Real camera offset changes under the delegated preset");
+                capture(c,"camera-shoulder");
+                EpicCameraBridge.restore(cameraBefore);LOG.info("SAO_EF_CAMERA_PRESETS_OK");
+                stage=39;ticks=0;
+            }
+            case 39->{
+                if(ticks<12)return;
+                origin=c.player.position();release(c);c.options.keyUp.setDown(true);stage=3;ticks=0;
             }
             case 3->{
                 if(ticks<22||c.player.position().distanceTo(origin)<1)return;

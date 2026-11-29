@@ -18,9 +18,9 @@ import java.util.Locale;
 public final class AincradMenu extends Screen {
     static final int W=368,H=194,SUMMON=12;
     static final ResourceLocation ATLAS=ResourceLocation.fromNamespaceAndPath("sao","textures/gui/aincrad_icons.png");
-    private static final String[][] PAGES={{"Character","Items","Skills","Professions"},{"Party","Guild","Friends"},{"Messages"},{"Map","Quests","Market"},{"Controls"}};
+    private static final String[][] PAGES={{"Character","Items","Skills","Professions"},{"Party","Guild","Friends"},{"Messages"},{"Map","Quests","Market"},{"Controls","Camera"}};
     private static final int[] GROUP_ICON={3,4,5,6,7};
-    private static final int[][] PAGE_ICON={{3,8,9,10},{4,12,3},{5},{13,11,14},{7}};
+    private static final int[][] PAGE_ICON={{3,8,9,10},{4,12,3},{5},{13,11,14},{7,7}};
     private static final int INK=0xff45484b,FAINT=0xff737c82,WHITE=0xfffafcfc,PALE=0xd9f3f8f8,EDGE=0xd9bac1c5,ORANGE=0xffe2a126,GOLD=0xffffd582,SHADOW=0x35505b61;
     private int group,page,age,slide,scroll,closing=-1;
     private boolean weaponMasteryView;
@@ -101,7 +101,16 @@ public final class AincradMenu extends Screen {
         navigation(p,group,page,mx,my);
         int shift=Math.max(0,5-slide)*2,x=221+shift,y=10,w=147-shift;
         panel(p,x,y,w,174);p.rect(x,y,3,20,ORANGE);p.text(PAGES[group][page].toUpperCase(Locale.ROOT),x+8,y+6,INK,w-14);p.rect(x+5,y+19,w-10,1,EDGE);
-        if(group==4){settings(p,x,y,w,mx,my);return;}
+        if(group==4){
+            if(page==0)settings(p,x,y,w,mx,my);
+            else{
+                p.text(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"Epic Fight camera":"Native camera",x+7,y+35,INK,w-14);
+                p.text("F5 switches perspective",x+7,y+49,FAINT,w-14);
+                p.rect(x+7,y+68,w-14,18,inside(mx,my,x+7,y+68,w-14,18)?ORANGE:0xffdce6e7);
+                center(p,"Configure camera",x+7,y+73,w-14,INK);
+            }
+            return;
+        }
         if(!real){p.text("Awaiting profile...",x+7,y+32,FAINT,w-14);return;}
         if(group==0&&page==0)character(p,s,x,y,w,mx,my);
         else if(group==0&&page==1)equipment(p,x,y,w,mx,my);
@@ -292,7 +301,10 @@ public final class AincradMenu extends Screen {
             else minecraft.setScreen(new AincradInventoryScreen(minecraft.player,this));
             return true;
         }
-        if(group==4)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){if(i!=0||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
+        if(group==4&&page==1&&inside(mx,my,228,78,133,18)){
+            minecraft.setScreen(new RpgCameraScreen(this));return true;
+        }
+        if(group==4&&page==0)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){if(i!=0||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
         var s=ProfileNetwork.clientSnapshot();
         if(group==0&&page==2&&s!=null&&s.available()){
             if(inside(mx,my,228,167,133,13)){weaponMasteryView=!weaponMasteryView;scroll=0;AincradSounds.play(AincradSounds.Cue.SELECT);return true;}

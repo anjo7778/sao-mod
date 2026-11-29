@@ -16,7 +16,8 @@
     "EpicMenuGestureMixin",
     "EpicFirstPersonGestureMixin",
     "EarlySkillKeyMixin",
-    "SkillWheelMouseMixin"
+    "SkillWheelMouseMixin",
+    "RpgCameraMixin"
   ],
   "injectors": {
     "defaultRequire": 1

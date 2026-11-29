@@ -141,7 +141,11 @@ public final class SkillWheelControls {
             double a=i*Math.PI/4;int x=cx+(int)Math.round(Math.sin(a)*radius),y=cy-(int)Math.round(Math.cos(a)*radius);
             var skill=f.skill(i);boolean ready=learned(skill);boolean selected=GESTURE.selected()==i;
             disk(g,x,y,r,selected?0xffe2a126:0xe6a4b8c0);disk(g,x,y,r-1,selected?0xfffce7b4:0xeaf2f8f8);
-            g.drawCenteredString(font,""+(i+1),x,y-8,ready?0xff34454d:0xff77838b);
+            String name=skill==null?"—":switch(skill){
+                case HORIZONTAL_SQUARE->"H. Square";case VERTICAL_SQUARE->"V. Square";
+                default->label(skill);
+            };
+            g.drawCenteredString(font,AincradType.fit(font,(i+1)+" "+name,2*r-4),x,y-8,ready?0xff34454d:0xff77838b);
             var snap=CombatNetwork.snapshot();
             String detail=skill==null?"—":!ready?"Lock":snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0
                 ?String.format(java.util.Locale.ROOT,"%.1fs",snap.skillCooldown()/20f):skill.move.cost+" STA";

@@ -218,3 +218,6 @@ For the candidate first-entry flow, select **Aincrad Adventure (Character Creati
 
 
 The Stage 1B skill wheel candidate defaults to **F10** (the G502 sniper button assignment). B opens sword favorites; hold F10, flick and release, or hold F10 and press 1–8. X remains legacy while the new workflow is tested. Rebind the modifier in Controls; duplicate bindings are refused. Actual client and visual acceptance remain pending.
+
+
+Camera candidate: open M > Settings > Camera > Configure camera. With Epic Fight, Apply changes its own client TPS settings (centered or shoulder modes) and preserves its existing camera ownership. Without Epic Fight, optional native centered distance uses vanilla collision with smooth outward recovery. F5 still switches view. This is an initial camera slice pending runtime and visual tests.

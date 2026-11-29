@@ -107,3 +107,6 @@ Shared input implementation note: the first direct-cast foundation uses a single
 
 
 The confirmed G502 sniper assignment is F10, so the default Skill Wheel / Direct Cast Modifier is F10, not an assumed mouse-button index. Rebind through Minecraft Controls if necessary. The first candidate uses B for sword favorites and hold/flick/release or F10+1–8, with X and optional legacy cycle retained. The G HUB assignment must deliver key-down while held and key-up on release. Initial wheel is sword-family only; full per-family presets, all cooldowns and chain buffering remain later work. Do not mark the physical input or radial animation visually accepted from compilation.
+
+
+Camera foundation candidate: Settings > Camera in the SAO menu. With Epic Fight present, explicit Apply configures its existing TPS owner (center, left/right shoulder, aim-only or vanilla), rather than injecting an independent camera. This changes Epic Fight's global client camera settings by design; Cancel does not change them. Native-only mode offers a configurable centered rear distance and collision-limited smooth recovery. F5 and vanilla front/first-person remain. Native shoulder/aim alignment, detailed camera behavior, lock-on usability and full real wall/ceiling captures remain open. Require actual graphical acceptance for the pinned backend before claiming the camera complete.
