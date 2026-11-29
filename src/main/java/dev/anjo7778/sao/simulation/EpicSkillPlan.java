@@ -38,7 +38,7 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
         // Keep the verified 30-tick basic recovery contract. The authored
         // clips (<= .77s at .90 speed, plus link) finish well within it.
         // The four-strike plans retain the larger conservative sequence budget.
-        if(SaoSwordPath.get(skill,0)!=null)reserve=Math.max(reserve,clips.length>1?clips.length*22:30);
+        if(!skill.move.extended())reserve=Math.max(reserve,clips.length>1?clips.length*22:30);
         return new EpicSkillPlan(skill,strikes,reserve,Math.max(40,reserve+(clips.length>4?32:16)));
     }
     private static final Map<Skill,EpicSkillPlan> CATALOG=build();

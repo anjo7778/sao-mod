@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 
-/** Registers unique strikes with actual authored upper-body blade paths for
- * the six canonical starter skills. The same baked clip drives the collider. */
+/** Registers unique strikes with authored upper-body blade paths for every
+ * sword technique. The same baked clip drives the real collider. */
 public final class EpicFightSaoAnimations {
     private static final EnumMap<Skill,List<AnimationAccessor<SkillStrike>>> SKILLS=new EnumMap<>(Skill.class);
     private EpicFightSaoAnimations(){}

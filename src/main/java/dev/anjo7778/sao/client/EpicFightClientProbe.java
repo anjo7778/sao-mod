@@ -51,6 +51,7 @@ public final class EpicFightClientProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
     private static int stage,ticks;
+    private static int motionSkill=-1,motionTick=-100;
     private static CompletableFuture<Void> pending;
     private static Vec3 origin;
     private static String previousPose;
@@ -79,6 +80,21 @@ public final class EpicFightClientProbe {
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
     private static final java.util.Set<String> sampledSwordPoses=new java.util.HashSet<>();
     private EpicFightClientProbe(){}
+
+    /** Capture once per newly rendered frame, at most once per two game
+     * ticks. Never copy a previous framebuffer from a tick callback. */
+    @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
+        if(!ENABLED||stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
+        var c=Minecraft.getInstance();
+        if(c.player==null||c.level==null||c.screen!=null)return;
+        if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
+        if(ticks-motionTick<2)return;
+        motionTick=ticks;
+        Skill skill=PORTED[skillIndex];
+        String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
+        sequence(c,name,ticks);
+        Access.phaseSample(c,skill,name,ticks,event.getPartialTick().getGameTimeDeltaPartialTick(false));
+    }
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==14)return;
@@ -295,11 +311,7 @@ public final class EpicFightClientProbe {
             }
             case 9->{
                 Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
-                if(ticks%2==0){
-                    String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
-                    sequence(c,name,ticks);
-                    Access.phaseSample(c,skill,name,ticks);
-                }
+                // Motion evidence is captured after the actual render above.
                 if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
                     if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
                     if(snap.landedHits()==skill.move.hits)skillConfirmed=true;
@@ -787,7 +799,7 @@ public final class EpicFightClientProbe {
         /** Link the framebuffer sample with the observed client animation state.
          * The sample is tick-aligned, not a claim that the pixel buffer and pose
          * are rendered at precisely the same sub-tick. */
-        static void phaseSample(Minecraft c,Skill skill,String name,int tick){
+        static void phaseSample(Minecraft c,Skill skill,String name,int tick,float partial){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
             if(patch==null)return;
             var player=patch.getAnimator().getPlayerFor(null);
@@ -795,7 +807,8 @@ public final class EpicFightClientProbe {
             for(int strike=0;strike<skill.move.hits;strike++){
                 var accessor=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
                 if(accessor==null||!accessor.registryName().equals(player.getRealAnimation().registryName()))continue;
-                float elapsed=player.getElapsedTime();
+                float elapsed=net.minecraft.util.Mth.lerp(net.minecraft.util.Mth.clamp(partial,0f,1f),
+                    player.getPrevElapsedTime(),player.getElapsedTime());
                 var clip=accessor.get();
                 var phase=clip.phases[0];
                 boolean link=player.getAnimation().get().isLinkAnimation();
@@ -803,6 +816,7 @@ public final class EpicFightClientProbe {
                 var j=new com.google.gson.JsonObject();
                 j.addProperty("tick",tick);j.addProperty("strike",strike+1);j.addProperty("phase",segment);
                 j.addProperty("elapsed",elapsed);j.addProperty("contact_start",phase.preDelay);j.addProperty("contact_end",phase.contact);
+                j.addProperty("render_sample",true);
                 var snapshot=CombatNetwork.snapshot();
                 if(snapshot!=null)j.addProperty("landed_hits",snapshot.landedHits());
                 try{

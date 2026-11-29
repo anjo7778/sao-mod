@@ -24,10 +24,15 @@ public final class EpicSkillPlanChecks {
             }
             require(seq.complete()&&seq.landed()==plan.strikes().size()&&!seq.advance(),"Bounded complete sequence");
         }
-        for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP,HORIZONTAL_SQUARE,VERTICAL_SQUARE}){
+        var distinctPaths=new HashSet<SaoSwordPath>();
+        int authoredStrikes=0;
+        for(var skill:SwordActions.Skill.values()){
+            int estimatedTicks=0;
             for(int strike=0;strike<skill.move.hits;strike++){
                 var path=SaoSwordPath.get(skill,strike);
-                require(path!=null,"Canonical skill owns a blade trajectory");
+                require(path!=null,"Every skill owns a blade trajectory");
+                authoredStrikes++;distinctPaths.add(path);
+                estimatedTicks+=(int)Math.ceil((path.duration()+.10)/.90*20)+2;
                 var a=path.sample(path.pre());var b=path.sample(path.contact());
                 var mid=path.sample((path.pre()+path.contact())/2);
                 require(mid.z()<-.98f,"Every stroke passes forward through the target");
@@ -38,11 +43,14 @@ public final class EpicSkillPlanChecks {
                 }
                 switch(path.plane()){
                     case HORIZONTAL->require(Math.abs(a.y())<.0001&&Math.abs(b.y())<.0001&&Math.abs(a.x()-b.x())>1.5,"True level slash");
-                    case DIAGONAL->require(Math.abs(a.x()-a.y())<.0001&&Math.abs(b.x()-b.y())<.0001&&a.y()>b.y(),"45 degree diagonal");
+                    case DIAGONAL->require(Math.abs(a.x()-a.y())<.0001&&Math.abs(b.x()-b.y())<.0001&&(a.y()-b.y())*path.direction()>1.1,"45 degree diagonal");
+                    case REVERSE_DIAGONAL->require(Math.abs(a.x()+a.y())<.0001&&Math.abs(b.x()+b.y())<.0001&&(b.y()-a.y())*path.direction()>1.1,"Opposite 45 degree diagonal");
                     case VERTICAL->require(Math.abs(a.x())<.0001&&Math.abs(b.x())<.0001&&Math.abs(a.y()-b.y())>1.5,"True vertical cut");
                 }
             }
+            require(estimatedTicks<=EpicSkillPlan.get(skill).reserveTicks(),"All authored clips fit existing recovery: "+skill);
         }
+        require(authoredStrikes==34&&distinctPaths.size()>=30,"Complete roster of distinct authored strike profiles");
         for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
             var plan=EpicSkillPlan.get(skill);
             var path=SaoSwordPath.get(skill,0);
@@ -55,7 +63,20 @@ public final class EpicSkillPlanChecks {
         require(SaoSwordPath.get(VERTICAL_SQUARE,0).direction()==1&&SaoSwordPath.get(VERTICAL_SQUARE,1).direction()==-1
             &&SaoSwordPath.get(VERTICAL_SQUARE,2).direction()==-1&&SaoSwordPath.get(VERTICAL_SQUARE,3).direction()==1,
             "Vertical square down/up/up/down");
-        require(SaoSwordPath.get(TWIN_FANG,0)==null,"Expanded original techniques retain existing clips");
+        require(SaoSwordPath.get(TWIN_FANG,0).plane()==SaoSwordPath.Plane.DIAGONAL
+            &&SaoSwordPath.get(TWIN_FANG,1).plane()==SaoSwordPath.Plane.REVERSE_DIAGONAL
+            &&SaoSwordPath.get(TWIN_FANG,1).direction()==-1,"Twin Fang descends from opposite shoulders");
+        require(SaoSwordPath.get(CROSS_SLASH,1).plane()==SaoSwordPath.Plane.REVERSE_DIAGONAL
+            &&SaoSwordPath.get(CROSS_SLASH,1).direction()==1,"Cross Slash reverses into the ascending crossing plane");
+        for(int i=0;i<RISING_ARC.move.hits;i++){
+            var path=SaoSwordPath.get(RISING_ARC,i);
+            require(path.sample(path.contact()).y()>path.sample(path.pre()).y(),"Every Rising Arc cut ascends");
+        }
+        for(int i=0;i<STARFALL.move.hits;i++){
+            var path=SaoSwordPath.get(STARFALL,i);
+            require(path.sample(path.contact()).y()<path.sample(path.pre()).y(),"Every Starfall cut descends");
+        }
+        require(SaoSwordPath.get(HORIZONTAL,-1)==null&&SaoSwordPath.get(ECLIPSE,6)==null,"Reject invalid strike indices");
         var miss=new EpicStrikeSequence(4);miss.end(0,true);
         require(miss.aborted()&&!miss.advance()&&!miss.attempt(0),"A missed clip cannot schedule follow-up");
         var block=new EpicStrikeSequence(4);block.attempt(0);block.end(0,true);

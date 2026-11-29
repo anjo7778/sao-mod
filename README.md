@@ -185,3 +185,7 @@ X remains an additional Creative developer-test shortcut regardless of saved ski
 
 ## v0.2.73 — canonical sword path candidate
 Six basic/combination sword techniques now define actual blade trajectories and use the same skeletal clip for visual movement and real collider. Test dummy keeps visible damage and explains previews. Original effects and animations still require graphical review; full acceptance pending. No Studio update required.
+
+
+## v0.2.74 candidate
+Author the remaining six advanced sword techniques on a separate branch from verified build 447. All twelve now have upper-body blade trajectories, with real weapon collisions, original progression and damage rules, and improved post-render visual evidence. Candidate not yet verified; no Studio update required.

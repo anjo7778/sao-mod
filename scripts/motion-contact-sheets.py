@@ -49,7 +49,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     build = os.environ.get("GITHUB_RUN_NUMBER", "local")
     title = f"SAO | Build {build}"
-    subtitle = "Actual Minecraft captures | sampled game ticks | visual review still required"
+    subtitle = "Actual Minecraft captures | skill frames sampled after rendering"
     overview = []
     manifest = []
     for name in args.sequences:
@@ -66,8 +66,14 @@ def main():
                 if rec["phase"] in ("link","windup","contact","follow-through"):
                     records[int(rec["tick"])]=rec
         active=[i for i,p in enumerate(frames) if int(p.stem) in records]
-        if name.startswith("skill-") and not active:
-            raise RuntimeError(f"Missing actual animation phase samples: {name}")
+        if name.startswith("skill-"):
+            if not active or not all(records[int(frames[i].stem)].get("render_sample") is True for i in active):
+                raise RuntimeError(f"Missing post-render animation phase samples: {name}")
+            # Do not accept a static framebuffer as a sword motion montage.
+            import hashlib
+            hashes={hashlib.sha256(frames[i].read_bytes()).digest() for i in active}
+            if len(hashes)<3:
+                raise RuntimeError(f"Fewer than three distinct rendered active frames: {name}")
         sample_pool=active or list(range(len(frames)))
         indices=sorted({sample_pool[round(i*(len(sample_pool)-1)/5)] for i in range(6)})
         def frame_label(i):
@@ -86,7 +92,8 @@ def main():
                          "contact_sheet":"contact-sheets/"+name+".jpg","video":"videos/"+name+".mp4",
                          "sample_ticks":[int(frames[i].stem) for i in indices],
                          "active_phase_samples":len(active),
-                         "contact_phase_samples":len(contact)})
+                         "contact_phase_samples":len(contact),
+                         "post_render_skill_frames":name.startswith("skill-")})
     sheet(overview,2,out/"overview.jpg",title+" | Motion overview",subtitle)
     (out/"manifest.json").write_text(json.dumps({"build":build,"source":"Minecraft client framebuffer",
         "commit":os.environ.get("GITHUB_SHA","local"),"sequences":manifest},indent=2)+"\n",encoding="utf-8")

@@ -178,7 +178,7 @@ final class EpicSaoSwordPath {
             throw new IllegalStateException("Horizontal tip does not trace a level sweep");
         if(path.plane()!=SaoSwordPath.Plane.HORIZONTAL&&Math.abs(end.y-start.y)<1.05f)
             throw new IllegalStateException("Vertical/diagonal tip has no meaningful rise/fall");
-        if(path.plane()==SaoSwordPath.Plane.DIAGONAL&&Math.abs(end.x-start.x)<.70f)
+        if(path.plane().diagonal()&&Math.abs(end.x-start.x)<.70f)
             throw new IllegalStateException("Diagonal tip is not diagonal");
     }
 }
