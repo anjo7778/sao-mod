@@ -76,8 +76,11 @@ def main():
                 raise RuntimeError(f"Fewer than three distinct rendered active frames: {name}")
         turns=[i for i in active if records[int(frames[i].stem)].get("turn_degrees") is not None
                and records[int(frames[i].stem)].get("root_rotation")]
-        if name in ("skill-horizontal_square","skill-tempest","skill-eclipse") and not turns:
+        imported=any(records[int(frames[i].stem)].get("imported_clip") for i in active)
+        if name in ("skill-horizontal_square","skill-tempest","skill-eclipse") and not turns and not imported:
             raise RuntimeError(f"Missing rendered turn sample: {name}")
+        if imported and not all(records[int(frames[i].stem)].get("root_rotation") for i in active):
+            raise RuntimeError(f"Missing actual imported root pose samples: {name}")
         sample_pool=active or list(range(len(frames)))
         indices=sorted({sample_pool[round(i*(len(sample_pool)-1)/5)] for i in range(6)})
         if turns:

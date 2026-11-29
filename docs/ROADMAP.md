@@ -7,6 +7,10 @@ No mandatory external mods initially. Cloud CI only; no personal computer runner
 
 All Stage 2–6 expansions from the design discussion are approved scope, detailed in [WORLD_DEPTH.md](WORLD_DEPTH.md). This is the controlling supplement for new mechanics; it supersedes earlier conflicting design defaults (especially death/equipment loss and passive slots), but does not invalidate historic implementation/test evidence. Stage 1A remains accepted for its original scope; finish Stage 1B on the current branch and resume Stage 2. Stage 3–6 labels group existing C–F work packages; do not renumber historical milestones. Keep singleplayer-first, genuine independent NPC actions, classless builds, solo viability, safe migration and strict quality acceptance. No feature is marked implemented by this approval.
 
+## Development tools and animation pipeline
+
+See [DEVELOPMENT_TOOLCHAIN.md](DEVELOPMENT_TOOLCHAIN.md). Adopt Blender + official Epic Fight biped rig/exporter for authored full-body skills, Blockbench for original models and a staged library evaluation for GeckoLib (creatures), SmartBrainLib (loaded AI), Curios (accessories), Photon 2/LDLib2 (optional effects), WorldEdit (development-only structure templates), JourneyMap interoperability and spark profiling. Keep the existing pinned dependencies and native authoritative SAO systems. Start with a real imported Horizontal pilot, validate physical movement/collider, then rebuild the remaining skills individually; no new runtime dependency without an accepted feature, no competing player animation systems.
+
 ## Acceptance gates
 
 1. Foundation: Gradle build, reproducible packaged mod, pure Java simulation tests.

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "jar": "sao-0.2.86.jar",
+  "jar_sha256": "32ec85f5cc7d2fa4b1587822683df33ae6cbe85b773bf829628eaefbd32ef4a5",
+  "jar_bytes": 2805075,
+  "python_checks_passed": 13,
+  "foundation_gametests_passed": 51,
+  "actual_combat_skills_passed": 12,
+  "actual_confirmed_strikes": 34,
+  "baseline_resources_exact": 92,
+  "baseline_animation_jsons": 87,
+  "additional_public_body_previews": 9,
+  "npc_skin_textures_present": 46,
+  "full_local_windows_keyboard_camera_suite": "not passed; CI graphical gate remains required",
+  "npc_behavior_animation_assignments": 0,
+  "final_merged_source_preview_replays": 12,
+  "new_approvals_from_final_replay": 0
+}

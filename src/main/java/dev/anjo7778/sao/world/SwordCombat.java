@@ -143,8 +143,19 @@ public final class SwordCombat {
     /** Sample the complete player footprint and collision box, including chunk
      * boundaries. A missing chunk, cliff, liquid, obstruction or safe zone
      * invalidates the route without forcing new terrain to load. */
+
     private static boolean clearLeapCorridor(LivingEntity actor,ServerLevel level,Vec3 delta,long floor){
-        if(floor<1||delta.lengthSqr()>2.2*2.2||Math.abs(delta.y)>.001)return false;
+        return clearGroundCorridor(actor,level,delta,floor,2.2);
+    }
+    /** Longer corridor is ONLY available to the authorized local motion lab;
+     * existing combat movement remains subject to its original 2.2-block cap. */
+    public static boolean clearImportedPreviewCorridor(ServerPlayer p,Vec3 delta){
+        var level=p.serverLevel();
+        return DeveloperSwordTest.enabled(p)&&p.onGround()&&!p.isInWater()&&!p.getAbilities().flying
+            &&clearGroundCorridor(p,level,delta,FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ()),5.1);
+    }
+    private static boolean clearGroundCorridor(LivingEntity actor,ServerLevel level,Vec3 delta,long floor,double cap){
+        if(floor<1||!Double.isFinite(delta.lengthSqr())||delta.lengthSqr()>cap*cap||Math.abs(delta.y)>.001)return false;
         int samples=Math.max(1,(int)Math.ceil(delta.length()/.15));
         for(int i=0;i<=samples;i++){
             var box=actor.getBoundingBox().move(delta.scale(i/(double)samples));

@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "resources": {
+    "src/main/java/dev/anjo7778/sao/compat/EpicSaoSwordPath.java": "c29b0d5cf753d379684dac27bec5245eac7d27fd2bca34290088d0c37e9fb17b",
+    "src/main/java/dev/anjo7778/sao/simulation/EpicSkillPlan.java": "44f3c5c7b836e0916d332286e1ffa9b6054cab199c916778beaba0d54db91443"
+  },
+  "format": "UTF-8 with normalized LF line endings",
+  "accepted_source_reference": "stage1/imported-combat + preserved KayKit lab",
+  "npc_integration_commit": "5583eaf312ebb659876bfe746eb3a5bb4564f3d7",
+  "source_reference_commit": "a2a87aa141ac4e2c006bc74728abf797b7faad01"
+}

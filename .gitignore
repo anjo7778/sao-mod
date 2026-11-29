@@ -54,3 +54,11 @@ repo/
 
 **/__pycache__/
 *.pyc
+
+/.local/
+/run-mocap/
+
+/run-combat-animation/
+/run-onboarding/
+/run-expansion-persistence/
+/run-expansion-travel/

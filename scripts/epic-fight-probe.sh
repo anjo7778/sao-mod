@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 scripts/verify-native-sword-assets.py
 mkdir -p run-epic-fight build/epic-fight-probe
 test ! -e run-epic-fight/saves/sao-epic-fight-test
 # Explicit disposable Studio launch fixture. Production clients only activate
@@ -21,6 +22,22 @@ deadline=$((SECONDS+900))
 while ((SECONDS<deadline)); do
     if grep -q 'SAO_EF_PROBE_PASS' "$log"; then
         for mark in PARKOUR_STACK_OK HD_SKIN_OK SKIN_RELIEF_OK APPEARANCE_OK OWNER_OK WALK_OK RUN_OK ATTACK_OK SKILL_HORIZONTAL_OK CHOREOGRAPHY_HORIZONTAL_OK STANCE_HORIZONTAL_OK SKILL_SLANT_OK CHOREOGRAPHY_SLANT_OK STANCE_SLANT_OK SKILL_VERTICAL_OK CHOREOGRAPHY_VERTICAL_OK STANCE_VERTICAL_OK SKILL_SONIC_LEAP_OK CHOREOGRAPHY_SONIC_LEAP_OK STANCE_SONIC_LEAP_OK LEAP_BLOCKED_OK SKILL_PROGRESSION_OK SKILL_HORIZONTAL_SQUARE_OK CHOREOGRAPHY_HORIZONTAL_SQUARE_OK STANCE_HORIZONTAL_SQUARE_OK SKILL_VERTICAL_SQUARE_OK CHOREOGRAPHY_VERTICAL_SQUARE_OK STANCE_VERTICAL_SQUARE_OK SKILL_TWIN_FANG_OK CHOREOGRAPHY_TWIN_FANG_OK STANCE_TWIN_FANG_OK SKILL_CROSS_SLASH_OK CHOREOGRAPHY_CROSS_SLASH_OK STANCE_CROSS_SLASH_OK SKILL_TEMPEST_OK CHOREOGRAPHY_TEMPEST_OK STANCE_TEMPEST_OK SKILL_RISING_ARC_OK CHOREOGRAPHY_RISING_ARC_OK STANCE_RISING_ARC_OK SKILL_STARFALL_OK CHOREOGRAPHY_STARFALL_OK STANCE_STARFALL_OK SKILL_ECLIPSE_OK CHOREOGRAPHY_ECLIPSE_OK STANCE_ECLIPSE_OK CHAIN_INTERRUPT_OK WEAPON_DAGGER_OK WEAPON_LONGSWORD_OK WEAPON_GREATSWORD_OK WEAPON_SPEAR_OK MENU_OK MENU_GESTURE_OK MODE_TOGGLE_OK DEVELOPER_TEST_OK CREATIVE_NO_TARGET_OK PHYSICAL_X_OK; do grep -q "SAO_EF_$mark" "$log"; done
+        for skill in HORIZONTAL SLANT VERTICAL SONIC_LEAP; do grep -q "SAO_NATIVE_AUTHORED_${skill}_OK strike=1" "$log"; done
+        for skill in HORIZONTAL_SQUARE VERTICAL_SQUARE; do
+            for strike in 1 2 3 4; do grep -q "SAO_NATIVE_AUTHORED_${skill}_OK strike=$strike" "$log"; done
+            grep -q "SAO_EF_${skill}_REAL_COMBO_FOOTWORK_OK" "$log"
+        done
+        for skill in HORIZONTAL SLANT VERTICAL; do grep -q "SAO_EF_${skill}_REAL_FOOTWORK_OK" "$log"; done
+        if [[ -f animation-library/baseline/accepted-assets.zip || -n "${ORG_GRADLE_PROJECT_importedMotionAssets:-}" ]]; then
+            count=$(grep 'SAO_IMPORTED_COMBAT_LOADED ' "$log" | sed -E 's/.*SAO_IMPORTED_COMBAT_LOADED //' | sort -u | wc -l)
+            # The imported dash is quarantined after a real collider miss;
+            # paid Leap must retain the existing authored fallback instead.
+            test "$count" -eq 33
+            grep -q 'SAO_NATIVE_AUTHORED_SONIC_LEAP_OK' "$log"
+            for skill in HORIZONTAL SLANT VERTICAL HORIZONTAL_SQUARE VERTICAL_SQUARE TWIN_FANG CROSS_SLASH TEMPEST RISING_ARC STARFALL ECLIPSE; do
+                grep -q "SAO_EF_${skill}_IMPORTED_REAL_FOOTWORK_OK" "$log"
+            done
+        fi
         grep -q 'SAO_EF_CAPTURE_DRAINED_OK' "$log"
         for mark in GUARD_PARRY_OK HELD_GUARD_OK GUARD_RELEASE_OK CONNECT_QUEUED SKILL_CONNECT_OK RADIAL_GAMEPLAY_OK; do grep -q "SAO_EF_$mark" "$log"; done
         if [[ "${SAO_PHYSICAL_WHEEL_PROBE:-0}" == 1 ]]; then

@@ -32,8 +32,18 @@ jobs:
       - name: Set up Gradle and validate wrapper
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
+      - name: Verify animation importer and preserved working assets
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mocap-venv"
+          "$RUNNER_TEMP/mocap-venv/bin/pip" install -r tools/mocap/requirements.txt
+          "$RUNNER_TEMP/mocap-venv/bin/python" -m unittest discover -s tools/mocap -p test_pipeline.py
+          "$RUNNER_TEMP/mocap-venv/bin/python" tools/mocap/check_assets.py
+
       - name: Build mod
         run: bash ./gradlew --no-daemon build
+
+      - name: Verify preserved animations in the compiled JAR
+        run: python3 tools/mocap/check_assets.py --jar "build/libs/sao-$(sed -n 's/^mod_version=//p' gradle.properties).jar"
 
       - name: Run Minecraft foundation GameTests
         id: foundation_tests
@@ -67,6 +77,24 @@ jobs:
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
         timeout-minutes: 18
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/epic-fight-probe.sh
+
+      - name: Require isolated animation and collider regression
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && steps.epic_graphics.outcome == 'success' }}
+        timeout-minutes: 9
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/combat-animation-probe.sh
+
+      - name: Upload animation and collider evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-animation-collider-evidence-${{ github.run_number }}
+          path: |
+            build/combat-animation-probe/
+            run-combat-animation/combat-animation-probe/
+            run-combat-animation/logs/
+            run-combat-animation/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload Epic Fight preview evidence
         if: ${{ always() && hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}

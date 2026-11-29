@@ -1,0 +1,396 @@
+{
+  "schema": 1,
+  "scope": "player_body_motion_preview only; NPC behavior and combat assignment not certified",
+  "reviewed_clips": [
+    {
+      "id": "accad/female1_a01_stand_fa4acf058a",
+      "converted_sha256": "9421f7e63dae7254e03c83fb46f4a8de848362a498f506c633e821b5a8859acf",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 61 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.001761 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Actual source low/slow contact intervals measured by the client animator show at most 0.0024 blocks ankle drift."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 21.756 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "accad/male2_a1_stand_6143f406af",
+      "converted_sha256": "2fe63bffca9b42ded56c8e08709dc2fc7d4e2885df47ce7e24d6991d0c4d01f7",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 77 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000915 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Actual source low/slow contact intervals measured by the client animator show at most 0.0024 blocks ankle drift."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 19.690 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "kaykit/cheering_54d3002f33",
+      "converted_sha256": "191aef96fb6b67e23d99aecc0f08088549c5c6d4e65d6176f8f573bb9fc20d0c",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 35 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000581 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 19.011 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual1/dance_loop_bf9b3e8bdb",
+      "converted_sha256": "cf8a84ec56c2b9dbc297ad2135fcb51d271b473b3da4e266ed0b192eaf509fab",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 21 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.251 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual1/idle_loop_393500c668",
+      "converted_sha256": "a631163c22fe8d03a7f682528574ed9bbfdb6cc7f171a107d529e22f5f4eb21d",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 52 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.574 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual1/idle_talking_loop_07bc8510fb",
+      "converted_sha256": "057366d94764b59a02d1b6ce6ca319081a842109d059026eb81ee2a5d81d93dc",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 60 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.893 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual1/interact_f9e9daaed8",
+      "converted_sha256": "0b8adca7f3499c0660e2023f26f87f13f7c294155fd74f8539b92839a318e426",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 42 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.603 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual2/idle_foldarms_loop_614117b07c",
+      "converted_sha256": "7871f35871ad19eb2df7f241514f863ac536831f50ceeeec4c8e2193f4d3f265",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 52 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.312 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    },
+    {
+      "id": "ual2/idle_no_loop_c391f741e5",
+      "converted_sha256": "1481f54e849eac6ad2757fa0af52928c6e6b90e82e9806574c638e73bd369a02",
+      "validation_scope": "player_body_motion_preview",
+      "tests": {
+        "skeleton": {
+          "result": "passed",
+          "reason": "All exact biped tracks loaded; actual animator yielded 52 distinct poses."
+        },
+        "visual": {
+          "result": "passed",
+          "reason": "Inspected real captured entry, quarter, middle, three-quarter and exit poses. Recognizable standing/social motion; no collapsed or inverted limbs. Does not certify NPC routing."
+        },
+        "root_motion": {
+          "result": "passed",
+          "reason": "Actual player endpoint error 0.000000 blocks; source timing and body positioning retained."
+        },
+        "foot_contact": {
+          "result": "passed",
+          "reason": "Inspected captured planted feet and the complete pose progression. No visible unintended sliding in the stationary, empty-hand fixture."
+        },
+        "transitions": {
+          "result": "passed",
+          "reason": "Captured 0.15-second entrance crossfade and return to idle are continuous for this stationary clip; no turning heading handoff is required."
+        },
+        "performance": {
+          "result": "passed",
+          "reason": "Uncaptured frame p95 18.257 ms with the 60 FPS cap; one actor only, no crowded-scene claim."
+        },
+        "weapon_alignment": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        },
+        "combat_responsiveness": {
+          "result": "not_applicable",
+          "reason": "Empty-hand noncombat body preview. No weapon, prop, damage, skill or NPC behavior binding is installed."
+        }
+      },
+      "limitations": [
+        "Player body-motion preview only",
+        "No NPC behavior, prop contact or combat routing certification"
+      ]
+    }
+  ],
+  "runtime_sha256": "e59653db610e59831d26f4b4b5b384048e4c9c754dffff9263ee6c71d92704a6",
+  "screenshots": "sheet-0.jpg through sheet-2.jpg are contact sheets from the real first playback pass; runtime-evidence.json contains the subsequent successful contact measurement pass",
+  "raw_evidence": "Retained locally outside compiled resources; raw source datasets and unvalidated resource packs are not redistributed"
+}
