@@ -3,7 +3,7 @@ on:
   push:
     branches: ['stage2/npc-skin-library', 'stage2/autonomous-equipment']
   pull_request:
-    branches: ['stage2/npc-skin-library']
+    branches: ['stage2/npc-skin-library', 'stage2/party-rewards']
   workflow_dispatch:
 permissions:
   contents: read
