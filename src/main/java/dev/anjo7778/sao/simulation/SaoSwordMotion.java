@@ -61,16 +61,25 @@ public final class SaoSwordMotion {
         return Math.min(MAX_SPEED,remaining*.72);
     }
     public static boolean hasNativeClip(Skill skill){
-        return skill==Skill.HORIZONTAL||skill==Skill.SLANT||skill==Skill.VERTICAL;
+        return skill==Skill.HORIZONTAL||skill==Skill.SLANT||skill==Skill.VERTICAL
+            ||skill==Skill.SONIC_LEAP||skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE;
     }
-    public static double nativeWindup(Skill skill){
-        if(skill==null)return 0;
-        return switch(skill){
-            case HORIZONTAL->.19;
-            case SLANT->.18;
-            case VERTICAL->.23;
-            default->0;
-        };
+    /** Sonic Leap keeps its separately validated ground-rush driver. */
+    public static boolean usesNativeStep(Skill skill){
+        return hasNativeClip(skill)&&skill!=Skill.SONIC_LEAP;
+    }
+    public static String nativeAssetPath(Skill skill,int strike){
+        if(!hasNativeClip(skill)||strike<0||strike>=skill.move.hits)
+            throw new IllegalArgumentException("No native asset for strike");
+        return "sao:biped/combat/"+skill.name().toLowerCase(java.util.Locale.ROOT)
+            +(strike==0?"":"_strike_"+(strike+1))+"_authored";
+    }
+    public static double nativeWindup(Skill skill){return nativeWindup(skill,0);}
+    public static double nativeWindup(Skill skill,int strike){
+        if(!usesNativeStep(skill))return 0;
+        var path=SaoSwordPath.get(skill,strike);
+        if(path==null)return 0;
+        return SaoAnimationTimeline.strike(path).windup()/(double)SaoAnimationTimeline.AUTHORING_RATE;
     }
     /** Normalized displacement from the original native asset's
      * preparation timeline. The actual actor is driven only by the
@@ -79,8 +88,9 @@ public final class SaoSwordMotion {
 
         return nativeProgress(Skill.HORIZONTAL,phase);
     }
-    public static double nativeProgress(Skill skill,double phase){
-        double windup=nativeWindup(skill);
+    public static double nativeProgress(Skill skill,double phase){return nativeProgress(skill,0,phase);}
+    public static double nativeProgress(Skill skill,int strike,double phase){
+        double windup=nativeWindup(skill,strike);
         if(!Double.isFinite(phase)||windup<=0)return 0;
         double u=Math.max(0,Math.min(1,phase/windup));
         return u*u*(3-2*u);
@@ -89,12 +99,15 @@ public final class SaoSwordMotion {
         return nativeSpeed(Skill.HORIZONTAL,budget,advanced,sideways,phase);
     }
     public static double nativeSpeed(Skill skill,double budget,double advanced,double sideways,double phase){
-        double windup=nativeWindup(skill);
+        return nativeSpeed(skill,0,budget,advanced,sideways,phase);
+    }
+    public static double nativeSpeed(Skill skill,int strike,double budget,double advanced,double sideways,double phase){
+        double windup=nativeWindup(skill,strike);
         if(!Double.isFinite(budget)||!Double.isFinite(advanced)||!Double.isFinite(sideways)||
             !Double.isFinite(phase)||windup<=0||phase<0||phase>=windup||budget<=0||budget>MAX_STEP||
             advanced<-.035||advanced>budget+.035||Math.abs(sideways)>MAX_DRIFT)return 0;
         // At .90 animation speed each server tick advances .045 seconds.
-        double desired=budget*nativeProgress(skill,phase+.045);
+        double desired=budget*nativeProgress(skill,strike,phase+.045);
         return Math.min(MAX_SPEED,Math.max(0,Math.min(budget-advanced,desired-advanced)));
     }
     public static boolean safeGap(double before,double after){
