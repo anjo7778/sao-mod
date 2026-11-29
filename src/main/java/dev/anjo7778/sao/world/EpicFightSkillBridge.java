@@ -368,7 +368,8 @@ public final class EpicFightSkillBridge {
             double distance=Math.hypot(delta.x,delta.z);
             if(distance>.001){
                 double fx=delta.x/distance,fz=delta.z/distance;
-                var dust=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(.35f,.82f,1f),.8f);
+                var tint=SwordTrailPlan.color(a.skill.move);
+                var dust=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(tint.r(),tint.g(),tint.b()),.8f);
                 for(var point:SwordTrailPlan.points(a.skill.move,a.strike(),distance)){
                     level.sendParticles(dust,p.getX()+fx*point.forward()-fz*point.right(),
                         p.getY()+p.getBbHeight()*.62+point.up(),p.getZ()+fz*point.forward()+fx*point.right(),1,0,0,0,0);

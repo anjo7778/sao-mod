@@ -8,7 +8,21 @@ import java.util.List;
 public final class SwordTrailPlan {
     public record Point(double forward,double right,double up){}
     public static final int SAMPLES=9;
+    public record Color(float r,float g,float b){}
     private SwordTrailPlan(){}
+    /** Distinct skill accents, cosmetic only. */
+    public static Color color(SwordActions.Move move){
+        return switch(move){
+            case HORIZONTAL,HORIZONTAL_SQUARE->new Color(.25f,.85f,1f);
+            case SLANT,CROSS_SLASH->new Color(.45f,1f,.42f);
+            case VERTICAL,VERTICAL_SQUARE,RISING_ARC->new Color(1f,.66f,.22f);
+            case SONIC_LEAP,TWIN_FANG->new Color(.35f,.62f,1f);
+            case TEMPEST->new Color(.35f,1f,.85f);
+            case STARFALL->new Color(1f,.86f,.34f);
+            case ECLIPSE->new Color(.75f,.37f,1f);
+            default->new Color(.35f,.82f,1f);
+        };
+    }
     public static boolean skill(SwordActions.Move move){
         return switch(move){
             case HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP,HORIZONTAL_SQUARE,VERTICAL_SQUARE,TWIN_FANG,CROSS_SLASH,TEMPEST,RISING_ARC,STARFALL,ECLIPSE->true;

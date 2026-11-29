@@ -1,6 +1,7 @@
 package dev.anjo7778.sao.compat;
 
 import dev.anjo7778.sao.simulation.EpicSkillPlan;
+import dev.anjo7778.sao.simulation.SwordChoreography;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.EpicFightSkillBridge;
 import net.minecraft.resources.ResourceLocation;
@@ -20,8 +21,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 
-/** Registers one unique animation identity per planned strike. All visual clips
- * are referenced from the installed Epic Fight dependency, not redistributed. */
+/** Registers unique strikes. The first four techniques extend installed clips
+ * with original joint-local anticipation/recovery keyframes at load time. */
 public final class EpicFightSaoAnimations {
     private static final EnumMap<Skill,List<AnimationAccessor<SkillStrike>>> SKILLS=new EnumMap<>(Skill.class);
     private EpicFightSaoAnimations(){}
@@ -48,18 +49,30 @@ public final class EpicFightSaoAnimations {
         private final Skill skill;
         private final int strike;
         private final String hash;
+        private final EpicSkillPlan.Strike spec;
+        private float authoredDuration;
         SkillStrike(AnimationAccessor<SkillStrike> id,EpicSkillPlan plan,int strike){
             this(id,plan.skill(),strike,plan.strikes().get(strike));
         }
         private SkillStrike(AnimationAccessor<SkillStrike> id,Skill skill,int strike,EpicSkillPlan.Strike spec){
-            super(.10f,spec.clip().antic,spec.clip().pre,spec.clip().contact,spec.clip().recovery,
+            super(.10f,spec.clip().antic+SwordChoreography.lead(skill),spec.clip().pre+SwordChoreography.lead(skill),
+                spec.clip().contact+SwordChoreography.lead(skill),spec.clip().recovery+SwordChoreography.lead(skill),
                 InteractionHand.MAIN_HAND,null,Armatures.BIPED.get().toolR,
                 "epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
             this.accessor=id;
-            this.skill=skill;this.strike=strike;
+            this.skill=skill;this.strike=strike;this.spec=spec;
             this.hash=getFileHash(getLocation());
             addProperty(AttackPhaseProperty.DAMAGE_MODIFIER,ValueModifier.multiplier(spec.damage()));
         }
+        @Override public void loadAnimation(){
+            super.loadAnimation();
+            var profile=SwordChoreography.get(skill);
+            if(profile!=null){
+                animationClip=EpicSwordChoreography.extend(animationClip,profile,spec.clip().pre,spec.clip().contact);
+                authoredDuration=animationClip.getClipTime();
+            }
+        }
+        public boolean authored(){return authoredDuration>0;}
         @Override public String getFileHash(){return hash;}
         @Override public float getPlaySpeed(LivingEntityPatch<?> actor,DynamicAnimation animation){return .90f;}
         @Override protected Vec3 getCoordVector(LivingEntityPatch<?> actor,AssetAccessor<? extends DynamicAnimation> animation){return Vec3.ZERO;}

@@ -173,3 +173,7 @@ Creative test mode now automatically selects Epic Fight battle mode; X casts on 
 
 ### Local action diagnostics (0.2.70+)
 With an automatically collected Studio test session, the client logs mapped SAO gameplay actions and authoritative combat results in a small local `actions.jsonl`. Automatic clips start before the menu/skill/guard/dodge decision when video capture is enabled. F9 is optional; typed input and desktop activity are not recorded. No upload takes place from the mod.
+
+
+## v0.2.71 — basic sword choreography candidate
+Four original anticipation/follow-through profiles wrap the verified Epic Fight contact motion; twelve skills retain their hit counts, costs and unlocks, with differentiated impact colors. Real gameplay capture and full regression verification pending. No Test Studio update required.

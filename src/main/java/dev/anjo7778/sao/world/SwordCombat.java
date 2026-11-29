@@ -239,7 +239,8 @@ public final class SwordCombat {
             double distance=Math.hypot(delta.x,delta.z);
             if(distance>.001){
                 double fx=delta.x/distance,fz=delta.z/distance;
-                var particle=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(.35f,.82f,1f),.8f);
+                var tint=SwordTrailPlan.color(s.clock.move());
+                var particle=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(tint.r(),tint.g(),tint.b()),.8f);
                 for(var point:SwordTrailPlan.points(s.clock.move(),s.clock.landedHits(),distance)){
                     double x=actor.getX()+fx*point.forward()-fz*point.right();
                     double z=actor.getZ()+fz*point.forward()+fx*point.right();

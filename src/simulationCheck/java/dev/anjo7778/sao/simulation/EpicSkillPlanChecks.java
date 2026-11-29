@@ -24,6 +24,14 @@ public final class EpicSkillPlanChecks {
             }
             require(seq.complete()&&seq.landed()==plan.strikes().size()&&!seq.advance(),"Bounded complete sequence");
         }
+        var profiles=new HashSet<dev.anjo7778.sao.simulation.SwordChoreography>();
+        for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
+            var profile=SwordChoreography.get(skill);
+            require(profile!=null&&profiles.add(profile),"Distinct authored basic choreography");
+            require(EpicSkillPlan.get(skill).reserveTicks()>=30,"Recovery accommodates accents");
+        }
+        require(SwordChoreography.lead(SONIC_LEAP)==0,"Leap keeps verified contact timing");
+        require(SwordChoreography.get(HORIZONTAL_SQUARE)==null,"Existing multi-hit cadence unchanged");
         var miss=new EpicStrikeSequence(4);miss.end(0,true);
         require(miss.aborted()&&!miss.advance()&&!miss.attempt(0),"A missed clip cannot schedule follow-up");
         var block=new EpicStrikeSequence(4);block.attempt(0);block.end(0,true);

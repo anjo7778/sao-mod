@@ -309,7 +309,11 @@ public final class EpicFightClientProbe {
                         }
                     }
                 }
-                if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:40))return;
+                if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:45))return;
+                if(dev.anjo7778.sao.simulation.SwordChoreography.get(skill)!=null){
+                    require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill).get().authored(),"Actual loaded custom keyframes for "+skill);
+                    LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
+                }
                 require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits&&sampledSwordPoses.size()>=3,
                     "Every synchronized paid clip, moving sword arm, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" poses="+sampledSwordPoses.size()+" confirmed="+skillConfirmed);
                 action(c,p->{
