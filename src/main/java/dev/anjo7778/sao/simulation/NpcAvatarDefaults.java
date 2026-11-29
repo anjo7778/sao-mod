@@ -11,6 +11,10 @@ public final class NpcAvatarDefaults {
     public static final int SKIN_POOL_SIZE=32;
     public static int skinSlot(UUID id){return Math.floorMod(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29),SKIN_POOL_SIZE);}
     public static int sharedSkinSlot(UUID id){return Math.floorMod(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29),2048);}
+    public static Integer availableSharedSlot(UUID id,java.util.NavigableSet<Integer> slots){
+        if(slots.isEmpty())return null;
+        Integer next=slots.ceiling(sharedSkinSlot(id));return next!=null?next:slots.first();
+    }
     public static boolean femininePresentation(UUID id){return (id.getMostSignificantBits() & (1L<<35))!=0;}
     public static boolean preferredSlim(UUID id){return (id.getLeastSignificantBits() & (1L<<37))!=0;}
     public static AvatarAppearance v1(UUID id){
