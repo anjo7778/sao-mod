@@ -18,9 +18,16 @@ public final class ProfileNetwork {
     private static final Map<ServerPlayer,Long> LAST_ALLOCATION=new WeakHashMap<>();
     private static final Map<ServerPlayer,Long> LAST_READ=new WeakHashMap<>();
     private static volatile Snapshot clientSnapshot;
+    private static volatile IdentitySnapshot identitySnapshot;
+    private static final Map<ServerPlayer,Long> LAST_IDENTITY=new WeakHashMap<>();
+    public static IdentitySnapshot identitySnapshot(){return identitySnapshot;}
+    public static void requestIdentity(){PacketDistributor.sendToServer(new IdentityRequest(false,"",""));}
+    public static void confirmIdentity(dev.anjo7778.sao.simulation.CharacterIdentity identity){
+        PacketDistributor.sendToServer(new IdentityRequest(true,identity.name(),identity.starter().id));
+    }
     private static long actionSequence;
     public static Snapshot clientSnapshot(){return clientSnapshot;}
-    public static void clearClient(){clientSnapshot=null;}
+    public static void clearClient(){clientSnapshot=null;identitySnapshot=null;}
     public static void request(){PacketDistributor.sendToServer(new Request(0,-1));}
     public static void allocate(Attribute a){PacketDistributor.sendToServer(new Request(++actionSequence,a.ordinal()));}
     public record Request(long sequence,int attribute) implements CustomPacketPayload{
@@ -79,9 +86,47 @@ public final class ProfileNetwork {
         }
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    public record IdentityRequest(boolean confirm,String name,String starter) implements CustomPacketPayload{
+        public static final Type<IdentityRequest> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","identity_request"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,IdentityRequest> CODEC=StreamCodec.of(
+            (b,p)->{b.writeBoolean(p.confirm());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);},
+            b->new IdentityRequest(b.readBoolean(),b.readUtf(48),b.readUtf(64)));
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+    public record IdentitySnapshot(UUID owner,boolean confirmed,String name,String starter) implements CustomPacketPayload{
+        public static final Type<IdentitySnapshot> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","identity_snapshot"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,IdentitySnapshot> CODEC=StreamCodec.of(
+            (b,p)->{b.writeUUID(p.owner());b.writeBoolean(p.confirmed());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);},
+            b->new IdentitySnapshot(b.readUUID(),b.readBoolean(),b.readUtf(48),b.readUtf(64)));
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+    private static void handleIdentity(IdentityRequest req,IPayloadContext context){
+        context.enqueueWork(()->{
+            if(!(context.player() instanceof ServerPlayer p))return;
+            var level=p.serverLevel();var server=level.getServer();
+            if(!FloorTravel.isAincrad(server)||!CityRules.hasRegionalSettlements(level)
+                ||!SaoWorldData.get(server).isUnlocked(FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ())))return;
+            long now=server.overworld().getGameTime(),last=LAST_IDENTITY.getOrDefault(p,-100L);
+            if(now>=last&&now-last<5)return;LAST_IDENTITY.put(p,now);
+            var data=CharacterIdentityData.get(server);
+            if(req.confirm()){
+                try{
+                    var proposed=new dev.anjo7778.sao.simulation.CharacterIdentity(req.name(),
+                        dev.anjo7778.sao.simulation.CharacterIdentity.Starter.byId(req.starter()));
+                    data.confirm(p.getUUID(),proposed);
+                }catch(IllegalArgumentException ignored){}
+            }
+            var value=data.identity(p.getUUID());
+            PacketDistributor.sendToPlayer(p,new IdentitySnapshot(p.getUUID(),value!=null,
+                value==null?"":value.name(),value==null?"":value.starter().id));
+            if(req.confirm()&&value!=null)push(p);
+        });
+    }
     public static void register(RegisterPayloadHandlersEvent event){
         var registrar=event.registrar("4");
         registrar.playToServer(Request.TYPE,Request.CODEC,ProfileNetwork::handleRequest);
+        registrar.playToServer(IdentityRequest.TYPE,IdentityRequest.CODEC,ProfileNetwork::handleIdentity);
+        registrar.playToClient(IdentitySnapshot.TYPE,IdentitySnapshot.CODEC,(payload,context)->context.enqueueWork(()->identitySnapshot=payload));
         // This handler deliberately references no Minecraft client classes, so dedicated servers can load it.
         registrar.playToClient(Snapshot.TYPE,Snapshot.CODEC,(payload,context)->context.enqueueWork(()->clientSnapshot=payload));
     }
@@ -120,7 +165,8 @@ public final class ProfileNetwork {
             CharacterProgressData data,DeveloperSwordTest.Session test,long floor){
         var server=p.serverLevel().getServer();
         var s=data==null?dev.anjo7778.sao.simulation.CharacterProgress.EMPTY:data.state(owner);
-        String name=p.getName().getString();
+        var identity=available?CharacterIdentityData.get(server).identity(p.getUUID()):null;
+        String name=identity==null?p.getName().getString():identity.name();
         if(name.length()>80)name=name.substring(0,80);
         PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,name,available?floor:0,s.level(),s.xp(),s.xpIntoLevel(),s.xpForNextLevel(),s.unspent(),
             Arrays.stream(Attribute.values()).map(s::attribute).toList(),

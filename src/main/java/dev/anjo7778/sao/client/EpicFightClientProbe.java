@@ -136,6 +136,11 @@ public final class EpicFightClientProbe {
                         double x=margin+Math.max(48,(screen.width-2*margin)*43/100)/2.0,y=37+Math.max(30,screen.height-82)/2.0;
                         require(screen.mouseClicked(x,y,0)&&screen.mouseDragged(x,y,0,48,0)&&screen.mouseReleased(x,y,0)
                             &&screen.mouseScrolled(x,y,0,1),"Preview rotation and zoom input");
+                        var saved=AvatarLooks.current();
+                        screen.previewChoice(saved.withOutfit(dev.anjo7778.sao.simulation.AvatarAppearance.Outfit.SCARF));
+                        require(screen.draft().outfit()==dev.anjo7778.sao.simulation.AvatarAppearance.Outfit.SCARF
+                            &&AvatarLooks.current().equals(saved),"Draft does not modify committed appearance");
+                        screen.previewChoice(saved);
                     }
                     if(avatarUiAge<12)return;
                     require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");

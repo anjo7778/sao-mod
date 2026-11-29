@@ -30,3 +30,8 @@ The current direction retains HD standard Minecraft geometry with improved 3D re
 ### Persistent NPC wardrobe candidate
 
 NPC projections now read saved cosmetic identity and use the existing player attachment geometry. Local built-in vanilla base textures remain unchanged. The initial generated profiles use human ancestry, existing skin hair and standard body proportions with deterministic clothing accents; no external skins, gameplay changes or new geometry assets. Distant attachment rendering is suppressed. The NPC population owns the saved code so migration or unloading cannot reroll an appearance. Visual acceptance is separate and still pending.
+
+
+### F8 creation preview and identity candidate
+
+3D wardrobe modifications are now staged and previewed before Apply 3D; Cancel/Escape leaves the saved geometry unchanged. PNG import, reset and classic/slim texture selection remain explicit immediate saves, not part of the reversible 3D draft. Select Human/Beastkin then supported ancestry; randomize within the chosen race. Identity opens an optional separate confirmation panel, with a validated name and starter weapon preference. It records a real server-backed alias, not a Minecraft account rename or grant of items. Initial appearance and identity are separately saved. No mandatory reroll or new-world grant is implemented. Verify client preview, packet round trip, persistence and actual visual quality.

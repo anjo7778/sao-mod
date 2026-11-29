@@ -209,3 +209,6 @@ Stage 1B tracks expandable saves and shared HD-avatar/input foundations while re
 
 
 The Stage 1B NPC avatar candidate persists built-in cosmetic choices by roster UUID, preserving the original base skins. Existing worlds migrate without changing NPC progression or equipment. Full character creation, new ancestry catalogs, curated skin packs and graphical acceptance remain separate tasks.
+
+
+The F8 wardrobe now previews 3D choices until Apply 3D; Cancel discards those choices. PNG operations still save immediately. The optional Identity tab confirms an RPG display name and preferred starter weapon in the world; it grants no equipment and changes no account name. First-entry onboarding and a safely persisted initial equipment grant are still pending.

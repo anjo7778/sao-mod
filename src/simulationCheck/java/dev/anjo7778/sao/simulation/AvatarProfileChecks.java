@@ -26,6 +26,13 @@ public final class AvatarProfileChecks {
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","999");rejects(p);
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","1");p.setProperty("ancestry","HUMAN");p.remove("relief");
         require(AvatarAppearance.DEFAULT.equals(AvatarProfileCodec.decode(p)));
+        var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
+        require(identity.name().equals("Aincrad Hero"));
+        for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
+        for(String bad:List.of("","  ","ab","<hero>","hero\nname","a".repeat(25),"---")){
+            boolean rejected=false;try{new CharacterIdentity(bad,CharacterIdentity.Starter.AXE);}catch(IllegalArgumentException expected){rejected=true;}
+            require(rejected);
+        }
         var outfits=EnumSet.noneOf(Outfit.class);
         for(int i=0;i<4096;i++){
             var id=new UUID(37,i);var a=NpcAvatarDefaults.v1(id);

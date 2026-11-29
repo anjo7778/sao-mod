@@ -18,7 +18,8 @@ import java.util.function.UnaryOperator;
 /** Local cosmetic wardrobe. Standard skin import remains independent of 3D choices. */
 public final class HdAvatarScreen extends Screen {
     private static final int INK=0xff45484b,FAINT=0xff65717a,ACCENT=0xffe2a126,EDGE=0xffb5bfc4;
-    private static final String[] TABS={"Skin","Body","Hair","Ancestry","Outfit"};
+    private static final String[] TABS={"Skin","Body","Hair","Race","Outfit","Identity"};
+    private AvatarAppearance draft;
     private PlayerSkin.Model chosen;
     private String status="Drop one UV-mapped PNG to import.";
     private final Screen parent;
@@ -28,6 +29,7 @@ public final class HdAvatarScreen extends Screen {
     public HdAvatarScreen(Screen parent){
         super(Component.literal("Aincrad | Avatar"));this.parent=parent;
         var c=Minecraft.getInstance();
+        draft=AvatarLooks.current();
         chosen=HdAvatarSkins.size()>0?HdAvatarSkins.model():c.player==null?PlayerSkin.Model.WIDE:c.player.getSkin().model();
     }
     @Override public boolean isPauseScreen(){return false;}
@@ -42,9 +44,12 @@ public final class HdAvatarScreen extends Screen {
         int x=margin,y=17,total=width-margin*2;
         for(int i=0;i<TABS.length;i++){
             final int n=i;int left=x+i*total/TABS.length,right=x+(i+1)*total/TABS.length;
-            button(TABS[i],left,y,right-left-2,16,tab==i,()->{tab=n;rebuildWidgets();});
+            button(TABS[i],left,y,right-left-2,16,tab==i,()->{
+                if(n==5){minecraft.setScreen(new CharacterIdentityScreen(this));return;}
+                tab=n;rebuildWidgets();
+            });
         }
-        var a=AvatarLooks.current();int top=py+7;
+        var a=draft;int top=py+7;
         switch(tab){
             case 0->{
                 button("Arms: "+(chosen==PlayerSkin.Model.SLIM?"Slim":"Classic"),rx+5,top,rw-10,rowHeight,false,()->{
@@ -65,8 +70,11 @@ public final class HdAvatarScreen extends Screen {
                 choice("Color",a.hairTone().label,top+rowHeight+18,d->update(old->old.withHairTone(AvatarAppearance.step(old.hairTone(),d))));
             }
             case 3->{
-                choice("Ancestry",a.ancestry().label,top,d->update(old->old.withAncestry(AvatarAppearance.step(old.ancestry(),d))));
-                choice("Fur / accents",a.accessoryTone().label,top+rowHeight+18,d->update(old->old.withAccessoryTone(AvatarAppearance.step(old.accessoryTone(),d))));
+                boolean human=a.ancestry()==Ancestry.HUMAN;
+                button(human?"Race: Human":"Race: Beastkin",rx+5,top,rw-10,rowHeight,false,
+                    ()->update(old->old.withAncestry(human?Ancestry.WOLF:Ancestry.HUMAN)));
+                if(!human)choice("Ancestry",a.ancestry().label,top+rowHeight+4,d->update(old->old.withAncestry(stepAncestry(old.ancestry(),d))));
+                choice("Fur / accents",a.accessoryTone().label,top+2*rowHeight+18,d->update(old->old.withAccessoryTone(AvatarAppearance.step(old.accessoryTone(),d))));
             }
             case 4->{
                 choice("Outfit",a.outfit().label,top,d->update(old->old.withOutfit(AvatarAppearance.step(old.outfit(),d))));
@@ -74,9 +82,11 @@ public final class HdAvatarScreen extends Screen {
             }
         }
         int footer=height-19;
-        button("Reset 3D",margin,footer,Math.max(42,total/3-3),16,false,()->update(old->AvatarAppearance.DEFAULT));
-        button("Reset view",margin+total/3,footer,Math.max(42,total/3-3),16,false,()->{angle=0;zoom=1;});
-        button("Done",margin+2*total/3,footer,Math.max(35,total-total*2/3),16,true,this::onClose);
+        int part=total/4;
+        button("Reset 3D",margin,footer,part-2,16,false,()->update(old->AvatarAppearance.DEFAULT));
+        button("Randomize",margin+part,footer,part-2,16,false,this::randomize);
+        button("Cancel",margin+2*part,footer,part-2,16,false,this::onClose);
+        button("Apply 3D",margin+3*part,footer,total-3*part,16,true,this::applyDraft);
     }
     private void choice(String label,String value,int y,java.util.function.IntConsumer action){
         int x=rx+5,w=rw-10,arrow=Math.min(19,w/4);
@@ -85,9 +95,29 @@ public final class HdAvatarScreen extends Screen {
         button(">",x+w-arrow,y+12,arrow,rowHeight,false,()->action.accept(1));
     }
     private void update(UnaryOperator<AvatarAppearance> f){
-        try{AvatarLooks.save(minecraft,f.apply(AvatarLooks.current()));status="Appearance saved to this world.";rebuildWidgets();}
+        draft=f.apply(draft);status="Preview only. Apply 3D to save.";rebuildWidgets();
+    }
+    private static Ancestry stepAncestry(Ancestry from,int delta){
+        var list=dev.anjo7778.sao.simulation.AvatarProfileCodec.ancestries(dev.anjo7778.sao.simulation.AvatarProfileCodec.BEASTKIN);
+        int index=0;for(int i=0;i<list.size();i++)if(list.get(i).geometry()==from)index=i;
+        return list.get(Math.floorMod(index+delta,list.size())).geometry();
+    }
+    private void randomize(){
+        var r=java.util.concurrent.ThreadLocalRandom.current();
+        var old=draft;
+        var ancestry=old.ancestry()==Ancestry.HUMAN?Ancestry.HUMAN:stepAncestry(old.ancestry(),r.nextInt(9));
+        update(a->new AvatarAppearance(Body.values()[r.nextInt(Body.values().length)],Hair.values()[r.nextInt(Hair.values().length)],
+            ancestry,Outfit.values()[r.nextInt(Outfit.values().length)],Tone.values()[r.nextInt(Tone.values().length)],
+            Tone.values()[r.nextInt(Tone.values().length)],old.relief()));
+    }
+    private void applyDraft(){
+        try{AvatarLooks.save(minecraft,draft);status="Appearance saved to this world.";onClose();}
         catch(Exception e){status="Could not save appearance.";}
     }
+    // Package-visible test hooks use the exact real draft/apply path.
+    AvatarAppearance draft(){return draft;}
+    void previewChoice(AvatarAppearance a){update(old->a);}
+    void confirmDraft(){applyDraft();}
     private void button(String text,int x,int y,int w,int h,boolean selected,Runnable run){
         addRenderableWidget(new FlatButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
     }
@@ -143,8 +173,8 @@ public final class HdAvatarScreen extends Screen {
                 p.yBodyRot=p.yBodyRotO=p.yHeadRot=p.yHeadRotO=p.yRotO=180;p.setYRot(180);p.xRotO=0;p.setXRot(0);
                 float scale=Math.max(8,Math.min(pw*.50f,ph*.43f))*zoom;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                InventoryScreen.renderEntityInInventory(g,px+pw/2f,py+ph/2f,scale,
-                    new Vector3f(0,p.getBbHeight()/2,0),rotation,null,p);
+                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,px+pw/2f,py+ph/2f,scale,
+                    new Vector3f(0,p.getBbHeight()/2,0),rotation,null,p));
             }finally{
                 p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;
                 g.disableScissor();
@@ -154,12 +184,17 @@ public final class HdAvatarScreen extends Screen {
         int top=py+7;
         if(tab==0){
             text(g,"PNG: 64 / 128 / 256 / 512 / 1024",rx+5,top+3*rowHeight+14,rw-10,INK);
-            text(g,"Drop onto this window",rx+5,top+3*rowHeight+25,rw-10,FAINT);
+            text(g,"PNG import saves immediately",rx+5,top+3*rowHeight+25,rw-10,FAINT);
         }else{
             String first=switch(tab){case 1->"BODY PROPORTIONS";case 2->"HAIRSTYLE";case 3->"SELECT ANCESTRY";default->"3D CLOTHING";};
-            text(g,first,rx+5,top,rw-10,INK);
-            if(tab!=1)text(g,tab==2?"HAIR COLOR":tab==3?"FUR / ACCENT COLOR":"CLOTHING COLOR",rx+5,top+rowHeight+18,rw-10,INK);
-            else text(g,"Cosmetic only - no stat changes",rx+5,top+rowHeight+17,rw-10,FAINT);
+            if(tab==3){
+                if(draft.ancestry()!=Ancestry.HUMAN)text(g,"SELECT ANCESTRY",rx+5,top+rowHeight+4,rw-10,INK);
+                text(g,"FUR / ACCENT COLOR",rx+5,top+2*rowHeight+18,rw-10,INK);
+            }else{
+                text(g,first,rx+5,top,rw-10,INK);
+                if(tab!=1)text(g,tab==2?"HAIR COLOR":"CLOTHING COLOR",rx+5,top+rowHeight+18,rw-10,INK);
+                else text(g,"Cosmetic only - no stat changes",rx+5,top+rowHeight+17,rw-10,FAINT);
+            }
         }
         String resolution=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" x "+HdAvatarSkins.size()+" active";
         text(g,resolution,px,height-41,width-px*2,0xfff1d69c);

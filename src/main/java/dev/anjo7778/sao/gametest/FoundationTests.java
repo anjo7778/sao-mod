@@ -18,6 +18,23 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
     @GameTest(template="empty")
+    public static void characterIdentityPersistence(GameTestHelper helper){
+        var data=new dev.anjo7778.sao.world.CharacterIdentityData();
+        var id=new java.util.UUID(78,1);var other=new java.util.UUID(78,2);
+        var identity=new dev.anjo7778.sao.simulation.CharacterIdentity("Aincrad Hero",dev.anjo7778.sao.simulation.CharacterIdentity.Starter.SWORD);
+        var changed=new dev.anjo7778.sao.simulation.CharacterIdentity("Other Hero",dev.anjo7778.sao.simulation.CharacterIdentity.Starter.BOW);
+        helper.assertTrue(data.identity(id)==null,"Existing players have no forced creation");
+        helper.assertTrue(data.confirm(id,identity)&&data.confirm(id,identity),"Confirmation is idempotent");
+        helper.assertFalse(data.confirm(id,changed),"No overwrite of confirmed identity");
+        helper.assertTrue(data.identity(other)==null&&data.confirm(other,changed),"Separate character");
+        var regs=helper.getLevel().registryAccess();
+        var restored=dev.anjo7778.sao.world.CharacterIdentityData.load(data.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(identity.equals(restored.identity(id))&&changed.equals(restored.identity(other)),"Saved identity and preference round trip");
+        helper.assertFalse(restored.confirm(id,changed),"Reload cannot overwrite identity");
+        helper.succeed();
+    }
+
+    @GameTest(template="empty")
     public static void npcAppearancePersistence(GameTestHelper helper){
         var pop=new dev.anjo7778.sao.world.NpcPopulationData();
         pop.discover(1,42);pop.discover(2,42);
