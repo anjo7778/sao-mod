@@ -239,3 +239,6 @@ Physical skill-wheel acceptance: the owner confirmed their G502/F10 mouse-flick 
 
 
 Stage 1B integrated baseline v0.2.77 passed build 508, with physical G502 motion accepted manually by the owner. v0.2.78 starts the Stage 2 voluntary NPC party candidate: mutual trust and independent willingness create persistent local parties of up to four through real reciprocal encounters. /sao parties <floor> lists actual group memberships; no group loot, combat bonuses or forced grouping. New tests and actual long-running client acceptance remain pending. Small radial-footer layout correction carries forward the verified combat controls.
+
+
+v0.2.79 candidate adds autonomous party reconnaissance: shared gate rendezvous, spaced destinations, actual live-member arrival barriers, supply-funded departure, scouting/return, retreat, and persistent fully observed versus abstract group knowledge. Existing solo routines remain available, with no fabricated group combat rewards or item production. /sao parties <floor> shows group missions. Actual live group travel and extended simulation acceptance pending.

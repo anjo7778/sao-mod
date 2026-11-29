@@ -93,7 +93,10 @@ public final class SaoCommands {
                     ctx.getSource().sendSuccess(()->Component.literal("Floor "+floor+" | "+groups.size()+" voluntary parties | "+members+" grouped adventurers | "+(adventurers-members)+" independent adventurers"),false);
                     for(var group:groups.stream().limit(16).toList()){
                         var names=group.members().stream().map(id->data.state(floor,id).profile().name()).toList();
-                        ctx.getSource().sendSuccess(()->Component.literal("Leader: "+names.get(0)+" | "+String.join(", ",names.subList(1,names.size()))),false);
+                        var mission=data.partyRecon(group.leader());
+                        ctx.getSource().sendSuccess(()->Component.literal("Leader: "+names.get(0)+" | "+String.join(", ",names.subList(1,names.size()))
+                            +" | "+mission.phase()+(mission.active()?" "+mission.gate():"")+" | reconnaissance "+mission.completed()
+                            +" ("+mission.observed()+" fully observed) | known: "+dev.anjo7778.sao.simulation.SurveyJournal.directions(mission.journal().surveyed())),false);
                     }
                     return groups.size();
                 })))

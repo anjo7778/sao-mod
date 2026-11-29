@@ -214,11 +214,14 @@ public final class CityNpc extends PathfinderMob {
         var centerCheck=FloorLayout.center(floor);
         var ledgerNow=AdventureSimulationData.get(level.getServer()).ledger(profile);
         var trip=ledgerNow==null?null:ledgerNow.trip();
+        var population=NpcPopulationData.get(level.getServer());
+        var partyRoute=population.partyNavigation(getUUID());
+        var navigationTrip=partyRoute==null?trip:partyRoute;
         var region=AdventureSimulationData.get(level.getServer()).localSite(profile);
         if(region!=null){
             if(!CityRules.hasRegionalSettlements(level)||!region.contains(getBlockX()-centerCheck.x(),getBlockZ()-centerCheck.z())){discard();return;}
         }else if(!CityRules.isCity(level,getBlockX(),getBlockZ())&&
-            (trip==null||!trip.active()||!ScoutingTrip.inRange(floor,getBlockX()-centerCheck.x(),getBlockZ()-centerCheck.z()))){
+            (navigationTrip==null||!navigationTrip.active()||!ScoutingTrip.inRange(floor,getBlockX()-centerCheck.x(),getBlockZ()-centerCheck.z()))){
             discard();return;
         }
         if(tickCount%20==0){
@@ -256,10 +259,12 @@ public final class CityNpc extends PathfinderMob {
         }
         if(profile.occupation()==Occupation.BLACKSMITH&&tickCount%40==Math.floorMod(profile.id().hashCode(),40))
             NpcForgeWorkshop.tick(this,level);
-        if(NpcResourceService.tick(this,level,trip)){closeMenu();return;}
-        if((trip==null||!trip.active())&&tickCount%20==Math.floorMod(getUUID().hashCode(),20)
-            &&NpcEquipmentService.tick(this,level)){closeMenu();return;}
-        if(HuntService.tick(this,level,trip)){closeMenu();return;}
+        if(partyRoute==null){
+            if(NpcResourceService.tick(this,level,trip)){closeMenu();return;}
+            if((trip==null||!trip.active())&&tickCount%20==Math.floorMod(getUUID().hashCode(),20)
+                &&NpcEquipmentService.tick(this,level)){closeMenu();return;}
+            if(HuntService.tick(this,level,trip)){closeMenu();return;}
+        }
         if(isUsingItem())stopUsingItem();
         if(conversationPeer!=null){
             if(level.getGameTime()<conversationUntil&&level.getEntity(conversationPeer) instanceof CityNpc peer
@@ -290,7 +295,7 @@ public final class CityNpc extends PathfinderMob {
                 }
                 return;
             }
-            route=region==null?CityVenueRoutine.route(floor,here,plan.destination(),trip,CityRules.hasLandmarks(level),!avoidLocalShortcuts):RegionalNpcRoutine.route(region,here,plan.destination());waypoint=0;failedAttempts=0;lastPathDistance=Double.POSITIVE_INFINITY;
+            route=region==null?CityVenueRoutine.route(floor,here,plan.destination(),navigationTrip,CityRules.hasLandmarks(level),!avoidLocalShortcuts):RegionalNpcRoutine.route(region,here,plan.destination());waypoint=0;failedAttempts=0;lastPathDistance=Double.POSITIVE_INFINITY;
         }
         if(waypoint>=route.size())return;
         Point p=route.get(waypoint);

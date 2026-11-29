@@ -24,8 +24,45 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
     private final NpcPartyBook parties=new NpcPartyBook();
+    private final Map<UUID,PartyRecon.Mission> partyRecons=new HashMap<>();
     public NpcPartyBook.Party party(UUID actor){return parties.party(actor);}
     public List<NpcPartyBook.Party> parties(long floor){return parties.onFloor(floor);}
+    public PartyRecon.Mission partyRecon(UUID actor){
+        var group=party(actor);return group==null?PartyRecon.EMPTY:partyRecons.getOrDefault(group.id(),PartyRecon.EMPTY);
+    }
+    public boolean groupTravel(UUID actor){return partyRecon(actor).active();}
+    public NpcDailyPlan.Plan partyPlan(UUID actor){
+        var group=party(actor);return group==null?null:PartyRecon.plan(group,partyRecon(actor),actor);
+    }
+    public ScoutingTrip.Trip partyNavigation(UUID actor){return PartyRecon.navigation(partyRecon(actor));}
+    public void markPartyProjection(UUID actor){
+        var group=party(actor);if(group==null)return;
+        var before=partyRecon(actor);var after=before.asAbstract();
+        if(after!=before){partyRecons.put(group.id(),after);setDirty();}
+    }
+    /** Same SavedData owns supply deductions and mission phase. A duplicate
+     * epoch cannot charge a second departure or complete a second survey. */
+    public boolean advancePartyRecon(NpcPartyBook.Party group,long epoch,ScoutingTrip.Gate chosen,
+                                     boolean ready,boolean reached,boolean anyAbsent,boolean safe){
+        if(group==null||!group.equals(party(group.leader())))return false;
+        var roster=floors.get(group.floor());if(roster==null)return false;
+        var before=partyRecon(group.leader());
+        if(!before.active()||before.phase()==PartyRecon.Phase.RALLY){
+            for(UUID id:group.members()){
+                var s=roster.get(id);
+                if(s==null||s.needs().health()<50||s.needs().supplies()<35||s.needs().equipment()<40)safe=false;
+            }
+        }
+        var transition=PartyRecon.advance(before,epoch,chosen,ready,reached,anyAbsent,safe);
+        if(transition.mission().equals(before))return false;
+        if(transition.chargeSupplies()){
+            for(UUID id:group.members()){
+                var s=roster.get(id);var n=s.needs();
+                roster.put(id,s.withNeeds(new Needs(n.health(),n.supplies()-PartyRecon.SUPPLY_COST,n.equipment(),n.partyReadiness(),n.danger())));
+            }
+        }
+        partyRecons.put(group.id(),transition.mission());setDirty();return true;
+    }
     /** Saved visual identity survives relocation and temporary entity recreation. */
     public String appearanceCode(Profile profile){
         String saved=appearances.get(profile.id());
@@ -267,7 +304,11 @@ public final class NpcPopulationData extends SavedData {
         // Current groups are local, not an automatic cross-floor travel
         // contract. Membership ends before a solo migration is committed.
         var group=parties.party(id);
-        if(group!=null)parties.leave(id,Math.max(group.changedDay(),epoch/(24000/AdventureProgress.EPOCH_TICKS)));
+        if(group!=null){
+            if(groupTravel(id))return false;
+            var departure=parties.leave(id,Math.max(group.changedDay(),epoch/(24000/AdventureProgress.EPOCH_TICKS)));
+            if(departure.kind()==NpcPartyBook.Kind.DISBANDED)partyRecons.remove(group.id());
+        }
         a.remove(id);b.put(id,moved);setDirty();return true;
     }
     public boolean remember(long floor,UUID npc,Memory event){
@@ -287,7 +328,9 @@ public final class NpcPopulationData extends SavedData {
         State na=a.remember(e.first()),nb=b.remember(e.second());
         if(na==a||nb==b)return Optional.empty();
         r.put(first,na);r.put(second,nb);setDirty();
+        if(groupTravel(first)||groupTravel(second))return result;
         var change=parties.encounter(na,nb,e);
+        if(change.kind()==NpcPartyBook.Kind.DISBANDED)partyRecons.remove(change.before().id());
         // Both invitation and acceptance originate in the committed encounter.
         // No fake combat memories, supplies, money or experience are added.
         if(change.kind()==NpcPartyBook.Kind.FORMED||change.kind()==NpcPartyBook.Kind.JOINED){
@@ -315,7 +358,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -370,7 +413,18 @@ public final class NpcPopulationData extends SavedData {
                     if(s==null||s.profile().occupation()!=Occupation.ADVENTURER)throw new IllegalArgumentException("Unknown party adventurer");
                     ids.add(id);
                 }
-                d.parties.restore(new NpcPartyBook.Party(n.getUUID("id"),floor,n.getLong("formed"),n.getLong("changed"),ids));
+                var group=new NpcPartyBook.Party(n.getUUID("id"),floor,n.getLong("formed"),n.getLong("changed"),ids);
+                d.parties.restore(group);
+                if(schema>=11&&n.contains("recon",Tag.TAG_COMPOUND)){
+                    var q=n.getCompound("recon");int[] counts=q.getIntArray("counts"),journal=q.getIntArray("journal");
+                    if(counts.length!=3||journal.length!=2)throw new IllegalArgumentException("Invalid party recon counters");
+                    var mission=new PartyRecon.Mission(PartyRecon.Phase.valueOf(q.getString("phase")),ScoutingTrip.Gate.valueOf(q.getString("gate")),
+                        q.getLong("last"),q.getLong("since"),q.getLong("next"),counts[0],counts[1],counts[2],q.getBoolean("abstract"),
+                        q.getBoolean("surveyed"),new SurveyJournal(journal[0],journal[1],0));
+                    // Projections do not persist. A resumed active journey is
+                    // necessarily mixed/abstract evidence, never wholly observed.
+                    d.partyRecons.put(group.id(),mission.asAbstract());
+                }
             }
         }
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
@@ -379,7 +433,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",10);ListTag capitals=new ListTag();
+        root.putInt("schema",11);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -404,7 +458,16 @@ public final class NpcPopulationData extends SavedData {
             var n=new CompoundTag();n.putUUID("id",party.id());n.putLong("floor",party.floor());
             n.putLong("formed",party.formedDay());n.putLong("changed",party.changedDay());
             var list=new ListTag();for(UUID id:party.members()){var member=new CompoundTag();member.putUUID("id",id);list.add(member);}
-            n.put("members",list);groups.add(n);
+            n.put("members",list);
+            var mission=partyRecons.get(party.id());
+            if(mission!=null){
+                var q=new CompoundTag();q.putString("phase",mission.phase().name());q.putString("gate",mission.gate().name());
+                q.putLong("last",mission.lastEpoch());q.putLong("since",mission.since());q.putLong("next",mission.nextStart());
+                q.putIntArray("counts",new int[]{mission.completed(),mission.observed(),mission.aborted()});
+                q.putIntArray("journal",new int[]{mission.journal().surveyed(),mission.journal().observed()});
+                q.putBoolean("abstract",mission.abstractLeg());q.putBoolean("surveyed",mission.surveyed());n.put("recon",q);
+            }
+            groups.add(n);
         }
         root.put("parties",groups);return root;
     }

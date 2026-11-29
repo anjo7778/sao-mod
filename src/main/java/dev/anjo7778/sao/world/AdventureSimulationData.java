@@ -58,6 +58,8 @@ public final class AdventureSimulationData extends SavedData {
     public static NpcDailyPlan.Plan plan(ServerLevel level,State state){
         if(!CityRules.hasCities(level))return NpcDailyPlan.at(state,level.getDayTime());
         var simulation=get(level.getServer());
+        var groupPlan=NpcPopulationData.get(level.getServer()).partyPlan(state.profile().id());
+        if(groupPlan!=null)return groupPlan;
         var ledger=state.profile().occupation()==Occupation.ADVENTURER?simulation.ledger(state):null;
         var base=CityVenueRoutine.plan(state,level.getDayTime(),ledger,CityRules.hasLandmarks(level));
         if(CityRules.hasRegionalSettlements(level)){
@@ -127,6 +129,22 @@ public final class AdventureSimulationData extends SavedData {
             State s=roster.get(cursorIndex);UUID id=s.profile().id();
             var previous=ledger(s);
             if(previous!=null&&previous.epoch()>=epoch)continue;
+            var group=population.party(id);
+            if(group!=null&&CityRules.hasRegionalSettlements(level)&&group.leader().equals(id))
+                coordinateParty(server,level,population,group,epoch);
+            if(population.groupTravel(id)){
+                var actor=level.getEntity(id);
+                // Only the group mission owns navigation and accounting here.
+                // No simultaneous solo scouting, market purchase, migration,
+                // or individual hunt rewards.
+                if(previous==null)update(s.profile().birthFloor(),id,epoch,Mode.TRAVEL,actor==null);
+                else{
+                    var mission=population.partyRecon(id);
+                    var mode=mission.phase()==PartyRecon.Phase.SURVEY?Mode.SCOUT:Mode.TRAVEL;
+                    floors.get(s.profile().birthFloor()).put(id,AdventureProgress.advance(previous,epoch,mode,actor==null));setDirty();
+                }
+                continue;
+            }
             var desired=plan(level,s);
             var actor=level.getEntity(id);
             // Visible actors earn only sampled activity at their actual destination, not abstract work.
@@ -218,6 +236,45 @@ public final class AdventureSimulationData extends SavedData {
         cursorIndex-=migrated;
         if(cursorIndex>=roster.size()-migrated){cursorFloor=population.nextDiscoveredFloor(cursorFloor);cursorIndex=0;}
     }
+    /** One leader evaluation per epoch, at most four real member queries.
+     * No forced chunks. Existing individual expeditions/cargo take priority. */
+    private void coordinateParty(MinecraftServer server,ServerLevel level,NpcPopulationData pop,NpcPartyBook.Party group,long epoch){
+        var mission=pop.partyRecon(group.leader());
+        if(epoch<=mission.lastEpoch())return;
+        boolean ready=true,safe=true,reached=true,anyAbsent=false;
+        for(UUID id:group.members()){
+            var state=pop.state(group.floor(),id);
+            if(state==null){ready=false;safe=false;reached=false;continue;}
+            var l=ledger(state);var n=state.needs();var actor=level.getEntity(id);
+            if(actor==null)anyAbsent=true;
+            boolean available=l!=null&&!l.trip().active()&&!journey(state).active()&&!NpcSupplyData.get(server).carrying(id)
+                &&(!(actor instanceof CityNpc npc)||!NpcResourceService.holding(npc));
+            ready&=available&&l.updates()>=3&&l.fatigue()<=40&&n.health()>=70&&n.supplies()>=35&&n.equipment()>=40
+                &&n.danger()<=70&&!NpcRoutine.resting(state.profile(),level.getDayTime())
+                &&(!(actor instanceof CityNpc)||NpcEquipmentService.plan(level,state)==null);
+            if(!mission.active())continue;
+            safe&=available&&n.health()>=35&&n.equipment()>=20&&n.supplies()>=10&&n.danger()<=85;
+            if(mission.phase()==PartyRecon.Phase.RALLY)
+                safe&=n.health()>=50&&n.supplies()>=35&&n.equipment()>=40&&l!=null&&l.fatigue()<=75;
+            // Absent members can only contribute abstract progress. A present
+            // member must actually be alive at the current assigned position.
+            if(actor!=null){
+                var desired=PartyRecon.plan(group,mission,id);
+                boolean arrived=actor instanceof CityNpc npc&&npc.isAlive()&&npc.originFloor()==group.floor()
+                    &&npc.matchesPlan(desired)&&npc.atScheduledDestination();
+                reached&=arrived;
+                if(!(actor instanceof CityNpc npc)||!npc.isAlive())safe=false;
+            }
+        }
+        if(!mission.active()){
+            if(!ready)return;
+            var leader=pop.state(group.floor(),group.leader());
+            int motivation=leader.profile().personality().ambition()+leader.profile().personality().courage()/2;
+            if(motivation<55||Math.floorMod(group.id().hashCode()+(int)epoch,9)!=0)return;
+        }
+        var chosen=mission.journal().choose(Math.floorMod(group.id().hashCode()+mission.completed()+mission.aborted(),4),true);
+        pop.advancePartyRecon(group,epoch,chosen,ready,reached,anyAbsent,safe);
+    }
     private boolean tryMigration(MinecraftServer server,NpcPopulationData population,State s,long epoch){
         long from=s.profile().currentFloor(),to=from+1;
         var progress=SaoWorldData.get(server);
@@ -233,7 +290,7 @@ public final class AdventureSimulationData extends SavedData {
         // Up to four candidates, never a global pair search. Both must be unrepresented.
         for(int k=0;k<Math.min(4,roster.size());k++){
             UUID id=roster.get((start+k)%roster.size()).profile().id();
-            if(a.profile().id().equals(id)||level.getEntity(id)!=null||journey(roster.get((start+k)%roster.size())).active())continue;
+            if(a.profile().id().equals(id)||level.getEntity(id)!=null||population.groupTravel(id)||journey(roster.get((start+k)%roster.size())).active())continue;
             State b=population.state(cursorFloor,id);
             if(b==null)continue;
             var other=CityVenueRoutine.plan(b,level.getDayTime(),ledger(b),CityRules.hasLandmarks(level));

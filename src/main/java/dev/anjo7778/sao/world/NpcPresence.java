@@ -47,14 +47,18 @@ public final class NpcPresence {
         for(int i=0;i<roster.size()&&allowance>0;i++){
             State s=roster.get((start+i)%roster.size());
             if(level.getEntity(s.profile().id())!=null)continue;
-            var trip=simulation.trip(s);
+            var partyRoute=data.partyNavigation(s.profile().id());
+            var trip=partyRoute==null?simulation.trip(s):partyRoute;
             var journey=simulation.journey(s);
             if(journey.active()&&(!journey.visiting()||site==null||journey.target()!=site.kind()))continue;
             if(!city&&site==null&&(trip==null||!trip.active()))continue;
             var dest=AdventureSimulationData.plan(level,s).destination();
             double d=p.distanceToSqr(c.x()+dest.x()+.5,CityPlan.GROUND+1,c.z()+dest.z()+.5);
             if(d>RADIUS*RADIUS||d<10*10)continue;
-            if(spawn(level,s,c,dest,trip!=null&&trip.active(),simulation.localSite(s.profile())))allowance--;
+            if(spawn(level,s,c,dest,trip!=null&&trip.active(),simulation.localSite(s.profile()))){
+                if(partyRoute!=null)data.markPartyProjection(s.profile().id());
+                allowance--;
+            }
         }
     }
     private static boolean spawn(ServerLevel level,State s,FloorLayout.Center center,NpcDailyPlan.Point dest,boolean expedition,RegionalSettlements.Site site){

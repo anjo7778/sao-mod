@@ -42,6 +42,27 @@ public final class FoundationTests {
         groups.add(groups.getCompound(0).copy());boolean rejected=false;
         try{dev.anjo7778.sao.world.NpcPopulationData.load(bad,regs);}catch(IllegalArgumentException expected){rejected=true;}
         helper.assertTrue(rejected,"Reject duplicate membership");
+        var gate=dev.anjo7778.sao.simulation.ScoutingTrip.Gate.EAST;
+        var book=restored.party(a);
+        helper.assertTrue(restored.advancePartyRecon(book,100,gate,true,false,false,true),"Rally planned");
+        helper.assertTrue(restored.state(1,a).needs().supplies()==100&&restored.state(1,b).needs().supplies()==100,"No charge at rally");
+        helper.assertTrue(!restored.relocate(1,2,a,1000,2),"Active group cannot independently migrate");
+        restored.advancePartyRecon(book,101,gate,true,false,false,true);
+        helper.assertTrue(restored.partyRecon(a).phase()==dev.anjo7778.sao.simulation.PartyRecon.Phase.RALLY,"Wait for all arrivals");
+        restored.advancePartyRecon(book,102,gate,true,true,false,true);
+        helper.assertTrue(restored.state(1,a).needs().supplies()==92&&restored.state(1,b).needs().supplies()==92,"Both paid once at departure");
+        helper.assertTrue(!restored.advancePartyRecon(book,102,gate,true,true,false,true),"Duplicate epoch");
+        var travelling=dev.anjo7778.sao.world.NpcPopulationData.load(restored.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(travelling.partyRecon(a).phase()==dev.anjo7778.sao.simulation.PartyRecon.Phase.OUTBOUND
+            &&travelling.partyRecon(a).abstractLeg()&&travelling.state(1,a).needs().supplies()==92,"Resume active phase/cost without claiming continuous observation");
+        travelling.advancePartyRecon(book,103,gate,false,true,true,true);
+        travelling.advancePartyRecon(book,104,gate,false,true,true,true);
+        helper.assertTrue(travelling.partyRecon(a).completed()==0,"No completion before return");
+        travelling.advancePartyRecon(book,105,gate,false,true,true,true);
+        helper.assertTrue(travelling.partyRecon(a).completed()==1&&travelling.partyRecon(a).observed()==0
+            &&travelling.partyRecon(a).journal().surveyed(gate),"Abstract completion recorded honestly");
+        helper.assertTrue(travelling.wallet(travelling.state(1,a).profile()).equals(data.wallet(data.state(1,a).profile())),"No group credit invents currency");
+        restored=travelling;
         helper.assertTrue(restored.relocate(1,2,a,1000,2),"Actual solo relocation");
         helper.assertTrue(restored.party(a)==null&&restored.party(b)==null&&restored.parties(1).isEmpty(),"No ghost party after member migration");
         helper.assertTrue(restored.state(2,a)!=null&&restored.state(1,b)!=null,"No profile duplication or disappearance");
