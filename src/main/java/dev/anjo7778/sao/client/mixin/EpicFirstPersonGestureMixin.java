@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import yesman.epicfight.api.animation.Pose;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
@@ -22,6 +24,18 @@ import yesman.epicfight.client.world.capabilites.entitypatch.player.LocalPlayerP
 @Pseudo
 @Mixin(targets="yesman.epicfight.client.renderer.FirstPersonRenderer",remap=false)
 public abstract class EpicFirstPersonGestureMixin {
+    @Inject(method="renderLayer(Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lyesman/epicfight/client/world/capabilites/entitypatch/player/LocalPlayerPatch;Lnet/minecraft/client/player/LocalPlayer;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
+        at=@At("HEAD"),require=0,remap=false)
+    private void sao$beginPovLayers(LivingEntityRenderer<?,?> renderer,LocalPlayerPatch patch,LocalPlayer actor,OpenMatrix4f[] poses,
+        MultiBufferSource buffers,PoseStack stack,int light,float partial,CallbackInfo ci){
+        EpicContourMesh.beginPovLayers(actor,stack);
+    }
+    @Inject(method="renderLayer(Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lyesman/epicfight/client/world/capabilites/entitypatch/player/LocalPlayerPatch;Lnet/minecraft/client/player/LocalPlayer;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
+        at=@At("RETURN"),require=0,remap=false)
+    private void sao$endPovLayers(LivingEntityRenderer<?,?> renderer,LocalPlayerPatch patch,LocalPlayer actor,OpenMatrix4f[] poses,
+        MultiBufferSource buffers,PoseStack stack,int light,float partial,CallbackInfo ci){
+        EpicContourMesh.endLayers();
+    }
     @Redirect(method="render",at=@At(value="INVOKE",
         target="Lyesman/epicfight/client/mesh/HumanoidMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"),
         require=0,remap=false)

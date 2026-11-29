@@ -169,8 +169,16 @@ public final class EpicFightClientProbe {
                             "Invalid Studio project preserves valid preview");
                     }
                     if(avatarUiAge<12)return;
-                    require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");
-                    capture(c,"avatar-creator-rotated");
+                    if(avatarUiAge==12){
+                        require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");
+                        capture(c,"avatar-creator-rotated");
+                        for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.getMessage().getString().equals("Face")){b.onPress();break;}
+                        screen.mouseClicked(screen.previewCenterX(),screen.previewCenterY(),1);
+                        return;
+                    }
+                    if(avatarUiAge==17){capture(c,"avatar-studio-face-open");StudioTextures.testBlink();StudioTextures.sync(c);return;}
+                    if(avatarUiAge<22)return;
+                    capture(c,"avatar-studio-face-closed");
                     avatarEpicBefore=AvatarGeometry.epicFrames();avatarScaleBefore=AvatarGeometry.scaleFrames();
                     c.setScreen(null);avatarPhase=2;ticks=0;return;
                 }
@@ -210,6 +218,7 @@ public final class EpicFightClientProbe {
                     require(EpicContourMesh.worldTriangles()>0,"Original Epic Fight weighted skin draw replaced");
                     require(EpicContourMesh.shapedReliefTriangles()>0,"Relief follows weighted contour surface");
                     require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
+                    c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                     StudioTextures.testBlink();StudioTextures.sync(c);
                     require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Actual painted eye texture selected by player");
                     avatarPhase=5;ticks=0;return;
@@ -223,19 +232,32 @@ public final class EpicFightClientProbe {
                 if(avatarPhase==6){
                     require(EpicContourMesh.povTriangles()>0,"First-person weighted skin draw submitted");
                     capture(c,"avatar-studio-first-person");
-                    c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
-                    action(c,p->p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE)));
+                    c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    action(c,p->{
+                        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE));
+                        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_LEGGINGS));
+                        p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_BOOTS));
+                    });
                     avatarPhase=7;ticks=0;return;
                 }
                 if(avatarPhase==7){
                     require(c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.IRON_CHESTPLATE),"Actual stock chestplate equipped");
-                    require(EpicContourMesh.armorTriangles()>0,"Actual fitted stock armor triangles submitted");
+                    for(var slot:new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET})
+                        require(EpicContourMesh.armorTriangles(slot)>0,"Actual fitted stock armor triangles submitted: "+slot);
                     capture(c,"avatar-studio-fitted-iron");
-                    action(c,p->p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.item.ItemStack.EMPTY));
+                    c.options.setCameraType(CameraType.FIRST_PERSON);
                     avatarPhase=8;ticks=0;return;
                 }
                 if(avatarPhase==8){
-                    require(c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty(),"Armor fixture restored");
+                    require(EpicContourMesh.povArmorTriangles()>0,"Actual fitted first-person armor triangles submitted");
+                    capture(c,"avatar-studio-first-person-armor");
+                    c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    action(c,p->{for(var slot:new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET})
+                        p.setItemSlot(slot,net.minecraft.world.item.ItemStack.EMPTY);});
+                    avatarPhase=9;ticks=0;return;
+                }
+                if(avatarPhase==9){
+                    require(c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty()&&c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.LEGS).isEmpty()&&c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).isEmpty(),"Armor fixture restored");
                     try{
                         AvatarLooks.save(c,AvatarLooks.current().withStudio(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT));
                         AvatarLooks.reload(c);StudioTextures.sync(c);
@@ -258,13 +280,15 @@ public final class EpicFightClientProbe {
                 try{
                     var file=c.gameDirectory.toPath().resolve("hd-probe.png");
                     try(var img=new com.mojang.blaze3d.platform.NativeImage(1024,1024,false)){
-                        for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)img.setPixelRGBA(x,y,((x/2+y/2)%2==0?0xffb019ee:0xff15c8ec));
-                        // All six outer layers contain alpha cutouts, with opaque
-                        // base face and torso preserved; this is not a real user skin.
-                        int[][] boxes={{32,0,32,16},{16,32,24,16},{40,32,16,16},{48,48,16,16},{0,32,16,16},{0,48,16,16}};
-                        for(int[] box:boxes)for(int y=box[1]*16;y<(box[1]+box[3])*16;y++)
-                            for(int x=box[0]*16;x<(box[0]+box[2])*16;x++)
-                                if((x/32+y/32)%4==0)img.setPixelRGBA(x,y,0);
+                        // Authored synthetic HD fixture: distinguishable face,
+                        // dark fabric, raised burgundy trim, and six transparent
+                        // outer cutouts. No third-party or user's private art.
+                        int[][] boxes={{0,0,8,8,8,32,0},{16,16,8,12,4,16,32},{40,16,4,12,4,40,32},
+                            {32,48,4,12,4,48,48},{0,16,4,12,4,0,32},{16,48,4,12,4,0,48}};
+                        for(int i=0;i<boxes.length;i++){
+                            int[] b=boxes[i];paintStudioFixture(img,b[0],b[1],b[2],b[3],b[4],i,false);
+                            paintStudioFixture(img,b[5],b[6],b[2],b[3],b[4],i,true);
+                        }
                         // Original face remains painted; synthetic calibration has two distinct eyes.
                         for(int y=128;y<256;y++)for(int x=128;x<256;x++)img.setPixelRGBA(x,y,0xffb7c9e9);
                         for(int sx:new int[]{143,205})for(int y=182;y<209;y++)for(int x=sx;x<sx+25;x++)
@@ -909,6 +933,28 @@ public final class EpicFightClientProbe {
     private static void sequence(Minecraft c,String name,int tick){
         var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
         writeFramebuffer(c,dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
+    }
+    private static void paintStudioFixture(com.mojang.blaze3d.platform.NativeImage img,int x,int y,int w,int h,int d,int part,boolean overlay){
+        int[][] faces={{x+d,y,w,d},{x+d+w,y,w,d},{x,y+d,d,h},{x+d,y+d,w,h},{x+d+w,y+d,d,h},{x+2*d+w,y+d,w,h}};
+        for(int f=0;f<faces.length;f++){
+            int[] q=faces[f];int W=q[2]*16,H=q[3]*16;
+            for(int j=0;j<H;j++)for(int i=0;i<W;i++){
+                float u=(i+.5f)/W,v=(j+.5f)/H;
+                int r=part==0?53:38,g=part==0?37:49,b=part==0?40:68;
+                if(part>=4){r=35;g=39;b=48;}
+                boolean trim=u<.10f||u>.90f||v>.86f;
+                if(overlay){
+                    if(part==0){if(f==3&&v>.25f&&u>.08f&&u<.92f)continue;r=65;g=43;b=48;}
+                    else if(!trim&&!(f>=2&&v<.12f))continue;
+                    else {r=111;g=43;b=52;}
+                }else if(part==0&&f==3){r=233;g=201;b=183;}
+                int shade=(int)(7*Math.sin(u*Math.PI)+3*Math.sin(i*.22)+2*Math.cos(j*.17));
+                if(f==0)shade+=9;if(f==2||f==4)shade-=7;
+                if(part!=0&&!overlay&&(v>.74f&&v<.78f||u>.48f&&u<.52f))shade+=12;
+                int color=0xff000000|Math.max(0,Math.min(255,b+shade))<<16|Math.max(0,Math.min(255,g+shade))<<8|Math.max(0,Math.min(255,r+shade));
+                img.setPixelRGBA(q[0]*16+i,q[1]*16+j,color);
+            }
+        }
     }
     private static void capture(Minecraft c,String name){
         writeFramebuffer(c,c.gameDirectory.toPath().resolve("epic-fight-probe").resolve(name+".png"));

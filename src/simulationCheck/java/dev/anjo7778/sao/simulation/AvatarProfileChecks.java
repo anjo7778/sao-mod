@@ -83,6 +83,17 @@ public final class AvatarProfileChecks {
         var armorProps=new java.util.Properties();fitted.write(armorProps);
         require(StudioStyle.read(armorProps).equals(fitted)&&fitted.withEyes(style.eyes()).armorFit());
         armorProps.remove("studioArmorFit");require(!StudioStyle.read(armorProps).armorFit());
+        // Two disconnected leg shells overlap across the centerline;
+        // their inner faces must still follow their own leg's frame.
+        float[] bootPositions={-.007f,-.05f,-.14f,.28f,-.05f,.14f,.28f,.80f,-.14f,.007f,-.05f,-.14f,-.28f,-.05f,.14f,-.28f,.80f,-.14f};
+        var bootRegions=StudioArmorTopology.classify(bootPositions,new int[]{0,1,2,3,4,5},true);
+        require(bootRegions.equals(List.of(StudioArmorTopology.Region.RIGHT_LEG,StudioArmorTopology.Region.LEFT_LEG)));
+        float[] leggings=java.util.Arrays.copyOf(bootPositions,27);
+        float[] torso={-.26f,.73f,-.13f,.26f,.73f,.13f,0,1.53f,-.13f};
+        System.arraycopy(torso,0,leggings,18,9);
+        require(StudioArmorTopology.classify(leggings,new int[]{0,1,2,3,4,5,6,7,8},false).getLast()==StudioArmorTopology.Region.TORSO);
+        boolean topologyRejected=false;try{StudioArmorTopology.classify(bootPositions,new int[]{0,1,2,2,3,4,3,4,5},true);}catch(IllegalArgumentException e){topologyRejected=true;}
+        require(topologyRejected);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

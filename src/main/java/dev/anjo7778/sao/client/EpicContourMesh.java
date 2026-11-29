@@ -9,6 +9,7 @@ import dev.anjo7778.sao.simulation.SkinReliefMesh.Part;
 import dev.anjo7778.sao.simulation.StudioShape;
 import dev.anjo7778.sao.simulation.StudioStyle.Shape;
 import dev.anjo7778.sao.simulation.StudioSurface;
+import dev.anjo7778.sao.simulation.StudioArmorTopology;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -41,7 +42,16 @@ public final class EpicContourMesh {
     private static long failedGeneration=-2;
     private static PoseStack lastStack;
     private static AbstractClientPlayer lastActor;
-    private static boolean weightedLayers,armorHookSeen;
+    private static boolean weightedLayers,armorHookSeen,povLayerSeen,pendingPov,activePov;
+    private static Fit pendingFit,activeFit;
+    private static final Map<SkinnedMesh,List<StudioArmorTopology.Region>> ARMOR_TOPOLOGY=new WeakHashMap<>();
+    private static final EnumMap<EquipmentSlot,Long> ARMOR_COUNTS=new EnumMap<>(EquipmentSlot.class);
+    private static long povArmorTriangles;
+    public static long armorTriangles(EquipmentSlot slot){return ARMOR_COUNTS.getOrDefault(slot,0L);}
+    public static long povArmorTriangles(){return povArmorTriangles;}
+    private record Fit(boolean torso,boolean arms,boolean legs,Set<EquipmentSlot> slots){
+        boolean allows(String part){return part.equals("torso")?torso:part.endsWith("Arm")?arms:part.endsWith("Leg")&&legs;}
+    }
     private static Plan pendingArmorPlan,activeArmorPlan;
     private static Shape pendingArmorShape,activeArmorShape;
     private static PoseStack armorStack;
@@ -52,9 +62,11 @@ public final class EpicContourMesh {
         boolean matched=actor==lastActor&&stack==lastStack;
         weightedLayers=matched;activeArmorPlan=matched?pendingArmorPlan:null;
         activeArmorShape=matched?pendingArmorShape:null;armorStack=matched?stack:null;
-        lastActor=null;lastStack=null;pendingArmorPlan=null;pendingArmorShape=null;
+        activeFit=matched?pendingFit:null;activePov=matched&&pendingPov;
+        lastActor=null;lastStack=null;pendingArmorPlan=null;pendingArmorShape=null;pendingFit=null;pendingPov=false;
     }
-    public static void endLayers(){weightedLayers=false;activeArmorPlan=null;activeArmorShape=null;armorStack=null;}
+    public static void beginPovLayers(net.minecraft.world.entity.LivingEntity actor,PoseStack stack){povLayerSeen=true;beginLayers(actor,stack);}
+    public static void endLayers(){weightedLayers=false;activeArmorPlan=null;activeArmorShape=null;armorStack=null;activeFit=null;activePov=false;}
     private record Plan(Map<String,StudioSurface.Frame> frames){}
     private record Output(Vector3f position,Vector3f normal,float u,float v){}
     private record Source(Vector3f bind,Vector3f normal,Vector3f posed,Vector3f posedNormal,float[] matrix,float u,float v){}
@@ -78,13 +90,40 @@ public final class EpicContourMesh {
         case "hat"->Part.HAT;case "jacket"->Part.JACKET;case "rightSleeve"->Part.RIGHT_SLEEVE;case "leftSleeve"->Part.LEFT_SLEEVE;
         case "rightPants"->Part.RIGHT_PANTS;case "leftPants"->Part.LEFT_PANTS;default->null;
     };}
-    private static boolean fittedChest(AbstractClientPlayer actor,boolean pov){
-        // The stock mesh must already have been observed in Epic Fight's
-        // armor cache and the actual hook must have fired. On first equip or
-        // a custom armor resource replacement, keep the ordinary silhouette.
-        if(pov||!armorHookSeen||!StudioArmorFit.optedIn(actor)||!StudioArmorFit.stock(actor,EquipmentSlot.CHEST)
-            ||!actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty())return false;
-        return WearableItemLayer.getCachedModel(actor.getItemBySlot(EquipmentSlot.CHEST).getItem())==Meshes.CHESTPLATE.get();
+    private static SkinnedMesh stockMesh(EquipmentSlot slot){
+        return switch(slot){case CHEST->Meshes.CHESTPLATE.get();case LEGS->Meshes.LEGGINS.get();case FEET->Meshes.BOOTS.get();default->null;};
+    }
+    private static List<StudioArmorTopology.Region> topology(SkinnedMesh mesh,boolean boots){
+        return ARMOR_TOPOLOGY.computeIfAbsent(mesh,key->{
+            if(key.getPartEntry().size()!=1||!key.hasPart("noGroups"))throw new IllegalArgumentException("Unsupported stock armor groups");
+            var part=key.getPart("noGroups");
+            if(part.getVanillaPartTransform()!=null)throw new IllegalArgumentException("Unsupported armor transform");
+            int[] indices=part.getVertices().stream().mapToInt(v->v.position).toArray();
+            return StudioArmorTopology.classify(key.positions(),indices,boots);
+        });
+    }
+    private static boolean supported(AbstractClientPlayer actor,EquipmentSlot slot,boolean pov){
+        if(!armorHookSeen||pov&&(!povLayerSeen||slot!=EquipmentSlot.CHEST)||!StudioArmorFit.optedIn(actor)||!StudioArmorFit.stock(actor,slot))return false;
+        var stock=stockMesh(slot);
+        if(stock==null||WearableItemLayer.getCachedModel(actor.getItemBySlot(slot).getItem())!=stock)return false;
+        try{
+            if(slot==EquipmentSlot.CHEST){
+                if(stock.getPartEntry().size()!=3)return false;
+                for(String name:new String[]{"torso","rightArm","leftArm"})
+                    if(!stock.hasPart(name)||stock.getPart(name).getVanillaPartTransform()!=null||stock.getPart(name).getVertices().size()%3!=0)return false;
+            }else topology(stock,slot==EquipmentSlot.FEET);
+            return true;
+        }catch(RuntimeException ex){return false;}
+    }
+    private static Fit fitting(AbstractClientPlayer actor,boolean pov){
+        EnumSet<EquipmentSlot> accepted=EnumSet.noneOf(EquipmentSlot.class);
+        for(var slot:new EquipmentSlot[]{EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET})
+            if(supported(actor,slot,pov))accepted.add(slot);
+        boolean chest=actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()||accepted.contains(EquipmentSlot.CHEST);
+        boolean legs=actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()||accepted.contains(EquipmentSlot.LEGS);
+        boolean feet=actor.getItemBySlot(EquipmentSlot.FEET).isEmpty()||accepted.contains(EquipmentSlot.FEET);
+        // A region deforms only if every piece covering it is supported.
+        return new Fit(chest&&legs,chest,legs&&feet,Set.copyOf(accepted));
     }
     private static boolean clear(AbstractClientPlayer a,String name){
         String n=baseName(name);
@@ -206,17 +245,17 @@ public final class EpicContourMesh {
      * CPU mesh construction finish before any vertices are submitted. */
     public static boolean draw(AbstractClientPlayer actor,SkinnedMesh mesh,PoseStack stack,MultiBufferSource buffers,RenderType type,
             int light,float r,float g,float b,float alpha,int overlay,Armature armature,OpenMatrix4f[] poses,boolean pov){
-        if(!pov){lastActor=null;lastStack=null;pendingArmorPlan=null;pendingArmorShape=null;}
+        lastActor=null;lastStack=null;pendingArmorPlan=null;pendingArmorShape=null;pendingFit=null;pendingPov=false;
         if(actor==null||!SkinReliefRenderer.appearanceAllowed(actor)||poses==null||alpha<.99f)return false;
         var appearance=AvatarLooks.current();Shape shape=appearance.studio().shape();
         if(!shape.enabled()||failedGeneration==SkinReliefRenderer.generation())return false;
         if(mesh!=(actor.getSkin().model()==PlayerSkin.Model.SLIM?Meshes.ALEX:Meshes.BIPED).get())return false;
         List<Output> output=new ArrayList<>();EnumSet<Part> completed=EnumSet.noneOf(Part.class);
-        int shaped=0,reliefCount=0;Plan fitPlan=null;
+        int shaped=0,reliefCount=0;Plan fitPlan=null;Fit fit=null;
         try{
             if(generation!=SkinReliefRenderer.generation()){generation=SkinReliefRenderer.generation();RELIEF.clear();}
             var plan=PLANS.computeIfAbsent(mesh,EpicContourMesh::plan);
-            boolean fit=fittedChest(actor,pov);if(fit)fitPlan=plan;
+            fit=fitting(actor,pov);if(!fit.slots().isEmpty())fitPlan=plan;
             OpenMatrix4f[] total=transforms(armature,poses),normals=new OpenMatrix4f[total.length];
             for(int i=0;i<total.length;i++)normals[i]=new OpenMatrix4f(total[i]).removeTranslation();
             Map<Long,Source> sources=new HashMap<>();
@@ -228,7 +267,7 @@ public final class EpicContourMesh {
                 // this call; never reveal a hidden head, torso or legs.
                 if(part.getVanillaPartTransform()!=null)throw new IllegalArgumentException("External part transform");
                 String base=baseName(name);
-                var frame=(clear(actor,name)||fit&&(base.equals("torso")||base.endsWith("Arm")))?plan.frames.get(base):null;
+                var frame=(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
                 var grid=frame==null?ONE:frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
                 var vertices=part.getVertices();if(vertices.size()%3!=0)throw new IllegalArgumentException("Nontriangular source");
                 for(int i=0;i<vertices.size();i+=3){
@@ -260,9 +299,8 @@ public final class EpicContourMesh {
             .setUv(v.u,v.v).setOverlay(overlay).setLight(light).setNormal(matrix,v.normal.x,v.normal.y,v.normal.z);
         for(Part part:completed)SkinReliefRenderer.noteEpic(part);
         shapedReliefTriangles+=reliefCount;
-        if(pov)povTriangles+=shaped;else{
-            worldTriangles+=shaped;lastActor=actor;lastStack=stack;pendingArmorPlan=fitPlan;pendingArmorShape=fitPlan==null?null:shape;
-        }
+        if(pov)povTriangles+=shaped;else worldTriangles+=shaped;
+        lastActor=actor;lastStack=stack;pendingArmorPlan=fitPlan;pendingArmorShape=fitPlan==null?null:shape;pendingFit=fit;pendingPov=pov;
         return true;
     }
 
@@ -272,8 +310,10 @@ public final class EpicContourMesh {
     public static boolean drawArmor(SkinnedMesh mesh,PoseStack stack,Supplier<VertexConsumer> consumer,int light,
             float r,float g,float b,float alpha,int overlay,Armature armature,OpenMatrix4f[] poses){
         noteArmorHook();
-        if(activeArmorPlan==null||activeArmorShape==null||armorStack!=stack||mesh!=Meshes.CHESTPLATE.get()||poses==null)return false;
-        List<Output> output=new ArrayList<>();
+        if(activeArmorPlan==null||activeArmorShape==null||activeFit==null||armorStack!=stack||poses==null)return false;
+        EquipmentSlot slot=mesh==Meshes.CHESTPLATE.get()?EquipmentSlot.CHEST:mesh==Meshes.LEGGINS.get()?EquipmentSlot.LEGS:mesh==Meshes.BOOTS.get()?EquipmentSlot.FEET:null;
+        if(slot==null||!activeFit.slots().contains(slot))return false;
+        List<Output> output=new ArrayList<>();int fitted=0;
         try{
             var total=transforms(armature,poses);var normals=new OpenMatrix4f[total.length];
             for(int i=0;i<total.length;i++)normals[i]=new OpenMatrix4f(total[i]).removeTranslation();
@@ -281,23 +321,28 @@ public final class EpicContourMesh {
             for(var entry:mesh.getPartEntry()){
                 var name=entry.getKey();var part=entry.getValue();
                 if(part.isHidden())continue;
-                var frame=activeArmorPlan.frames.get(name);
-                if(frame==null||!(name.equals("torso")||name.endsWith("Arm"))||part.getVanillaPartTransform()!=null)return false;
+                if(part.getVanillaPartTransform()!=null)return false;
                 var vertices=part.getVertices();if(vertices.size()%3!=0)return false;
-                var grid=frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
+                var regions=slot==EquipmentSlot.CHEST?null:topology(mesh,slot==EquipmentSlot.FEET);
+                if(regions!=null&&regions.size()!=vertices.size()/3)return false;
                 for(int i=0;i<vertices.size();i+=3){
+                    String region=regions==null?name:switch(regions.get(i/3)){case TORSO->"torso";case RIGHT_LEG->"rightLeg";case LEFT_LEG->"leftLeg";};
+                    if(!activeArmorPlan.frames.containsKey(region))return false;
+                    var frame=activeFit.allows(region)?activeArmorPlan.frames.get(region):null;
+                    var grid=frame==null?ONE:frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
                     Source a=source(mesh,vertices.get(i),total,normals,sources),b0=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);
                     for(var tri:grid)push(output,point(a,b0,c,tri.a(),frame,activeArmorShape),point(a,b0,c,tri.b(),frame,activeArmorShape),
                         point(a,b0,c,tri.c(),frame,activeArmorShape),false);
+                    if(frame!=null)fitted+=grid.size();
                 }
             }
         }catch(RuntimeException|LinkageError ex){
-            LogUtils.getLogger().warn("Stock chestplate fitting failed; retaining original armor",ex);return false;
+            LogUtils.getLogger().warn("Stock armor fitting failed; retaining original armor",ex);return false;
         }
-        if(output.isEmpty())return false;
+        if(output.isEmpty()||fitted==0)return false;
         var out=consumer.get();var matrix=stack.last();
         for(var v:output)out.addVertex(matrix,v.position.x,v.position.y,v.position.z).setColor(r,g,b,alpha)
             .setUv(v.u,v.v).setOverlay(overlay).setLight(light).setNormal(matrix,v.normal.x,v.normal.y,v.normal.z);
-        armorTriangles+=output.size()/3;return true;
+        armorTriangles+=fitted;ARMOR_COUNTS.merge(slot,(long)fitted,Long::sum);if(activePov)povArmorTriangles+=fitted;return true;
     }
 }
