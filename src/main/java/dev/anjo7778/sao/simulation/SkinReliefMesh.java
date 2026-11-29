@@ -25,6 +25,12 @@ public final class SkinReliefMesh {
         float anchor=part==Part.HAT?.52f:.27f;
         return height*depthPixels-(1-height)*anchor;
     }
+    public static List<Patch> torsoGrid(boolean jacket){
+        List<Patch> out=new ArrayList<>();int top=jacket?36:20;
+        for(int y=0;y<24;y++)for(int x=0;x<16;x++)
+            out.add(new Patch((20+x*.5f)/64,(top+y*.5f)/64,(20+(x+1)*.5f)/64,(top+(y+1)*.5f)/64,false,0,0));
+        return List.copyOf(out);
+    }
     private static List<Rect> faces(Part part,boolean slim){
         int x,y,w,h,d;
         switch(part){

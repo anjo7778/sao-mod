@@ -56,7 +56,7 @@ public final class ArticulatedRig {
     static Vertex reliefVertex(ModelPart part,int index){
         var a=ACTIVE.get(part);if(a==null)return null;
         var source=a.mesh.vertices().get(index);
-        return LimbMesh.transform(source.y(),a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist).apply(source);
+        return LimbMesh.transform(source.y(),a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist).apply(ContourRig.vertex(part,source));
     }
     public static boolean rendered(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.drawn;}
     public static boolean handAttached(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.attached;}
@@ -103,7 +103,7 @@ public final class ArticulatedRig {
             var transforms=new LimbMesh.Transform[a.mesh.heights().length];
             for(int i=0;i<transforms.length;i++)transforms[i]=LimbMesh.transform(a.mesh.heights()[i],a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist);
             for(int i=0;i<a.mesh.vertices().size();i++){
-                var v=transforms[a.mesh.ring()[i]].apply(a.mesh.vertices().get(i));
+                var v=transforms[a.mesh.ring()[i]].apply(ContourRig.vertex(part,a.mesh.vertices().get(i)));
                 out.addVertex(transform,v.x()/16f,v.y()/16f,v.z()/16f).setColor(color).setUv(v.u(),v.v())
                     .setOverlay(overlay).setLight(light).setNormal(transform,v.nx(),v.ny(),v.nz());
             }

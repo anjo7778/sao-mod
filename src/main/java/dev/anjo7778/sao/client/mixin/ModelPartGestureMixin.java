@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class ModelPartGestureMixin {
     @Inject(method="render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V",at=@At("HEAD"),cancellable=true)
     private void sao$articulated(PoseStack pose,VertexConsumer out,int light,int overlay,int color,CallbackInfo ci){
-        if(dev.anjo7778.sao.client.ArticulatedRig.render((ModelPart)(Object)this,pose,out,light,overlay,color))ci.cancel();
+        if(dev.anjo7778.sao.client.ArticulatedRig.render((ModelPart)(Object)this,pose,out,light,overlay,color)
+            ||dev.anjo7778.sao.client.ContourRig.render((ModelPart)(Object)this,pose,out,light,overlay,color))ci.cancel();
     }
     @Inject(method="render(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;III)V",at=@At("TAIL"))
     private void sao$fingers(PoseStack pose,VertexConsumer out,int light,int overlay,int color,CallbackInfo ci){

@@ -22,7 +22,7 @@ public final class SkinReliefRenderer {
     public record Source(Uv a,Uv b,Uv c){}
     public record Bound(int triangle,List<Triangle> triangles){}
     private record Sample(float x,float y,float z,float u,float v,float nx,float ny,float nz){}
-    private record NativeSurface(List<Sample> vertices,boolean articulated,List<Bound> high,List<Bound> low){}
+    private record NativeSurface(List<Sample> vertices,boolean articulated,Object sourceKey,List<Bound> high,List<Bound> low){}
     public record Prepared(EnumMap<Part,List<Patch>> high,EnumMap<Part,List<Patch>> low){}
     private static Prepared active;
     private static long generation;
@@ -46,12 +46,13 @@ public final class SkinReliefRenderer {
     public static int connectedSubmitted(){return connectedSubmitted;}
     public static void noteEpic(Part part){epicFrames++;EPIC_PARTS.add(part);}
     public static Set<Part> epicParts(){return Set.copyOf(EPIC_PARTS);}
-    public static boolean allowed(LivingEntity actor){
+    public static boolean appearanceAllowed(LivingEntity actor){
         var c=Minecraft.getInstance();
         return active!=null&&HdAvatarSkins.texture()!=null&&actor==c.player&&HdAvatarSkins.allowed(c)
-            &&!actor.isInvisible()&&!actor.isSpectator()&&AvatarLooks.current().relief().pixels>0
+            &&!actor.isInvisible()&&!actor.isSpectator()
             &&(c.screen instanceof HdAvatarScreen||c.gameRenderer.getMainCamera().getPosition().distanceToSqr(actor.position())<=24*24);
     }
+    public static boolean allowed(LivingEntity actor){return appearanceAllowed(actor)&&AvatarLooks.current().relief().pixels>0;}
     public static boolean near(LivingEntity actor){
         var c=Minecraft.getInstance();
         return c.screen instanceof HdAvatarScreen||c.gameRenderer.getMainCamera().getPosition().distanceToSqr(actor.position())<=9*9;
@@ -59,7 +60,9 @@ public final class SkinReliefRenderer {
     public static boolean has(Part part){return active!=null&&!active.high.get(part).isEmpty();}
     public static List<Bound> bind(Part part,List<Source> source,boolean near){
         if(active==null)return List.of();
-        var patches=(near?active.high:active.low).get(part);
+        return bindPatches((near?active.high:active.low).get(part),source);
+    }
+    public static List<Bound> bindPatches(List<Patch> patches,List<Source> source){
         List<Bound> result=new ArrayList<>();int count=0;
         for(int i=0;i<source.size();i++){
             var t=source.get(i);var bound=SkinReliefMesh.bind(patches,t.a,t.b,t.c);
@@ -97,6 +100,35 @@ public final class SkinReliefRenderer {
             if(connected&&!front)connectedSubmitted++;
         }
     }
+    /** Outward-only weighted front contour candidate; no duplicate skeleton.
+     * Body/outer UVs are independent, and cutout alpha remains authoritative. */
+    public static int drawEpicContour(boolean jacket,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+            Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
+        var shape=AvatarLooks.current().studio().shape();
+        var matrix=pose.last();int count=0;
+        Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),n=new Vector3f(),scratch=new Vector3f();
+        for(var face:faces){
+            float h0=dev.anjo7778.sao.simulation.StudioShape.epicChest(shape,jacket,face.a().u(),face.a().v());
+            float h1=dev.anjo7778.sao.simulation.StudioShape.epicChest(shape,jacket,face.b().u(),face.b().v());
+            float h2=dev.anjo7778.sao.simulation.StudioShape.epicChest(shape,jacket,face.c().u(),face.c().v());
+            if(Math.max(h0,Math.max(h1,h2))<.002f)continue;
+            float epsilon=.018f;
+            epicPoint(face.a(),p0,p1,p2,n0,n1,n2,(h0+epsilon)/16f,a,scratch);
+            epicPoint(face.b(),p0,p1,p2,n0,n1,n2,(h1+epsilon)/16f,b,scratch);
+            epicPoint(face.c(),p0,p1,p2,n0,n1,n2,(h2+epsilon)/16f,c,scratch);
+            n.set(b).sub(a).cross(scratch.set(c).sub(a));
+            if(n.lengthSquared()<1e-12f)continue;
+            n.normalize();if(n.dot(n0)<0)n.negate();
+            emit(matrix,out,face.a(),a,n,light);emit(matrix,out,face.b(),b,n,light);
+            emit(matrix,out,face.c(),c,n,light);emit(matrix,out,face.c(),c,n,light);count++;
+        }
+        return count;
+    }
+    private static void epicPoint(Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,float depth,Vector3f dest,Vector3f n){
+        dest.set(p0).mul(v.a()).fma(v.b(),p1).fma(v.c(),p2);
+        n.set(n0).mul(v.a()).fma(v.b(),n1).fma(v.c(),n2);
+        if(n.lengthSquared()>1e-10f)dest.fma(depth,n.normalize());
+    }
     private static void interpolate(Part part,boolean connected,Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
             float depth,Vector3f dest,Vector3f n){
         dest.set(p0).mul(v.a()).fma(v.b(),p1).fma(v.c(),p2);
@@ -111,11 +143,13 @@ public final class SkinReliefRenderer {
         if(!allowed(actor)||!has(part)||!model.visible||model.skipDraw)return;
         var rig=ArticulatedRig.reliefSource(model);
         boolean articulated=rig!=null;
+        if(rig==null)rig=ContourRig.source(model);
+        Object sourceKey=rig;
         NativeSurface surface=NATIVE.get(model);
-        if(surface==null||surface.articulated!=articulated){
+        if(surface==null||surface.articulated!=articulated||surface.sourceKey!=sourceKey){
             try{
                 Collector collector=new Collector();
-                if(articulated){for(var v:rig)collector.vertices.add(sample(v));}
+                if(rig!=null){for(var v:rig)collector.vertices.add(sample(v));}
                 else model.visit(new PoseStack(),(matrix,path,index,cube)->cube.compile(new PoseStack().last(),collector,0,0,0xffffffff));
                 List<Sample> samples=new ArrayList<>();
                 for(int i=0;i+3<collector.vertices.size();i+=4){
@@ -125,8 +159,8 @@ public final class SkinReliefRenderer {
                 }
                 List<Source> source=new ArrayList<>();
                 for(int i=0;i<samples.size();i+=3)source.add(new Source(uv(samples.get(i)),uv(samples.get(i+1)),uv(samples.get(i+2))));
-                surface=new NativeSurface(List.copyOf(samples),articulated,bind(part,source,true),bind(part,source,false));NATIVE.put(model,surface);
-            }catch(RuntimeException ex){LOG.warn("Unsupported native skin relief part {}",part,ex);NATIVE.put(model,new NativeSurface(List.of(),articulated,List.of(),List.of()));return;}
+                surface=new NativeSurface(List.copyOf(samples),articulated,sourceKey,bind(part,source,true),bind(part,source,false));NATIVE.put(model,surface);
+            }catch(RuntimeException ex){LOG.warn("Unsupported native skin relief part {}",part,ex);NATIVE.put(model,new NativeSurface(List.of(),articulated,sourceKey,List.of(),List.of()));return;}
         }
         var list=near(actor)?surface.high:surface.low;if(list.isEmpty())return;
         var out=consumer(buffers);int before=submitted;

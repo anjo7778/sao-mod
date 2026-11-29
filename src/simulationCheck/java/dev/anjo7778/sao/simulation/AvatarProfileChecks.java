@@ -47,6 +47,17 @@ public final class AvatarProfileChecks {
         require(StudioEyeArt.lid(eye,tone,box,box.cx(),box.y()+box.h()*.3f,1,n)!=eye);
         require(StudioEyeArt.lid(0,tone,box,box.cx(),box.cy(),1,n)==0);
         require(StudioEyeArt.a(StudioEyeArt.grade(0x80b7c9e9,style.grade()))==128);
+        var shape=style.shape();
+        var chest=StudioShape.point(shape,StudioShape.Kind.TORSO,1.6f,12-shape.height(),-2);
+        require(chest.z()< -2.5f);
+        require(StudioShape.point(shape,StudioShape.Kind.TORSO,4,0,2).equals(new StudioShape.Point(4,0,2)));
+        require(StudioShape.point(shape,StudioShape.Kind.TORSO,4,12,2).equals(new StudioShape.Point(4,12,2)));
+        require(StudioShape.epicChest(shape,false,(24+1.6f)/64,(20+12-shape.height())/64)>.5f);
+        var v=new LimbMesh.Vertex(1.6f,12-shape.height(),-2,.34f,.38f,0,0,-1);
+        var deformed=StudioShape.deform(v,shape,StudioShape.Kind.TORSO);
+        require(deformed.u()==v.u()&&deformed.v()==v.v()&&Float.isFinite(deformed.nz()));
+        require(Math.abs(deformed.nx()*deformed.nx()+deformed.ny()*deformed.ny()+deformed.nz()*deformed.nz()-1)<.001f);
+        var grid=SkinReliefMesh.torsoGrid(false);require(grid.size()==384&&grid.getFirst().u0()==20/64f&&grid.getLast().v1()==32/64f);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
