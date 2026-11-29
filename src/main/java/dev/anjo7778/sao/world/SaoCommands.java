@@ -97,6 +97,9 @@ public final class SaoCommands {
                         ctx.getSource().sendSuccess(()->Component.literal("Leader: "+names.get(0)+" | "+String.join(", ",names.subList(1,names.size()))
                             +" | "+mission.phase()+(mission.active()?" "+mission.gate():"")+" | reconnaissance "+mission.completed()
                             +" ("+mission.observed()+" fully observed) | known: "+dev.anjo7778.sao.simulation.SurveyJournal.directions(mission.journal().surveyed())),false);
+                        var hunt=data.partyHunt(group.leader());
+                        if(hunt!=null)ctx.getSource().sendSuccess(()->Component.literal("  Shared quarry: "+hunt.status()+" | actual group kills "+hunt.completed()
+                            +" | retreats "+hunt.retreated()+" | confirmed contributors "+hunt.contributors().size()),false);
                     }
                     return groups.size();
                 })))

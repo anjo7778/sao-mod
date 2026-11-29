@@ -501,8 +501,11 @@ public final class SwordCombat {
         var s=SESSIONS.get(npc);if(s==null){if(npc.combatPose()!=0)npc.setCombatPose(0);return;}
         advance(s,npc,level);
         if(s.clock.phase()==Phase.WINDUP||s.clock.phase()==Phase.GUARD||s.clock.phase()==Phase.DODGE){
-            var contract=NpcPopulationData.get(level.getServer()).hunt(npc.getUUID());
-            if(!supports(npc)||!outside(npc,level)||contract==null||!contract.active()){
+            var population=NpcPopulationData.get(level.getServer());var contract=population.hunt(npc.getUUID());
+            var groupHunt=population.partyHunt(npc.getUUID());
+            boolean validHunt=population.groupTravel(npc.getUUID())?groupHunt!=null&&population.ownsPartyQuarry(npc.getUUID(),groupHunt.quarry()):
+                contract!=null&&contract.active();
+            if(!supports(npc)||!outside(npc,level)||!validHunt){
                 s.clock.cancel(now(level));s.target=null;s.dodgeStart=null;
             }
         }

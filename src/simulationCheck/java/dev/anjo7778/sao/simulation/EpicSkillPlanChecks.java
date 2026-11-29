@@ -173,8 +173,9 @@ public final class EpicSkillPlanChecks {
         require(Math.abs(SonicLeapRules.approachDistance(3.05)-1.8)<.0001,"Plan toward real blade reach");
         require(SonicLeapRules.approachDistance(4.1)==SonicLeapRules.MAX_PLANNED_TRAVEL,"Cap maximum planned travel");
         require(SonicLeapRules.approachDistance(2.39)==0&&SonicLeapRules.approachDistance(4.11)==0,"Keep acquisition bounds");
-        require(SonicLeapRules.approachSpeed(1.8,0,3.05)==.58,"Bound initial velocity");
+        require(SonicLeapRules.approachSpeed(1.8,0,3.05)==SonicLeapRules.MAX_DRIVE_SPEED,"Bound initial velocity");
         require(SonicLeapRules.approachSpeed(1.8,1.5,1.55)>0,"Continue until actual approach is sufficient");
+        require(2*SonicLeapRules.approachSpeed(1.8,1.5,1.55)+1.5<2.2,"Braking margin for delayed velocity samples");
         require(SonicLeapRules.approachSpeed(1.8,1.8,1.25)==0,"Stop at planned travel");
         require(SonicLeapRules.approachSpeed(1.8,.8,1.24)==0,"Stop for approaching target");
         require(SonicLeapRules.approachSpeed(1.8,2.2,3)==0,"Stop at hard displacement bound");

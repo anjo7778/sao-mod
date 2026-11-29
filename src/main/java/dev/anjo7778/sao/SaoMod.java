@@ -83,6 +83,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(CityRules::damage);
         NeoForge.EVENT_BUS.addListener(HuntService::damage);
         NeoForge.EVENT_BUS.addListener(HuntService::projectileTick);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.PartyHuntService::afterDamage);
         NeoForge.EVENT_BUS.addListener(NpcPopulationData::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(NpcPresence::tick);
         NeoForge.EVENT_BUS.addListener(AdventureSimulationData::onTick);

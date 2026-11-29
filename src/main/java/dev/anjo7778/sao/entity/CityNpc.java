@@ -259,6 +259,7 @@ public final class CityNpc extends PathfinderMob {
         }
         if(profile.occupation()==Occupation.BLACKSMITH&&tickCount%40==Math.floorMod(profile.id().hashCode(),40))
             NpcForgeWorkshop.tick(this,level);
+        if(partyRoute!=null&&PartyHuntService.tick(this,level)){closeMenu();return;}
         if(partyRoute==null){
             if(NpcResourceService.tick(this,level,trip)){closeMenu();return;}
             if((trip==null||!trip.active())&&tickCount%20==Math.floorMod(getUUID().hashCode(),20)

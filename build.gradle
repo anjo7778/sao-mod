@@ -641,3 +641,12 @@ tasks.named('check') { dependsOn tasks.named('verifyPartyRecon') }
 
 
 tasks.named('jar') { exclude('**/PartyReconProbe*.class') }
+
+
+tasks.register('verifyPartyHunt', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.PartyHuntChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyPartyHunt') }

@@ -25,6 +25,49 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,String> appearances=new HashMap<>();
     private final NpcPartyBook parties=new NpcPartyBook();
     private final Map<UUID,PartyRecon.Mission> partyRecons=new HashMap<>();
+    private final Map<UUID,PartyHunt> partyHunts=new HashMap<>();
+    private final Map<UUID,UUID> partyQuarryClaims=new HashMap<>();
+    public PartyHunt partyHunt(UUID actor){
+        var group=party(actor);return group==null?null:partyHunts.get(group.id());
+    }
+    public boolean openPartyHunt(NpcPartyBook.Party group,UUID quarry,long epoch){
+        if(group==null||!group.equals(party(group.leader()))||quarryClaims.containsKey(quarry)||partyQuarryClaims.containsKey(quarry))return false;
+        var mission=partyRecon(group.leader());var old=partyHunt(group.leader());
+        var states=new ArrayList<State>();
+        for(UUID member:group.members()){
+            var solo=hunt(member);
+            if(solo!=null&&solo.active())return false;
+            states.add(state(group.floor(),member));
+        }
+        if(!PartyHunt.canOpen(group,mission,old,quarry,states,epoch))return false;
+        partyHunts.put(group.id(),PartyHunt.open(group,mission,old,quarry));
+        partyQuarryClaims.put(quarry,group.id());setDirty();return true;
+    }
+    public boolean ownsPartyQuarry(UUID actor,UUID quarry){
+        var group=party(actor);var h=partyHunt(actor);
+        return group!=null&&h!=null&&h.active()&&h.matches(group,partyRecon(actor))&&!partyRecon(actor).abstractLeg()
+            &&h.quarry().equals(quarry)&&group.id().equals(partyQuarryClaims.get(quarry));
+    }
+    public boolean recordPartyHit(UUID actor,UUID quarry){
+        if(!ownsPartyQuarry(actor,quarry))return false;
+        var group=party(actor);var old=partyHunt(actor);var next=old.contribute(group,actor,quarry);
+        if(next==old)return false;
+        partyHunts.put(group.id(),next);setDirty();return true;
+    }
+    /** The service checks the real lethal entity event; no second kill credit
+     * or reward for duplicate callbacks, absent actors or unrelated quarry. */
+    public boolean finishPartyHunt(UUID actor,UUID quarry){
+        if(!ownsPartyQuarry(actor,quarry))return false;
+        var group=party(actor);var old=partyHunt(actor);var next=old.finish(group,actor,quarry);
+        if(next==old)return false;
+        partyHunts.put(group.id(),next);partyQuarryClaims.remove(quarry,group.id());setDirty();return true;
+    }
+    public boolean closePartyHunt(UUID actor,PartyHunt.Status reason){
+        var group=party(actor);var h=partyHunt(actor);
+        if(group==null||h==null||!h.active())return false;
+        var next=h.close(reason);if(next==h)return false;
+        partyHunts.put(group.id(),next);partyQuarryClaims.remove(h.quarry(),group.id());setDirty();return true;
+    }
     public NpcPartyBook.Party party(UUID actor){return parties.party(actor);}
     public List<NpcPartyBook.Party> parties(long floor){return parties.onFloor(floor);}
     public PartyRecon.Mission partyRecon(UUID actor){
@@ -38,7 +81,7 @@ public final class NpcPopulationData extends SavedData {
     public void markPartyProjection(UUID actor){
         var group=party(actor);if(group==null)return;
         var before=partyRecon(actor);var after=before.asAbstract();
-        if(after!=before){partyRecons.put(group.id(),after);setDirty();}
+        if(after!=before){closePartyHunt(actor,PartyHunt.Status.EXPIRED);partyRecons.put(group.id(),after);setDirty();}
     }
     /** Same SavedData owns supply deductions and mission phase. A duplicate
      * epoch cannot charge a second departure or complete a second survey. */
@@ -61,6 +104,8 @@ public final class NpcPopulationData extends SavedData {
                 roster.put(id,s.withNeeds(new Needs(n.health(),n.supplies()-PartyRecon.SUPPLY_COST,n.equipment(),n.partyReadiness(),n.danger())));
             }
         }
+        if(before.phase()==PartyRecon.Phase.SURVEY&&(transition.mission().phase()!=PartyRecon.Phase.SURVEY||transition.mission().abstractLeg()))
+            closePartyHunt(group.leader(),PartyHunt.Status.EXPIRED);
         partyRecons.put(group.id(),transition.mission());setDirty();return true;
     }
     /** Saved visual identity survives relocation and temporary entity recreation. */
@@ -162,7 +207,7 @@ public final class NpcPopulationData extends SavedData {
         var capital=floors.get(floor);var state=capital==null?null:capital.get(actor);
         var old=hunts.get(actor);
         if(state==null||!HuntContract.ready(state)||quarry==null||actor.equals(quarry)||surveySince<0
-            ||treasury(floor).col()<HuntContract.REWARD||quarryClaims.containsKey(quarry)
+            ||groupTravel(actor)||treasury(floor).col()<HuntContract.REWARD||quarryClaims.containsKey(quarry)||partyQuarryClaims.containsKey(quarry)
             ||old!=null&&old.surveySince()>=surveySince)return false;
         if(old!=null&&old.active())quarryClaims.remove(old.quarry(),actor);
         hunts.put(actor,new HuntContract(floor,surveySince,quarry,HuntContract.Status.ACTIVE));
@@ -307,7 +352,7 @@ public final class NpcPopulationData extends SavedData {
         if(group!=null){
             if(groupTravel(id))return false;
             var departure=parties.leave(id,Math.max(group.changedDay(),epoch/(24000/AdventureProgress.EPOCH_TICKS)));
-            if(departure.kind()==NpcPartyBook.Kind.DISBANDED)partyRecons.remove(group.id());
+            if(departure.kind()==NpcPartyBook.Kind.DISBANDED){partyRecons.remove(group.id());partyHunts.remove(group.id());}
         }
         a.remove(id);b.put(id,moved);setDirty();return true;
     }
@@ -330,7 +375,7 @@ public final class NpcPopulationData extends SavedData {
         r.put(first,na);r.put(second,nb);setDirty();
         if(groupTravel(first)||groupTravel(second))return result;
         var change=parties.encounter(na,nb,e);
-        if(change.kind()==NpcPartyBook.Kind.DISBANDED)partyRecons.remove(change.before().id());
+        if(change.kind()==NpcPartyBook.Kind.DISBANDED){partyRecons.remove(change.before().id());partyHunts.remove(change.before().id());}
         // Both invitation and acceptance originate in the committed encounter.
         // No fake combat memories, supplies, money or experience are added.
         if(change.kind()==NpcPartyBook.Kind.FORMED||change.kind()==NpcPartyBook.Kind.JOINED){
@@ -358,7 +403,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -425,6 +470,16 @@ public final class NpcPopulationData extends SavedData {
                     // necessarily mixed/abstract evidence, never wholly observed.
                     d.partyRecons.put(group.id(),mission.asAbstract());
                 }
+                if(schema>=12&&n.contains("hunt",Tag.TAG_COMPOUND)){
+                    var q=n.getCompound("hunt");var listHits=q.getList("contributors",Tag.TAG_COMPOUND);
+                    if(listHits.size()>NpcPartyBook.CAPACITY)throw new IllegalArgumentException("Too many group contributors");
+                    var contributors=new ArrayList<UUID>();
+                    for(int k=0;k<listHits.size();k++){UUID hit=listHits.getCompound(k).getUUID("id");if(!identities.contains(hit))throw new IllegalArgumentException("Unknown group contributor");contributors.add(hit);}
+                    var h=new PartyHunt(floor,q.getLong("since"),q.getUUID("quarry"),PartyHunt.Status.valueOf(q.getString("status")),contributors,q.getInt("completed"),q.getInt("retreated"));
+                    if(h.active()&&(!h.matches(group,d.partyRecon(group.leader()))||!group.members().containsAll(h.contributors())))throw new IllegalArgumentException("Invalid active party hunt");
+                    // No continuous physical encounter survives the absence of its projections on reload.
+                    d.partyHunts.put(group.id(),h.close(PartyHunt.Status.EXPIRED));
+                }
             }
         }
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
@@ -433,7 +488,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",11);ListTag capitals=new ListTag();
+        root.putInt("schema",12);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -466,6 +521,12 @@ public final class NpcPopulationData extends SavedData {
                 q.putIntArray("counts",new int[]{mission.completed(),mission.observed(),mission.aborted()});
                 q.putIntArray("journal",new int[]{mission.journal().surveyed(),mission.journal().observed()});
                 q.putBoolean("abstract",mission.abstractLeg());q.putBoolean("surveyed",mission.surveyed());n.put("recon",q);
+            }
+            var hunt=partyHunts.get(party.id());
+            if(hunt!=null){
+                var h=new CompoundTag();h.putLong("since",hunt.surveySince());h.putUUID("quarry",hunt.quarry());h.putString("status",hunt.status().name());
+                h.putInt("completed",hunt.completed());h.putInt("retreated",hunt.retreated());
+                var hits=new ListTag();for(UUID id:hunt.contributors()){var q=new CompoundTag();q.putUUID("id",id);hits.add(q);}h.put("contributors",hits);n.put("hunt",h);
             }
             groups.add(n);
         }

@@ -266,6 +266,21 @@ public final class AdventureSimulationData extends SavedData {
                 if(!(actor instanceof CityNpc npc)||!npc.isAlive())safe=false;
             }
         }
+        if(mission.phase()==PartyRecon.Phase.SURVEY){
+            var hunt=pop.partyHunt(group.leader());
+            if(hunt!=null&&hunt.matches(group,mission)){
+                if(hunt.status()==PartyHunt.Status.RETREATED)safe=false;
+                if(hunt.active()){
+                    if(anyAbsent||epoch-mission.since()>=PartyHunt.WINDOW_EPOCHS){
+                        pop.closePartyHunt(group.leader(),PartyHunt.Status.EXPIRED);
+                    }else{
+                        // The real quarry must resolve or expire before all
+                        // members return to their reconnaissance waypoint.
+                        reached=false;
+                    }
+                }
+            }
+        }
         if(!mission.active()){
             if(!ready)return;
             var leader=pop.state(group.floor(),group.leader());

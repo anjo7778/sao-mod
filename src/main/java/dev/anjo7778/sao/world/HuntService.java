@@ -134,6 +134,10 @@ public final class HuntService {
         if(!tagged(direct)&&!(source.getEntity() instanceof CityNpc))return;
         if(!(source.getEntity() instanceof CityNpc npc)||!npc.boundAdventurer()
             ||!(event.getEntity() instanceof Mob mob)||!allowedType(mob.getType())){event.setCanceled(true);return;}
+        if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID())){
+            if(!PartyHuntService.authorized(level,npc,mob)||direct!=npc)event.setCanceled(true);
+            return;
+        }
         var t=trip(level,npc);var h=NpcPopulationData.get(level.getServer()).hunt(npc.getUUID());
         if(!survey(t)||h==null||!h.active()||!h.matches(npc.originFloor(),t)||!mob.getUUID().equals(h.quarry())
             ||!arena(level,npc.originFloor(),t,npc)||!arena(level,npc.originFloor(),t,mob)
@@ -153,6 +157,7 @@ public final class HuntService {
     }
     public static boolean canRetaliate(CityNpc npc,ServerLevel level,DamageSource source){
         if(!npc.boundAdventurer()||!HuntContract.supported(npc.boundProfile())||!(source.getEntity() instanceof Mob mob)||!allowedType(mob.getType()))return false;
+        if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID()))return PartyHuntService.authorized(level,npc,mob);
         var t=trip(level,npc);if(!survey(t))return false;
         var h=NpcPopulationData.get(level.getServer()).hunt(npc.getUUID());
         return h!=null&&h.active()&&h.matches(npc.originFloor(),t)&&mob.getUUID().equals(h.quarry())
@@ -161,6 +166,10 @@ public final class HuntService {
     public static void recordHealth(CityNpc npc,ServerLevel level){
         var pop=NpcPopulationData.get(level.getServer());int health=(int)Math.floor(100*npc.getHealth()/npc.getMaxHealth());
         pop.recordHuntHealth(npc.originFloor(),npc.getUUID(),health);
+        if(pop.groupTravel(npc.getUUID())){
+            if(health<35){pop.closePartyHunt(npc.getUUID(),PartyHunt.Status.RETREATED);npc.getNavigation().stop();}
+            return;
+        }
         var t=trip(level,npc);
         if(health<35&&survey(t)){pop.expireHunt(npc.originFloor(),npc.getUUID(),t.since());npc.getNavigation().stop();}
     }
@@ -168,6 +177,9 @@ public final class HuntService {
         if(event.isCanceled()||!(event.getEntity() instanceof Mob mob)||DeveloperSwordTest.isDummy(mob)||!allowedType(mob.getType())
             ||!(mob.level() instanceof ServerLevel level)||!(event.getSource().getEntity() instanceof CityNpc npc)
             ||!npc.isAlive()||!npc.boundAdventurer())return;
+        if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID())){
+            PartyHuntService.death(level,npc,mob,event.getSource());return;
+        }
         var t=trip(level,npc);
         if(!survey(t)||!arena(level,npc.originFloor(),t,npc)||!arena(level,npc.originFloor(),t,mob)
             ||epoch(level)-t.since()>=HuntContract.WINDOW_EPOCHS)return;

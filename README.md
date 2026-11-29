@@ -245,3 +245,6 @@ v0.2.79 candidate adds autonomous party reconnaissance: shared gate rendezvous, 
 
 
 A dedicated physical party reconnaissance probe now requires two actual CityNpc members to rally, walk through an existing gate, survey and return with one genuine observed completion and five real client screenshots. Only the initial party/rally is a controlled fixture. The normal live coordinator owns all subsequent movement and costs. Verification pending.
+
+
+v0.2.80 candidate adds real shared quarry melee contracts for fully represented all-melee adventurer parties. Existing native sword combat remains authoritative; only real confirmed contributions and actual deaths count, and injury causes retreat. No group loot/currency duplication, automatic mage/archer attacks or abstract combat victories. Actual party-combat verification pending. Sonic Leap retains its hard travel/collider limits with a conservative drive-speed repair.
