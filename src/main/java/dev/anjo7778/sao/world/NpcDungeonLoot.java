@@ -75,13 +75,4 @@ final class NpcDungeonLoot {
         }
         return false;
     }
-    /** Test-only exact transfer fixture; gameplay uses the assigned path above. */
-    static boolean transfer(NpcPopulationData pop,long floor,UUID actor,Container stock){
-        for(int i=0;i<stock.getContainerSize();i++){
-            ItemStack stack=stock.getItem(i);
-            if(!NpcGearRules.equipment(stack)||!pop.acceptGearDrop(floor,actor,stack))continue;
-            stock.removeItemNoUpdate(i);stock.setChanged();return true;
-        }
-        return false;
-    }
 }
