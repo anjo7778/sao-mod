@@ -15,6 +15,11 @@ public final class GearIdentity {
         String raw=tag.getString("id");
         return raw.isEmpty()||raw.length()>160||!raw.contains(":")?null:ResourceLocation.tryParse(raw);
     }
+    public static ResourceLocation set(ItemStack item){
+        var tag=item.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getCompound("sao_design");
+        String raw=tag.getString("set");
+        return raw.isEmpty()||raw.length()>160||!raw.contains(":")?null:ResourceLocation.tryParse(raw);
+    }
     public static Rarity rarity(ItemStack item){
         var tag=item.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getCompound("sao_design");
         try{
