@@ -8,6 +8,7 @@ log=build/party-recon-probe/client.log
 args=()
 if [[ "${SAO_GROUP_COMBAT_PROBE:-0}" == 1 ]]; then args+=(-PpartyCombatProbe=true); fi
 if [[ "${SAO_GROUP_RETREAT_PROBE:-0}" == 1 ]]; then args+=(-PpartyCombatProbe=true -PpartyRetreatProbe=true); fi
+if [[ "${SAO_GROUP_DUNGEON_PROBE:-0}" == 1 ]]; then args+=(-PpartyCombatProbe=true -PpartyDungeonProbe=true); fi
 setsid bash ./gradlew --no-daemon --no-configuration-cache "${args[@]}" runPartyReconProbe >"$log" 2>&1 &
 pid=$!
 trap 'kill -TERM -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
@@ -26,7 +27,14 @@ while ((SECONDS<deadline)); do
             grep -q 'SAO_GROUP_BOUNTY_PASS' "$log"
             test -s run-party-recon/party-recon-evidence/combat-01.png
         fi
-        grep -E 'SAO_PARTY_LIVE_|SAO_GROUP_' "$log"
+        if [[ "${SAO_GROUP_DUNGEON_PROBE:-0}" == 1 ]]; then
+            grep -q "SAO_DUNGEON_GENERATED" "$log"
+            grep -q "SAO_DUNGEON_CLEARED" "$log"
+            grep -q "SAO_DUNGEON_LOOT" "$log"
+            grep -q "SAO_DUNGEON_LIVE_PROBE_PASS" "$log"
+            test -s run-party-recon/party-recon-evidence/combat-01.png
+        fi
+        grep -E 'SAO_PARTY_LIVE_|SAO_GROUP_|SAO_DUNGEON_' "$log"
         exit 0
     fi
     if ! kill -0 "$pid" 2>/dev/null; then break; fi
