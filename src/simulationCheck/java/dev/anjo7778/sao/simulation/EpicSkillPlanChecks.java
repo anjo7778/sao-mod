@@ -268,15 +268,15 @@ public final class EpicSkillPlanChecks {
             }
         }
         require(frameStrikes==34,"All existing strikes have frame markers");
-        boolean invalid=false;
-        try{SaoAnimationTimeline.marker(Float.NaN);}catch(IllegalArgumentException expected){invalid=true;}
-        require(invalid,"Reject nonfinite frame times");
-        invalid=false;
-        try{new SaoAnimationTimeline(10,20,20,30,40);}catch(IllegalArgumentException expected){invalid=true;}
-        require(invalid,"Reject zero-length hit window");
-        invalid=false;
-        try{SaoAnimationTimeline.marker(.0123f);}catch(IllegalArgumentException expected){invalid=true;}
-        require(invalid,"Do not silently round arbitrary phase times");
+        boolean invalidMarker=false;
+        try{SaoAnimationTimeline.marker(Float.NaN);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Reject nonfinite frame times");
+        invalidMarker=false;
+        try{new SaoAnimationTimeline(10,20,20,30,40);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Reject zero-length hit window");
+        invalidMarker=false;
+        try{SaoAnimationTimeline.marker(.0123f);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Do not silently round arbitrary phase times");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }
