@@ -133,6 +133,8 @@ public final class SkillWheelControls {
     static String label(Skill skill){return skill==null?"Empty":Component.translatable("skill.sao."+skill.name().toLowerCase(java.util.Locale.ROOT)).getString();}
     private static long openedAt,selectedAt,renderedFrames;
     private static int priorSelection=-2;
+    private static long chatSuppressed;
+    static long chatSuppressedFrames(){return chatSuppressed;}
     private static int renderedSlot=-1;
     static long renderedFrames(){return renderedFrames;}
     static int renderedSlot(){return renderedSlot;}
@@ -141,6 +143,7 @@ public final class SkillWheelControls {
     @SubscribeEvent(priority=EventPriority.HIGHEST) public static void focusLayers(RenderGuiLayerEvent.Pre event){
         if(!focusActive())return;
         var n=event.getName();
+        if(n.equals(VanillaGuiLayers.CHAT))chatSuppressed++;
         if(n.equals(VanillaGuiLayers.CHAT)||n.equals(VanillaGuiLayers.OVERLAY_MESSAGE)
             ||n.equals(VanillaGuiLayers.HOTBAR)||n.equals(VanillaGuiLayers.SELECTED_ITEM_NAME)
             ||n.equals(VanillaGuiLayers.CROSSHAIR))event.setCanceled(true);

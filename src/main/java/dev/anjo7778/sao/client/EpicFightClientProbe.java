@@ -50,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 public final class EpicFightClientProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
+    private static final boolean RING_ONLY=Boolean.getBoolean("sao.commandRingProbe");
     private static int stage,ticks;
     private static int motionSkill=-1,motionTick=-100;
     private static final java.util.concurrent.atomic.AtomicReference<Throwable> captureFailure=new java.util.concurrent.atomic.AtomicReference<>();
@@ -95,6 +96,8 @@ public final class EpicFightClientProbe {
     private static boolean defenseCaptured,connectVisual,wheelNeutral,wheelSelected,wheelHitVisual;
     private static long wheelFramesBefore;
     private static int wheelHotbar;
+    private static long chatHiddenBefore;
+    private static boolean ringFrameCaptured;
     private static int slantUsesBefore;
     private static dev.anjo7778.sao.simulation.SkillFavorites beforeConnectFavorites;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
@@ -107,6 +110,21 @@ public final class EpicFightClientProbe {
     @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
         if(!ENABLED)return;
         var c=Minecraft.getInstance();
+        if(RING_ONLY){
+            if(c.player!=null&&c.screen==null&&!ringFrameCaptured){
+                if(stage==71&&!SkillWheelControls.visible()){
+                    capture(c,"command-ring-chat-before");ringFrameCaptured=true;
+                }else if(stage==72&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==-1&&ticks>=8){
+                    require(SkillWheelControls.chatSuppressedFrames()>chatHiddenBefore,"Actual chat layer suppressed");
+                    capture(c,"command-ring-neutral");ringFrameCaptured=true;
+                }else if(stage==73&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==0&&ticks>=6){
+                    capture(c,"command-ring-selected");ringFrameCaptured=true;
+                }else if(stage==74&&!SkillWheelControls.held()&&!SkillWheelControls.visible()&&ticks>=5){
+                    capture(c,"command-ring-chat-restored");ringFrameCaptured=true;
+                }
+            }
+            return;
+        }
         if((stage==43||stage==46)&&defenseResult>0&&!defenseCaptured&&c.player!=null
             &&c.screen==null&&(Access.guardHeld(c)||Access.action(c))){
             capture(c,stage==43?"defense-timed-parry":"defense-held-block");defenseCaptured=true;
@@ -164,8 +182,15 @@ public final class EpicFightClientProbe {
             case 1->{
                 var profile=ProfileNetwork.clientSnapshot();
                 if(ticks<80||profile==null||!profile.available()||!Access.mode(c))return;
-                action(c,EpicFightClientProbe::setup);
-                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=2;ticks=0;
+                action(c,p->{
+                    setup(p);
+                    if(RING_ONLY){
+                        p.setGameMode(GameType.CREATIVE);
+                        require(DeveloperSwordTest.enable(p),"Disposable Creative test session");
+                        ProfileNetwork.push(p);
+                    }
+                });
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=RING_ONLY?70:2;ticks=0;
             }
             case 2->{
                 if(ticks<24||!c.player.getMainHandItem().is(SaoItems.STEEL_SWORD.get())||!Access.mode(c))return;
@@ -902,6 +927,39 @@ public final class EpicFightClientProbe {
                 try{SkillFavoritesStore.save(c,beforeConnectFavorites);}
                 catch(java.io.IOException ex){throw new IllegalStateException("Restore disposable favorites",ex);}
                 stage=52;ticks=0;
+            }
+            // Separate visual-only run in a fresh disposable world. All inputs
+            // are real physical edges; no fake snapshots or injected draw calls.
+            case 70->{
+                var profile=ProfileNetwork.clientSnapshot();var snap=CombatNetwork.snapshot();
+                if(ticks<24||profile==null||!profile.swordTest()||snap==null||!snap.available())return;
+                var favorite=dev.anjo7778.sao.simulation.SkillFavorites.DEFAULT;
+                for(int i=0;i<8;i++)favorite=favorite.with(i,PORTED[i]);
+                try{SkillFavoritesStore.save(c,favorite);}
+                catch(java.io.IOException ex){throw new IllegalStateException("Disposable command ring loadout",ex);}
+                for(int i=0;i<6;i++)c.gui.getChat().addMessage(net.minecraft.network.chat.Component.literal("[TEST] Previous training message "+(i+1)));
+                chatHiddenBefore=SkillWheelControls.chatSuppressedFrames();
+                wheelHotbar=c.player.getInventory().selected;ringFrameCaptured=false;stage=71;ticks=0;
+            }
+            case 71->{
+                if(!ringFrameCaptured)return;
+                ringFrameCaptured=false;wheelInput(c,"keydown","F10");stage=72;ticks=0;
+            }
+            case 72->{
+                if(!ringFrameCaptured)return;
+                ringFrameCaptured=false;wheelInput(c,"mousemove_relative","--","0","-80");stage=73;ticks=0;
+            }
+            case 73->{
+                if(!ringFrameCaptured)return;
+                // ESC cancels without any skill activation or ability spend.
+                ringFrameCaptured=false;wheelInput(c,"key","Escape","keyup","F10");stage=74;ticks=0;
+            }
+            case 74->{
+                if(!ringFrameCaptured||!captureDrained())return;
+                require(c.player.getInventory().selected==wheelHotbar,"Cancel retains hotbar");
+                require(!SkillWheelControls.focusActive(),"Focus clears after cancellation");
+                LOG.info("SAO_COMMAND_RING_VISUAL_PROBE_PASS");
+                stage=14;ticks=0;
             }
             case 52->{
                 if(!captureWriter.isShutdown())captureWriter.shutdown();

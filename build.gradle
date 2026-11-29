@@ -128,6 +128,7 @@ neoForge {
             client()
             gameDirectory = project.file('run-epic-fight')
             systemProperty 'sao.epicFightProbe', 'true'
+            systemProperty 'sao.commandRingProbe', providers.gradleProperty('commandRingProbe').getOrElse('false')
         }
 
         expansionPersistenceProbe {
