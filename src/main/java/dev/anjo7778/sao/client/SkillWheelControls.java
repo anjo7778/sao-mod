@@ -33,6 +33,8 @@ public final class SkillWheelControls {
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(MODIFIER);}
     }
     public static boolean held(){return GESTURE.held();}
+    static boolean visible(){return GESTURE.visible();}
+    static int selectedSlot(){return GESTURE.selected();}
     static String binding(){return MODIFIER.getTranslatedKeyMessage().getString();}
     private static boolean valid(Minecraft c){
         var p=c.player;var profile=ProfileNetwork.clientSnapshot();var combat=CombatNetwork.snapshot();
@@ -71,7 +73,8 @@ public final class SkillWheelControls {
         var c=Minecraft.getInstance();if(!valid(c))return;
         Skill skill=SkillFavoritesStore.current().skill(slot);
         if(skill==null)return;
-        if(!learned(skill)){c.player.displayClientMessage(Component.literal("Favorite skill is not learned or available."),true);return;}
+        // A learned/rank snapshot can be stale (e.g. the just-completed kill unlocked a skill).
+        // Do not veto a stored favorite locally. The server validates the actual rank and costs.
         long id=LocalTestCapture.action("skill",MODIFIER.getName(),skill);
         CombatNetwork.cast(skill,id);
     }

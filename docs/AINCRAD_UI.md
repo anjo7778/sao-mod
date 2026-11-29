@@ -113,3 +113,6 @@ Camera foundation candidate: Settings > Camera in the SAO menu. With Epic Fight 
 
 
 Defense candidate: Epic Fight retains its native right-click control and mode switch; an eligible local character with no defense skill receives the backend's real Guard/Parrying choice once. Existing choices and customized keys are respected. Native-only right-click hold is scoped to outdoor sword combat and a short server lease; crouch or town uses normal interactions. Skill Connect allows a single short, server-validated follow-up from the F10 wheel during late recovery after a confirmed action, with no cooldown or stamina bypass. These behaviors remain runtime/visual acceptance candidates.
+
+
+Stored favorite casts are sent as a bounded server intent even if the local mastery snapshot is briefly stale. The client display still uses the snapshot for learned status; the server's actual rank, weapon, stamina, target and cooldown always decide. A real camera wall/recovery assertion and actual post-render screenshots are required for the current candidate.

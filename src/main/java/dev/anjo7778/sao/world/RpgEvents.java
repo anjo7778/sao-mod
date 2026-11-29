@@ -52,6 +52,7 @@ public final class RpgEvents {
         long xp=combatXp(floor,data.state(owner).level());
         if(data.awardNext(owner,Source.COMBAT,xp,mastery,mastery==null?0:xp)){
             victim.getPersistentData().putBoolean(KILL_CREDIT,true);
+            dev.anjo7778.sao.network.ProfileNetwork.push(p);
         }
     }
     public static void discover(PlayerTickEvent.Post event){

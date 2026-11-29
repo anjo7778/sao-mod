@@ -58,9 +58,11 @@ public final class SwordSkillData extends SavedData {
         int oldRank=SwordSkillProgress.rank(data.state(id),skill,mastery);
         if(!data.recordConfirmed(id,skill,mastery,level.getServer().overworld().getGameTime()))return;
         int newRank=SwordSkillProgress.rank(data.state(id),skill,mastery);
-        if(actor instanceof ServerPlayer p&&newRank>oldRank)
-            p.displayClientMessage(net.minecraft.network.chat.Component.translatable("skill.sao."+skill.name().toLowerCase(Locale.ROOT))
+        if(actor instanceof ServerPlayer p){
+            dev.anjo7778.sao.network.ProfileNetwork.push(p);
+            if(newRank>oldRank)p.displayClientMessage(net.minecraft.network.chat.Component.translatable("skill.sao."+skill.name().toLowerCase(Locale.ROOT))
                 .append(net.minecraft.network.chat.Component.literal(" proficiency rank "+newRank+" reached!")),false);
+        }
     }
     /** Server integration only; the resolver has already confirmed the complete action. */
     public boolean recordConfirmed(CharacterProgressData.Owner owner,Skill skill,long mastery,long tick){

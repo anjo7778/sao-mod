@@ -20,6 +20,10 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 /** Uses local vanilla player skins; no account lookup or network skin download. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerModel<CityNpc>> {
+    private static java.util.UUID lastCosmetic;
+    private static long cosmeticFrames;
+    static long cosmeticFrames(){return cosmeticFrames;}
+    static java.util.UUID lastCosmetic(){return lastCosmetic;}
     public CityNpcRenderer(EntityRendererProvider.Context c){
         super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
         addLayer(new CosmeticLayer(this));
@@ -33,13 +37,14 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>24*24)return;
             var a=actor.appearance();
             if(!a.hasGeometry())return;
-            var model=getParentModel();
+            var model=getParentModel();boolean drawn=false;
             pose.pushPose();
-            try{model.head.translateAndRotate(pose);AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
+            try{model.head.translateAndRotate(pose);drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
             finally{pose.popPose();}
             pose.pushPose();
-            try{model.body.translateAndRotate(pose);AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
+            try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
             finally{pose.popPose();}
+            if(drawn){cosmeticFrames++;lastCosmetic=actor.getUUID();}
         }
     }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){

@@ -54,6 +54,7 @@ public final class EpicFightClientProbe {
     private static int motionSkill=-1,motionTick=-100;
     private static CompletableFuture<Void> pending;
     private static Vec3 origin,centerCamera;
+    private static final java.util.Map<BlockPos,net.minecraft.world.level.block.state.BlockState> cameraWall=new java.util.HashMap<>();
     private static EpicCameraBridge.Live cameraBefore;
     private static String previousPose;
     private static int avatarPhase,avatarUiAge,avatarFramesBefore,avatarEpicBefore,avatarScaleBefore;
@@ -236,6 +237,26 @@ public final class EpicFightClientProbe {
                 Vec3 shoulder=c.gameRenderer.getMainCamera().getPosition().subtract(c.player.getEyePosition());
                 require(shoulder.distanceTo(centerCamera)>.20,"Real camera offset changes under the delegated preset");
                 capture(c,"camera-shoulder");
+                EpicCameraBridge.preview(new dev.anjo7778.sao.simulation.CameraProfile(dev.anjo7778.sao.simulation.CameraProfile.Mode.CENTER,8,0));
+                action(c,p->{
+                    var level=p.serverLevel();var at=p.blockPosition().offset(0,0,-2);
+                    for(int x=-2;x<=2;x++)for(int y=0;y<4;y++){
+                        var pos=at.offset(x,y,0);cameraWall.put(pos,level.getBlockState(pos));
+                        level.setBlockAndUpdate(pos,Blocks.STONE.defaultBlockState());
+                    }
+                });stage=40;ticks=0;
+            }
+            case 40->{
+                if(ticks<15)return;
+                double clipped=c.gameRenderer.getMainCamera().getPosition().distanceTo(c.player.getEyePosition());
+                require(clipped<centerCamera.length()-.35,"Delegated camera retracts before real wall");
+                capture(c,"camera-wall");
+                action(c,p->{cameraWall.forEach((pos,state)->p.serverLevel().setBlockAndUpdate(pos,state));cameraWall.clear();});
+                stage=41;ticks=0;
+            }
+            case 41->{
+                if(ticks<15)return;
+                require(c.gameRenderer.getMainCamera().getPosition().distanceTo(c.player.getEyePosition())>centerCamera.length()-.3,"Camera recovers after wall removed");
                 EpicCameraBridge.restore(cameraBefore);LOG.info("SAO_EF_CAMERA_PRESETS_OK");
                 stage=39;ticks=0;
             }

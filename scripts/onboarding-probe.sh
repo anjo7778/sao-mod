@@ -9,10 +9,11 @@ printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:fals
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
 timeout 280s bash ./gradlew --no-daemon --no-configuration-cache -PonboardingPhase=write runOnboardingProbe 2>&1 | tee "$out/write.log"
 grep -q 'SAO_ONBOARDING_WRITE_PASS' "$out/write.log"
+grep -q 'SAO_ONBOARDING_GUIDE_AND_NPC_OK' "$out/write.log"
 test -s "$client/saves/sao-onboarding-test/level.dat"
 test -s "$client/saves/sao-onboarding-test/data/sao_character_identity.dat"
 find "$client/saves/sao-onboarding-test/sao-avatar" -name "*.guide" -size +0c | grep -q .
 timeout 280s bash ./gradlew --no-daemon --no-configuration-cache -PonboardingPhase=resume runOnboardingProbe 2>&1 | tee "$out/resume.log"
 grep -q 'SAO_ONBOARDING_REOPEN_PASS' "$out/resume.log"
-for image in 01-wardrobe 02-character-identity 03-link-start 04-started 05-guide reopened; do test -s "$client/onboarding-evidence/$image.png"; done
+for image in 01-wardrobe 02-character-identity 03-link-start 04-started 05-guide 06-guide-menu 07-guide-favorites 08-npc-closeup reopened; do test -s "$client/onboarding-evidence/$image.png"; done
 printf '%s\n' 'SAO_ONBOARDING_PASS real client confirmation, inventory rejection, replay, graceful reopen' | tee "$out/result.txt"

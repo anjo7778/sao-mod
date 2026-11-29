@@ -40,6 +40,11 @@ public final class OnboardingClientProbe {
     private static boolean opened,backupConfirmed,done,identityEdited;
     private static String capturePending,captureDone;
     private static Screen captureScreen;
+    private static net.minecraft.world.phys.Vec3 guideStart;
+    private static java.util.UUID npcId;
+    private static net.minecraft.world.phys.Vec3 returnPosition;
+    private static float returnYaw,returnPitch;
+    private static long npcFrames;
     @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
         var c=Minecraft.getInstance();if(capturePending!=null&&c.screen==captureScreen){
             capture(c,capturePending);captureDone=capturePending;capturePending=null;
@@ -89,7 +94,7 @@ public final class OnboardingClientProbe {
                 action(c,OnboardingClientProbe::verifyKit);next();
             }else if(stage==3&&ticks>=20){
                 if(!captured(c,"reopened"))return;
-                require(AdventureGuide.progress()!=null,"Guide survives save reopen");
+                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,"Guide action progress survives save reopen");
                 finish(c,"SAO_ONBOARDING_REOPEN_PASS");
             }
             return;
@@ -161,10 +166,83 @@ public final class OnboardingClientProbe {
             case 10->{
                 if(ticks<20)return;
                 if(!captured(c,"05-guide"))return;
+                guideStart=c.player.position();c.options.keyUp.setDown(true);next();
+            }
+            case 11->{
+                if(AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.MENU)return;
+                c.options.keyUp.setDown(false);
+                require(c.player.position().subtract(guideStart).horizontalDistance()>=4,"Real movement completes first guide objective");
+                pressKey(c,org.lwjgl.glfw.GLFW.GLFW_KEY_M);next();
+            }
+            case 12->{
+                if(!(c.screen instanceof AincradMenu menu)||menu.summoning()
+                    ||AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.FAVORITES)return;
+                if(!captured(c,"06-guide-menu"))return;
+                menu.onClose();next();
+            }
+            case 13->{
+                if(c.screen!=null||ticks<12)return;
+                pressKey(c,org.lwjgl.glfw.GLFW.GLFW_KEY_B);next();
+            }
+            case 14->{
+                if(!(c.screen instanceof SkillFavoritesScreen book)
+                    ||AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD)return;
+                if(!captured(c,"07-guide-favorites"))return;
+                book.onClose();next();
+            }
+            case 15->{
+                if(c.screen!=null||ticks<15)return;
+                action(c,p->{
+                    var level=p.serverLevel();
+                    var nearby=level.getEntitiesOfClass(dev.anjo7778.sao.entity.CityNpc.class,p.getBoundingBox().inflate(50),
+                        n->n.isAlive()&&n.appearance().hasGeometry()&&CityRules.isCity(level,n.getBlockX(),n.getBlockZ()));
+                    nearby.sort(java.util.Comparator.comparingDouble(p::distanceToSqr));
+                    for(var npc:nearby){
+                        for(int[] offset:new int[][]{{0,3},{3,0},{0,-3},{-3,0},{3,3},{-3,-3}}){
+                            var pos=ExpeditionGround.walkable(level,1,npc.getBlockX()+offset[0],npc.getBlockZ()+offset[1]);
+                            if(pos==null||!CityRules.isCity(level,pos.getX(),pos.getZ()))continue;
+                            var box=new net.minecraft.world.phys.AABB(pos.getX()+.2,pos.getY(),pos.getZ()+.2,pos.getX()+.8,pos.getY()+1.8,pos.getZ()+.8);
+                            if(!level.noCollision(p,box))continue;
+                            var eye=new net.minecraft.world.phys.Vec3(pos.getX()+.5,pos.getY()+1.62,pos.getZ()+.5);
+                            if(level.clip(new net.minecraft.world.level.ClipContext(eye,npc.getEyePosition(),net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                                net.minecraft.world.level.ClipContext.Fluid.NONE,p)).getType()!=net.minecraft.world.phys.HitResult.Type.MISS)continue;
+                            returnPosition=p.position();returnYaw=p.getYRot();returnPitch=p.getXRot();
+                            double dx=npc.getX()-eye.x,dz=npc.getZ()-eye.z;
+                            float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
+                            require(p.teleportTo(level,pos.getX()+.5,pos.getY(),pos.getZ()+.5,java.util.Set.of(),yaw,0),"Real safe close-up view");
+                            npcId=npc.getUUID();return;
+                        }
+                    }
+                    throw new IllegalStateException("No naturally projected cosmetic NPC with a safe close-up view");
+                });npcFrames=CityNpcRenderer.cosmeticFrames();next();
+            }
+            case 16->{
+                if(ticks<20)return;
+                var npc=java.util.stream.StreamSupport.stream(c.level.entitiesForRendering().spliterator(),false)
+                    .filter(e->e instanceof dev.anjo7778.sao.entity.CityNpc&&e.getUUID().equals(npcId)).findFirst().orElse(null);
+                if(npc==null||npc.distanceTo(c.player)>9)return;
+                double dx=npc.getX()-c.player.getX(),dz=npc.getZ()-c.player.getZ();
+                c.player.setYRot((float)(Math.toDegrees(Math.atan2(dz,dx))-90));c.player.setXRot(0);
+                if(CityNpcRenderer.cosmeticFrames()<=npcFrames||!npcId.equals(CityNpcRenderer.lastCosmetic()))return;
+                if(!captured(c,"08-npc-closeup"))return;
+                action(c,p->{
+                    require(p.teleportTo(p.serverLevel(),returnPosition.x,returnPosition.y,returnPosition.z,java.util.Set.of(),returnYaw,returnPitch),"Return from disposable close-up");
+                    verifyKit(p);
+                });next();
+            }
+            case 17->{
+                if(ticks<20)return;
+                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,"Tutorial completed movement, equipment, menu and favorites objectives");
+                LOG.info("SAO_ONBOARDING_GUIDE_AND_NPC_OK");
                 finish(c,"SAO_ONBOARDING_WRITE_PASS");
             }
             default->throw new IllegalStateException("Unknown onboarding probe stage");
         }
+    }
+    private static void pressKey(Minecraft c,int key){
+        long window=c.getWindow().getWindow();
+        c.keyboardHandler.keyPress(window,key,0,org.lwjgl.glfw.GLFW.GLFW_PRESS,0);
+        c.keyboardHandler.keyPress(window,key,0,org.lwjgl.glfw.GLFW.GLFW_RELEASE,0);
     }
     private static void verifyKit(ServerPlayer p){
         require(StarterKit.claimed(p),"Real persisted claim marker");
