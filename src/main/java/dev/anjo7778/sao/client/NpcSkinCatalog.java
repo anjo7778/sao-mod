@@ -29,8 +29,8 @@ public final class NpcSkinCatalog {
                 String key=e.getKey().getPath().substring("textures/npc/".length(),e.getKey().getPath().length()-4);
                 boolean narrow=key.startsWith("slim/");
                 if(narrow)key=key.substring(5);
-                if(!key.matches("roles/(resident|innkeeper|merchant|guild_clerk|blacksmith|healer|quest_clerk|adventurer)/(0[0-9]|1[0-5])")&&!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
-                if(++inspected>384)break;
+                if(!key.matches("variants/(masculine|feminine)/(resident|innkeeper|merchant|guild_clerk|blacksmith|healer|quest_clerk|adventurer)/(0[0-9]|1[0-5])")&&!key.matches("roles/(resident|innkeeper|merchant|guild_clerk|blacksmith|healer|quest_clerk|adventurer)/(0[0-9]|1[0-5])")&&!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
+                if(++inspected>896)break;
                 try(var in=e.getValue().open()){
                     byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);int size=SkinPngRules.npcDimension(bytes);
                     if(size<=0)continue;
@@ -41,7 +41,7 @@ public final class NpcSkinCatalog {
                         for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)torso|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         if(face&&torso){if(narrow)slim.put(key,e.getKey());
                             else if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),e.getKey());
-                            else if(key.startsWith("roles/"))roles.put(key,e.getKey());
+                            else if(key.startsWith("roles/")||key.startsWith("variants/"))roles.put(key,e.getKey());
                             else exact.put(UUID.fromString(key),e.getKey());}
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
@@ -59,6 +59,13 @@ public final class NpcSkinCatalog {
         var slimGeneric=current.slim().get(String.format(Locale.ROOT,"pool/%02d",slot));if(slimGeneric!=null)return slimGeneric;
         String prefix="roles/"+role.name().toLowerCase(Locale.ROOT)+"/";
         String key=prefix+String.format(Locale.ROOT,"%02d",slot%16);
-        var classic=current.roles().get(key);return classic!=null?classic:current.slim().get(key);
+        var classic=current.roles().get(key);if(classic!=null)return classic;
+        var narrow=current.slim().get(key);if(narrow!=null)return narrow;
+        // Presentation is independent of arm geometry and stable across floor changes.
+        String variant=NpcAvatarDefaults.femininePresentation(id)?"feminine":"masculine";
+        String variantKey="variants/"+variant+"/"+role.name().toLowerCase(Locale.ROOT)+"/"+String.format(Locale.ROOT,"%02d",slot%16);
+        var preferred=NpcAvatarDefaults.preferredSlim(id)?current.slim():current.roles();
+        var alternate=NpcAvatarDefaults.preferredSlim(id)?current.roles():current.slim();
+        var chosen=preferred.get(variantKey);return chosen!=null?chosen:alternate.get(variantKey);
     }
 }
