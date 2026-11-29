@@ -37,6 +37,13 @@ import java.util.function.Consumer;
 public final class PartyReconProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.partyReconProbe");
+    private static final boolean COMBAT=Boolean.getBoolean("sao.partyCombatProbe"),RETREAT=Boolean.getBoolean("sao.partyRetreatProbe");
+    private static UUID quarry;
+    private static boolean actualHit,combatClosed,retaliated;
+    private static long nextRetaliate;
+    private static int combatFrames;
+    private static long combatFrameAt;
+    private static Vec3 surveyCenter;
     private static int stage,ticks,captureAge;
     private static CompletableFuture<Void> pending;
     private static NpcPartyBook.Party group;
@@ -47,6 +54,7 @@ public final class PartyReconProbe {
     private static long began;
     private static String capturePending;
     private static Vec3 expectedCamera;
+    private static BlockPos expectedGround;
     private static boolean finished;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==3)return;
@@ -80,10 +88,11 @@ public final class PartyReconProbe {
         if(ticks%10==0)action(c,PartyReconProbe::observe);
     }
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
-        if(!ENABLED||stage!=2||capturePending==null||captureAge<12||pending!=null||group==null)return;
+        if(!ENABLED||stage!=2||capturePending==null||captureAge<40||pending!=null||group==null)return;
         var c=Minecraft.getInstance();
-        if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null
-            ||c.player.position().distanceTo(expectedCamera)>1)return;
+        if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null||expectedGround==null
+            ||c.player.position().distanceTo(expectedCamera)>1||!c.level.hasChunkAt(expectedGround)
+            ||c.level.getBlockState(expectedGround).isAir())return;
         int found=0;
         for(var entity:c.level.entitiesForRendering())if(entity instanceof CityNpc&&group.members().contains(entity.getUUID())
             &&entity.distanceTo(c.player)<35)found++;
@@ -101,6 +110,7 @@ public final class PartyReconProbe {
         var pop=NpcPopulationData.get(server);pop.discover(1,server.overworld().getSeed());
         var sim=AdventureSimulationData.get(server);
         var eligible=pop.roster(1).stream().filter(s->s.profile().occupation()==NpcRoster.Occupation.ADVENTURER
+            &&(!COMBAT||HuntContract.melee(s.profile()))
             &&s.profile().personality().sociability()>=60
             &&s.profile().personality().sociability()+s.profile().personality().loyalty()/3>=65
             &&pop.party(s.profile().id())==null&&level.getEntity(s.profile().id())==null
@@ -187,7 +197,17 @@ public final class PartyReconProbe {
             }
         }
         Vec3 center=new Vec3(x/2,y/2,z/2);
-        if(m.active()&&seen.add(m.phase())){
+        if(COMBAT&&m.phase()==PartyRecon.Phase.SURVEY){
+            if(quarry==null)spawnQuarry(p,m);
+            observeCombat(p,pop,m);
+        }else if(COMBAT&&m.phase()==PartyRecon.Phase.RETURN&&!combatClosed){
+            var h=pop.partyHunt(group.leader());var target=quarry==null?null:level.getEntity(quarry);
+            require(actualHit&&h!=null&&h.quarry().equals(quarry),"Real shared hunt before return");
+            require(RETREAT?retaliated&&h.status()==PartyHunt.Status.RETREATED&&target!=null&&target.isAlive():
+                h.status()==PartyHunt.Status.KILLED&&h.contributors().containsAll(group.members())&&(target==null||!target.isAlive()),"Correct combat closure on return");
+            combatClosed=true;LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
+        }
+        if(capturePending==null&&m.active()&&seen.add(m.phase())){
             if(m.phase()==PartyRecon.Phase.OUTBOUND)for(var entry:positions.entrySet())
                 require(entry.getValue().distanceTo(originalPositions.get(entry.getKey()))>=5,"Each member actually walked to rally");
             LOG.info("SAO_PARTY_LIVE_{} positions={} mission={}",m.phase(),positions,m);
@@ -197,12 +217,89 @@ public final class PartyReconProbe {
         if(!m.active()){
             require(seen.containsAll(EnumSet.of(PartyRecon.Phase.RALLY,PartyRecon.Phase.OUTBOUND,PartyRecon.Phase.SURVEY,PartyRecon.Phase.RETURN)),
                 "All live mission phases observed");
-            require(m.completed()==1&&m.observed()==1&&m.aborted()==0&&m.journal().observed(gate),"One fully observed completed expedition");
+            if(RETREAT){
+                require(combatClosed&&retaliated&&m.completed()==0&&m.observed()==0&&m.aborted()==1,"Real critical injury led to an aborted, returned mission");
+            }else require(m.completed()==1&&m.observed()==1&&m.aborted()==0&&m.journal().observed(gate),"One fully observed completed expedition");
+            if(COMBAT){
+                var h=pop.partyHunt(group.leader());
+                require(combatClosed&&h!=null&&h.quarry().equals(quarry)
+                    &&(RETREAT?h.status()==PartyHunt.Status.RETREATED&&h.completed()==0&&h.retreated()==1:
+                        h.status()==PartyHunt.Status.KILLED&&h.completed()==1&&h.contributors().containsAll(group.members())),
+                    "Exact shared hunt closure");
+            }
             for(var pos:positions.values())require(CityRules.isCity(level,BlockPos.containing(pos).getX(),BlockPos.containing(pos).getZ()),"Both members returned to city");
             var restored=NpcPopulationData.load(pop.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
             require(restored.party(group.leader()).equals(group)&&restored.partyRecon(group.leader()).equals(m),"Actual completed mission persistence");
+            if(COMBAT){
+                require(Objects.equals(restored.partyHunt(group.leader()),pop.partyHunt(group.leader())),"Real combat outcome survives NBT round trip");
+                for(UUID id:group.members())require(restored.wallet(restored.state(1,id).profile()).equals(wallets.get(id)),"No fabricated individual wallet payout");
+                LOG.info(RETREAT?"SAO_GROUP_RETREAT_PASS":"SAO_GROUP_COMBAT_PASS");
+            }
             LOG.info("SAO_PARTY_LIVE_RETURNED positions={} mission={}",positions,m);
             aim(p,center);capturePending="05-returned";finished=true;
+        }
+    }
+    /** Controlled hostile fixture; no direct damage, claimed kill, movement or
+     * phase advance is injected by the success test. Retreat mode only sets
+     * an initial wound and makes a real hostile attack through vanilla. */
+    private static void spawnQuarry(ServerPlayer p,PartyRecon.Mission m){
+        var level=p.serverLevel();var site=ScoutingTrip.gatePoint(1,gate,29);
+        BlockPos at=null;
+        for(int offset:new int[]{0,1,-1,2,-2}){
+            boolean alongX=gate==ScoutingTrip.Gate.EAST||gate==ScoutingTrip.Gate.WEST;
+            var q=ExpeditionGround.walkable(level,1,site.x()+(alongX?0:offset),site.z()+(alongX?offset:0));
+            if(q!=null&&!CityRules.isSafeZone(level,q.getX(),q.getZ())){at=q;break;}
+        }
+        require(at!=null,"Existing outdoor quarry ground");
+        var mob=net.minecraft.world.entity.EntityType.HUSK.create(level);require(mob!=null,"Real hostile fixture");
+        mob.setNoAi(true);mob.setPersistenceRequired();
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(RETREAT?100:48);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).setBaseValue(4);
+        mob.setHealth(mob.getMaxHealth());mob.moveTo(at.getX()+.5,at.getY(),at.getZ()+.5,180,0);
+        require(level.noCollision(mob)&&level.addFreshEntity(mob),"Real spawned quarry");
+        quarry=mob.getUUID();surveyCenter=mob.position();
+        LOG.info("SAO_GROUP_COMBAT_FIXTURE {} at={}",quarry,at);
+    }
+    private static void observeCombat(ServerPlayer p,NpcPopulationData pop,PartyRecon.Mission m){
+        var level=p.serverLevel();var h=pop.partyHunt(group.leader());
+        if(h==null||!h.matches(group,m))return;
+        require(h.quarry().equals(quarry),"Single actual selected quarry");
+        var target=level.getEntity(quarry);
+        if(h.active()){
+            require(target instanceof net.minecraft.world.entity.Mob,"Claimed live quarry present");
+            var mob=(net.minecraft.world.entity.Mob)target;
+            if(mob.getHealth()<mob.getMaxHealth()&&!h.contributors().isEmpty())actualHit=true;
+            if(RETREAT&&actualHit&&!retaliated&&level.getGameTime()>=nextRetaliate){
+                var wounded=(CityNpc)level.getEntity(group.members().getLast());
+                if(wounded!=null&&wounded.distanceTo(mob)<2.8){
+                    if(nextRetaliate==0){
+                        // Test a wounded member rather than wait for an
+                        // uncontrolled low-probability damage history.
+                        wounded.setHealth(wounded.getMaxHealth()*.4f);
+                        var state=pop.state(1,wounded.getUUID());var n=state.needs();
+                        pop.updateNeeds(1,wounded.getUUID(),new AdventurerMind.Needs(40,n.supplies(),n.equipment(),n.partyReadiness(),n.danger()));
+                    }
+                    float hp=wounded.getHealth();
+                    mob.doHurtTarget(wounded);
+                    retaliated=wounded.getHealth()<hp&&wounded.getHealth()/wounded.getMaxHealth()<.35f;
+                    nextRetaliate=level.getGameTime()+12;
+                    if(retaliated)LOG.info("SAO_GROUP_REAL_WOUND health={}",wounded.getHealth());
+                }
+            }
+            if(actualHit&&combatFrames<2&&capturePending==null&&level.getGameTime()>=combatFrameAt){
+                combatFrames++;combatFrameAt=level.getGameTime()+20;
+                capturePending=String.format(Locale.ROOT,"combat-%02d",combatFrames);
+                aim(p,mob.position());
+            }
+        }else if(!combatClosed){
+            require(actualHit,"Real confirmed damage before hunt resolution");
+            if(RETREAT)require(retaliated&&h.status()==PartyHunt.Status.RETREATED&&target instanceof net.minecraft.world.entity.Mob mob&&mob.isAlive(),
+                "Critical physical injury caused retreat with quarry alive");
+            else require(h.status()==PartyHunt.Status.KILLED&&h.completed()==1&&h.contributors().containsAll(group.members())
+                &&(target==null||!target.isAlive()),"Real cooperative kill by both adventurers");
+            combatClosed=true;
+            LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
         }
     }
     private static void aim(ServerPlayer p,Vec3 center){
@@ -214,6 +311,7 @@ public final class PartyReconProbe {
         float pitch=(float)Math.toDegrees(Math.atan2(at.y-center.y-1,Math.hypot(tx,tz)));
         require(p.teleportTo(p.serverLevel(),at.x,at.y,at.z,Set.of(),yaw,pitch),"Observer camera");
         expectedCamera=p.position();
+        expectedGround=BlockPos.containing(center).below();
     }
     private static void action(Minecraft c,Consumer<ServerPlayer> a){
         var server=c.getSingleplayerServer();var id=c.player.getUUID();

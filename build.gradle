@@ -88,6 +88,8 @@ neoForge {
             client()
             gameDirectory = project.file('run-party-recon')
             systemProperty 'sao.partyReconProbe', 'true'
+            systemProperty 'sao.partyCombatProbe', providers.gradleProperty('partyCombatProbe').getOrElse('false')
+            systemProperty 'sao.partyRetreatProbe', providers.gradleProperty('partyRetreatProbe').getOrElse('false')
         }
 
         swordComboProbe {
