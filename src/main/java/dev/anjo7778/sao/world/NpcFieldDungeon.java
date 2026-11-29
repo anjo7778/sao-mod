@@ -28,7 +28,8 @@ public final class NpcFieldDungeon {
     private static final String KEY="sao_field_dungeon_guard";
     private static final int LOOT_WINDOW=5;
     private NpcFieldDungeon(){}
-    static boolean guardian(Entity mob){return mob.getPersistentData().contains(KEY);}
+    public static Site site(ServerLevel level,long floor,ScoutingTrip.Gate gate){return DungeonSiteData.get(level.getServer()).site(floor,gate.ordinal());}
+    public static boolean guardian(Entity mob){return mob.getPersistentData().contains(KEY);}
     private static int dx(int gate){return gate==0?1:gate==2?-1:0;}
     private static int dz(int gate){return gate==1?1:gate==3?-1:0;}
     private static BlockPos cache(Site s){return new BlockPos(s.x()+2*dx(s.gate()),s.y(),s.z()+2*dz(s.gate()));}
@@ -142,7 +143,9 @@ public final class NpcFieldDungeon {
             DungeonSiteData.get(level.getServer()).resolve(site,site.lost(guard.getUUID()));guard.discard();return;
         }
         guard.restrictTo(home(site),7);
-        if(guard.getTarget() instanceof CityNpc npc&&!NpcPopulationData.get(level.getServer()).ownsPartyQuarry(npc.getUUID(),guard.getUUID()))guard.setTarget(null);
+        var pop=NpcPopulationData.get(level.getServer());
+        if(guard.getTarget() instanceof CityNpc npc&&!pop.ownsPartyQuarry(npc.getUUID(),guard.getUUID()))guard.setTarget(null);
+        if(guard.getLastHurtByMob() instanceof CityNpc npc&&!pop.ownsPartyQuarry(npc.getUUID(),guard.getUUID()))guard.setLastHurtByMob(null);
     }
     private static Site eligible(ServerLevel level,NpcPartyBook.Party group,PartyRecon.Mission m,PartyHunt h){
         if(h==null||!h.matches(group,m)||h.status()!=PartyHunt.Status.KILLED||m.abstractLeg()||epoch(level)-m.since()>=LOOT_WINDOW)return null;
