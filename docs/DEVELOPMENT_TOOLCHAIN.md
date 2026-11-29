@@ -1,6 +1,10 @@
 # Aincrad development toolchain and integration plan
 Approved direction: replace the procedural-first humanoid sword choreography with a real authored full-body asset pipeline. Minecraft 1.21.1, NeoForge 21.1.268, Java 21. Preserve current gameplay, Stage 1B gates, F10/Mouse 2/R controls, standard/HD Minecraft skin rig, and the original standalone fallback. This is a tool-selection and execution plan, not evidence that new libraries, Blender exports or gameplay are already integrated.
 
+## Reference audit completed
+
+See [ANIMATION_REFERENCE_STUDY.md](ANIMATION_REFERENCE_STUDY.md) for the measured inventory of the ten uploaded release JARs, actual native Epic Fight movement/IK/phase APIs, root-track examples, licensing boundaries and the corrective full-body choreography requirements. This research supersedes procedural-only animation as the preferred authoring method. Reference assets are not bundled. The native original Horizontal pilot, physical movement/animation synchronization and all Minecraft runtime/visual gates are still open.
+
 ## Immediate priority — authored humanoid combat
 - Keep the already pinned Epic Fight 21.17.3.1 (Modrinth 8HHhJt6i), ParCool and official Epic x ParCool 21.0.0 (Uq0vPJIE) test configuration. Do not blindly update dependencies or install competing player animation engines. Refer to build.gradle for exact pinned coordinates.
 - Use Blender with the official Epic Fight biped/player animation rig and official [Blender exporter/importer](https://github.com/Antikythera-Studios/blender-json-addon); [official Blender guide](https://epicfight-docs.readthedocs.io/Guides/page2/). Blender 3.6 or 4.1 is a documented tested starting point; pin the actual working Blender/exporter revision and rig, record checksums and asset permissions. Export animation JSON using the native rig, not an unrelated skeleton; keep editable source .blend/actions and reproducible export instructions in a separate authoring directory, export only distributable required runtime assets. Do not bundle unauthorized original third-party animation files or game/anime extracts.
