@@ -313,7 +313,7 @@ final class EpicSaoSwordPath {
         if(lower.lengthSquared()>.01f)rotateToward(rig,pose,"Hand_L",forearm,lower);
         return initial.dot(desired.normalize())<.9999f;
     }
-    private static void verify(Armature rig,AnimationClip clip,SaoSwordPath path){
+    static void verify(Armature rig,AnimationClip clip,SaoSwordPath path){
         Vector3f start=null,end=null;
         float minY=Float.MAX_VALUE,maxY=-Float.MAX_VALUE;
         for(int i=0;i<=8;i++){
