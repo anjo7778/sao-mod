@@ -156,3 +156,8 @@ Replace the prototype floating circles with eight fixed angular sectors, twelve 
 ### Radial input and final guide persistence acceptance
 
 The new wheel probe observes a real post-render neutral wheel, releases a physical F10 with no cast, reopens via X11 F10 and flicks the physical pointer toward the top slot. Require the actual selected wedge framebuffer, synchronized Horizontal clip, one confirmed hit/proficiency/wear, no bystander damage and paid cooldown. Require the server-reported Slant connect highlight during the earlier verified chain. Status text and cooldown bars no longer overlap; compact labels are adapted to the available radial width. Parent run 46227460150 verified all five guide actions including a one-block natural descent at the gate, but timed out after WRITE_PASS while the integrated server logged Saving worlds. It did not run resume. Let the returned player and newly visited gate chunks settle for 160 ticks before normal shutdown; this is a fixture stabilization, not proof of a fix. No persistence acceptance is removed. Require real graceful save/reopen of the completed guide and 8K image.
+
+
+### Approved authored animation workflow
+
+[DEVELOPMENT_TOOLCHAIN.md](DEVELOPMENT_TOOLCHAIN.md) defines the Blender/official Epic Fight rig/exporter pilot and full-body sword roster rebuild. Keep previously verified combat tests and the in-progress collision-checked non-rush movement candidate separate from claims of visual acceptance. Author actual footwork, grip and transitions, synchronize real safe displacement with one movement owner, and inspect actual rendered video at representative angles. Blender is a development tool, not a new required game mod. No claim that exported animations have been created or integrated yet.
