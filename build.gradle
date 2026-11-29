@@ -91,6 +91,7 @@ neoForge {
             systemProperty 'sao.partyCombatProbe', providers.gradleProperty('partyCombatProbe').getOrElse('false')
             systemProperty 'sao.partyRetreatProbe', providers.gradleProperty('partyRetreatProbe').getOrElse('false')
             systemProperty 'sao.partyDungeonProbe', providers.gradleProperty('partyDungeonProbe').getOrElse('false')
+            systemProperty 'sao.partyDungeonPhase', (project.findProperty('partyDungeonPhase') ?: 'live').toString()
         }
 
         swordComboProbe {

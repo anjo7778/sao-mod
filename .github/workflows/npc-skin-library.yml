@@ -47,7 +47,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri
-      - name: Verify real dungeon combat and loot collection
+      - name: Verify real dungeon combat, loot and graceful reopen
         env:
           SAO_GROUP_COMBAT_PROBE: '1'
           SAO_GROUP_DUNGEON_PROBE: '1'
@@ -64,3 +64,4 @@ jobs:
             run-party-recon/crash-reports/
           if-no-files-found: warn
           retention-days: 14
+

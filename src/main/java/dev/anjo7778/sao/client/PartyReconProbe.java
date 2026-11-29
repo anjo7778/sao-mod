@@ -8,14 +8,23 @@ import dev.anjo7778.sao.world.*;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.nbt.TagParser;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.*;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.phys.Vec3;
@@ -26,6 +35,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.slf4j.Logger;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
@@ -38,6 +49,11 @@ public final class PartyReconProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.partyReconProbe");
     private static final boolean COMBAT=Boolean.getBoolean("sao.partyCombatProbe"),RETREAT=Boolean.getBoolean("sao.partyRetreatProbe"),DUNGEON=Boolean.getBoolean("sao.partyDungeonProbe");
+    private static final String WORLD="sao-party-recon-test",DUNGEON_PHASE=System.getProperty("sao.partyDungeonPhase","live");
+    private static final boolean WRITE_DUNGEON=DUNGEON&&DUNGEON_PHASE.equals("write"),REOPEN_DUNGEON=DUNGEON&&DUNGEON_PHASE.equals("resume");
+    private static boolean backupConfirmed,checkpointWritten,reopenVerified;
+    private static Properties expectedCheckpoint;
+    private static DungeonEncounter.Site reopenedSite;
     private static UUID quarry;
     private static boolean actualHit,combatClosed,retaliated;
     private static long nextRetaliate;
@@ -60,23 +76,35 @@ public final class PartyReconProbe {
         if(!ENABLED||stage==3)return;
         var c=Minecraft.getInstance();
         if(stage==0&&c.screen instanceof TitleScreen title){
-            require(!Files.exists(c.gameDirectory.toPath().resolve("saves/sao-party-recon-test")),"Fresh disposable save");
             c.options.renderDistance().set(6);c.options.simulationDistance().set(5);
+            if(REOPEN_DUNGEON){
+                require(Files.isRegularFile(c.gameDirectory.toPath().resolve("saves/"+WORLD+"/level.dat")),"Saved dungeon world must exist");
+                expectedCheckpoint=readCheckpoint();
+                c.createWorldOpenFlows().openWorld(WORLD,()->{throw new IllegalStateException("Dungeon reopen canceled");});
+                stage=1;return;
+            }
+            require(!Files.exists(c.gameDirectory.toPath().resolve("saves/"+WORLD)),"Fresh disposable save");
             var rules=new GameRules();
             rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false,null);
             rules.getRule(GameRules.RULE_DAYLIGHT).set(false,null);
             var preset=ResourceKey.create(Registries.WORLD_PRESET,ResourceLocation.fromNamespaceAndPath("sao","aincrad"));
-            c.createWorldOpenFlows().createFreshLevel("sao-party-recon-test",
+            c.createWorldOpenFlows().createFreshLevel(WORLD,
                 new LevelSettings("SAO group reconnaissance",GameType.CREATIVE,false,Difficulty.NORMAL,true,rules,WorldDataConfiguration.DEFAULT),
                 new WorldOptions(42L,true,false),access->access.registryOrThrow(Registries.WORLD_PRESET).getOrThrow(preset).createWorldDimensions(),title);
             stage=1;return;
+        }
+        if(REOPEN_DUNGEON&&!backupConfirmed&&c.screen instanceof BackupConfirmScreen screen
+            &&(key(screen.getTitle(),"selectWorld.backupQuestion.experimental")||key(screen.getTitle(),"selectWorld.backupQuestion.customized"))){
+            for(var child:screen.children())if(child instanceof Button button&&button.active&&button.visible&&key(button.getMessage(),"selectWorld.backupJoinSkipButton")){
+                backupConfirmed=true;button.onPress();return;
+            }
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.screen!=null||c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
         ticks++;
         if(stage==1&&ticks>=80){
             c.options.setCameraType(CameraType.FIRST_PERSON);c.options.hideGui=true;
-            action(c,PartyReconProbe::setup);stage=2;ticks=0;return;
+            action(c,REOPEN_DUNGEON?PartyReconProbe::reopenDungeon:PartyReconProbe::setup);stage=2;ticks=0;return;
         }
         if(stage!=2)return;
         if(capturePending!=null){
@@ -84,6 +112,7 @@ public final class PartyReconProbe {
             if(captureAge%80==0){
                 LOG.info("SAO_PARTY_CAPTURE_WAIT {} ticks={} camera={} expected={}",capturePending,captureAge,c.player.position(),expectedCamera);
                 action(c,p->{
+                    if(REOPEN_DUNGEON){aim(p,new Vec3(reopenedSite.x()+.5,reopenedSite.y(),reopenedSite.z()+.5));return;}
                     Vec3 center=Vec3.ZERO;int count=0;
                     for(UUID id:group.members())if(p.serverLevel().getEntity(id) instanceof CityNpc npc){center=center.add(npc.position());count++;}
                     require(count==group.members().size(),"Both physical members remain for capture");
@@ -93,7 +122,17 @@ public final class PartyReconProbe {
             require(captureAge<400,"Camera did not receive real group projection "+capturePending);
             return;
         }
-        if(finished){LOG.info("SAO_PARTY_LIVE_PROBE_PASS");stage=3;return;}
+        if(finished){
+            if(REOPEN_DUNGEON){
+                if(!reopenVerified){action(c,p->{verifyCheckpoint(p);reopenVerified=true;});return;}
+                LOG.info("SAO_DUNGEON_REOPEN_PASS id={} members={} separate_process=true",reopenedSite.id(),group.members().size());
+                stage=3;c.stop();return;
+            }
+            if(WRITE_DUNGEON&&!checkpointWritten){action(c,PartyReconProbe::writeCheckpoint);return;}
+            LOG.info("SAO_PARTY_LIVE_PROBE_PASS");stage=3;
+            if(WRITE_DUNGEON){LOG.info("SAO_DUNGEON_WRITE_PASS graceful_shutdown=true");c.stop();}
+            return;
+        }
         if(ticks%10==0)action(c,PartyReconProbe::observe);
     }
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
@@ -101,13 +140,23 @@ public final class PartyReconProbe {
         var c=Minecraft.getInstance();
         if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null
             ||c.player.position().distanceTo(expectedCamera)>3)return;
-        int found=0,ground=0;
-        for(var entity:c.level.entitiesForRendering())if(entity instanceof CityNpc&&group.members().contains(entity.getUUID())
-            &&entity.distanceTo(c.player)<35){
-            found++;var feet=entity.blockPosition().below();
-            if(c.level.hasChunkAt(feet)&&!c.level.getBlockState(feet).getCollisionShape(c.level,feet).isEmpty())ground++;
+        if(REOPEN_DUNGEON){
+            if(reopenedSite==null)return;
+            var home=new BlockPos(reopenedSite.x(),reopenedSite.y(),reopenedSite.z());
+            for(var cell:DungeonEncounter.masonry()){
+                var at=home.offset(cell.x(),cell.y(),cell.z());
+                if(!c.level.hasChunkAt(at)||!c.level.getBlockState(at).is(Blocks.CRACKED_STONE_BRICKS))return;
+            }
+            if(!c.level.getBlockState(cachePosition(reopenedSite)).is(Blocks.BARREL))return;
+        }else{
+            int found=0,ground=0;
+            for(var entity:c.level.entitiesForRendering())if(entity instanceof CityNpc&&group.members().contains(entity.getUUID())
+                &&entity.distanceTo(c.player)<35){
+                found++;var feet=entity.blockPosition().below();
+                if(c.level.hasChunkAt(feet)&&!c.level.getBlockState(feet).getCollisionShape(c.level,feet).isEmpty())ground++;
+            }
+            if(found!=group.members().size()||ground==0)return;
         }
-        if(found!=group.members().size()||ground==0)return;
         try{
             var dir=c.gameDirectory.toPath().resolve("party-recon-evidence");Files.createDirectories(dir);
             try(var image=Screenshot.takeScreenshot(c.getMainRenderTarget())){
@@ -119,6 +168,121 @@ public final class PartyReconProbe {
             }
         }catch(Exception e){throw new IllegalStateException("Actual group capture",e);}
         capturePending=null;captureAge=0;
+    }
+    private static boolean key(Component text,String expected){
+        return text.getContents() instanceof TranslatableContents translated&&translated.getKey().equals(expected);
+    }
+    private static Path checkpointFile(){
+        return Minecraft.getInstance().gameDirectory.toPath().resolve("party-recon-evidence/dungeon-checkpoint.properties");
+    }
+    private static BlockPos cachePosition(DungeonEncounter.Site site){
+        var direction=ScoutingTrip.Gate.values()[site.gate()];
+        int dx=direction==ScoutingTrip.Gate.EAST?1:direction==ScoutingTrip.Gate.WEST?-1:0;
+        int dz=direction==ScoutingTrip.Gate.SOUTH?1:direction==ScoutingTrip.Gate.NORTH?-1:0;
+        return new BlockPos(site.x()+2*dx,site.y(),site.z()+2*dz);
+    }
+    private static boolean assignedReward(ItemStack item,UUID site,UUID actor){
+        var claim=item.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY)
+            .copyTag().getCompound("sao_dungeon_reward");
+        return claim.hasUUID("dungeon")&&claim.hasUUID("actor")&&claim.getUUID("dungeon").equals(site)&&claim.getUUID("actor").equals(actor);
+    }
+    /** Read-only receipt of actual world state. Never rebuild saved gameplay from this file. */
+    private static Properties dungeonCheckpoint(ServerPlayer p){
+        var level=p.serverLevel();var pop=NpcPopulationData.get(level.getServer());
+        require(level.dimension().equals(Level.OVERWORLD)&&level.getServer().getWorldData().getLevelName().equals("SAO group reconnaissance"),"Exact disposable dungeon world");
+        require(group!=null&&group.floor()==1&&group.members().size()==2&&group.equals(pop.party(group.leader())),"Persisted original party");
+        var site=NpcFieldDungeon.site(level,1,gate);var mission=pop.partyRecon(group.leader());var hunt=pop.partyHunt(group.leader());
+        require(site!=null&&site.status()==DungeonEncounter.Status.CLEARED&&site.guardian().equals(quarry),"Persisted cleared shrine and exact guardian");
+        require(!mission.active()&&mission.completed()==1&&mission.observed()==1&&mission.aborted()==0&&mission.journal().observed(gate),"Persisted returned mission");
+        require(hunt!=null&&hunt.status()==PartyHunt.Status.KILLED&&hunt.quarry().equals(quarry)&&hunt.completed()==1
+            &&hunt.paidCol()==HuntContract.REWARD&&hunt.contributors().containsAll(group.members()),"Persisted single funded hunt");
+        var home=new BlockPos(site.x(),site.y(),site.z());
+        // Only the acceptance observer loads the saved footprint, never production generation.
+        for(var cell:DungeonEncounter.masonry()){
+            var at=home.offset(cell.x(),cell.y(),cell.z());level.getChunk(at.getX()>>4,at.getZ()>>4);
+            require(level.getBlockState(at).is(Blocks.CRACKED_STONE_BRICKS),"Persisted shrine masonry "+at);
+        }
+        var be=level.getBlockEntity(cachePosition(site));
+        require(be instanceof BarrelBlockEntity&&((BarrelBlockEntity)be).isEmpty(),"Persisted emptied treasure barrel");
+        var marker=be.getPersistentData().getCompound("sao_dungeon_cache");
+        require(marker.hasUUID("dungeon")&&marker.getUUID("dungeon").equals(site.id()),"Persisted exact cache identity");
+        var allowed=marker.getList("contributors",net.minecraft.nbt.Tag.TAG_STRING);var owners=new HashSet<UUID>();
+        for(int i=0;i<allowed.size();i++)owners.add(UUID.fromString(allowed.getString(i)));
+        require(allowed.size()==group.members().size()&&owners.equals(new HashSet<>(group.members()))
+            &&new HashSet<>(site.contributors()).equals(owners),"Persisted exact cache authorization");
+        require(level.getEntity(quarry)==null,"Defeated guardian must not return after load");
+        var bounds=new net.minecraft.world.phys.AABB(home.getX()-16,home.getY()-16,home.getZ()-16,home.getX()+17,home.getY()+17,home.getZ()+17);
+        require(level.getEntitiesOfClass(net.minecraft.world.entity.monster.Husk.class,bounds).stream().noneMatch(NpcFieldDungeon::guardian),"No replacement shrine guardian");
+        require(level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,bounds).stream()
+            .noneMatch(drop->group.members().stream().anyMatch(id->assignedReward(drop.getItem(),site.id(),id))),"No duplicate assigned world loot");
+        var proof=new Properties();
+        proof.setProperty("schema","1");proof.setProperty("seed",Long.toString(level.getSeed()));
+        proof.setProperty("gate",gate.name());proof.setProperty("leader",group.leader().toString());proof.setProperty("guardian",quarry.toString());
+        proof.setProperty("group",group.toString());proof.setProperty("site",site.toString());proof.setProperty("hunt",hunt.toString());
+        proof.setProperty("mission",mission.phase()+"|"+mission.gate()+"|"+mission.completed()+"|"+mission.observed()+"|"+mission.aborted()+"|"+mission.journal()+"|"+mission.nextStart());
+        proof.setProperty("partyCommissions",Integer.toString(pop.treasury(1).partyCommissions()));proof.setProperty("cache.marker",marker.toString());
+        for(UUID id:group.members()){
+            var state=pop.state(1,id);require(state!=null&&group.equals(pop.party(id)),"Persisted contributor identity "+id);
+            var owned=new ArrayList<ItemStack>();owned.add(pop.blade(id));owned.addAll(pop.spareBlades(id));
+            owned.addAll(pop.spareArmor(id));owned.addAll(pop.extraGear(id));
+            ItemStack reward=ItemStack.EMPTY;
+            for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
+                var item=pop.armor(id,slot);owned.add(item);
+                if(assignedReward(item,site.id(),id))reward=item;
+            }
+            require(site.permits(id)&&!reward.isEmpty()&&reward.getCount()==1
+                &&owned.stream().filter(item->assignedReward(item,site.id(),id)).mapToInt(ItemStack::getCount).sum()==1,"Exactly one owned, equipped contributor reward "+id);
+            proof.setProperty("gear."+id,reward.save(level.registryAccess()).toString());
+            proof.setProperty("wallet."+id,pop.wallet(state.profile()).toString());
+        }
+        return proof;
+    }
+    private static void writeCheckpoint(ServerPlayer p){
+        var proof=dungeonCheckpoint(p);
+        proof.setProperty("savedGameTime",Long.toString(p.serverLevel().getGameTime()));
+        proof.setProperty("writerPid",Long.toString(ProcessHandle.current().pid()));
+        try(var writer=Files.newBufferedWriter(checkpointFile(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
+            proof.store(writer,"Expected observations only; resume must read the saved Minecraft world.");
+        }catch(Exception e){throw new IllegalStateException("Dungeon checkpoint receipt",e);}
+        checkpointWritten=true;
+        LOG.info("SAO_DUNGEON_CHECKPOINT_WRITTEN guardian={} members={}",quarry,group.members().size());
+    }
+    private static Properties readCheckpoint(){
+        var proof=new Properties();
+        try(var reader=Files.newBufferedReader(checkpointFile())){proof.load(reader);}
+        catch(Exception e){throw new IllegalStateException("Missing dungeon write receipt",e);}
+        require("1".equals(proof.getProperty("schema")),"Supported dungeon receipt");
+        require(Long.parseLong(proof.getProperty("writerPid"))!=ProcessHandle.current().pid(),"Dungeon reopen requires a different client process");
+        return proof;
+    }
+    private static void verifyCheckpoint(ServerPlayer p){
+        require(p.serverLevel().getGameTime()>=Long.parseLong(expectedCheckpoint.getProperty("savedGameTime")),"World clock persisted through shutdown");
+        var actual=dungeonCheckpoint(p);var expected=new Properties();expected.putAll(expectedCheckpoint);
+        expected.remove("writerPid");expected.remove("savedGameTime");
+        require(actual.stringPropertyNames().equals(expected.stringPropertyNames()),"Complete persisted dungeon receipt");
+        for(String name:expected.stringPropertyNames()){
+            boolean equal;
+            try{
+                equal=name.startsWith("gear.")||name.equals("cache.marker")
+                    ?TagParser.parseTag(expected.getProperty(name)).equals(TagParser.parseTag(actual.getProperty(name)))
+                    :expected.getProperty(name).equals(actual.getProperty(name));
+            }catch(Exception e){throw new IllegalStateException("Dungeon receipt field "+name,e);}
+            require(equal,"Dungeon reopen changed "+name+": expected="+expected.getProperty(name)+" actual="+actual.getProperty(name));
+        }
+    }
+    private static void reopenDungeon(ServerPlayer p){
+        // No setup(), discovery, friendship, terrain edit, NPC spawn or reward injection.
+        gate=ScoutingTrip.Gate.valueOf(expectedCheckpoint.getProperty("gate"));
+        quarry=UUID.fromString(expectedCheckpoint.getProperty("guardian"));
+        var pop=NpcPopulationData.get(p.serverLevel().getServer());
+        group=pop.party(UUID.fromString(expectedCheckpoint.getProperty("leader")));
+        verifyCheckpoint(p);
+        require(!pop.finishPartyHunt(group.leader(),quarry),"Replayed completed hunt cannot pay after restart");
+        verifyCheckpoint(p);
+        reopenedSite=NpcFieldDungeon.site(p.serverLevel(),1,gate);
+        aim(p,new Vec3(reopenedSite.x()+.5,reopenedSite.y(),reopenedSite.z()+.5));
+        capturePending="06-reopened-shrine";finished=true;
+        LOG.info("SAO_DUNGEON_REOPEN_STATE_OK id={} cache_empty=true exact_gear=true replay_rejected=true",reopenedSite.id());
     }
     private static void setup(ServerPlayer p){
         var level=p.serverLevel();var server=level.getServer();
@@ -407,3 +571,4 @@ public final class PartyReconProbe {
     }
     private static void require(boolean b,String m){if(!b)throw new IllegalStateException(m);}
 }
+
