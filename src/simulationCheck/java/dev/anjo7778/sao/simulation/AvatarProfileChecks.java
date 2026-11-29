@@ -40,6 +40,17 @@ public final class AvatarProfileChecks {
             require(NpcAvatarDefaults.skinSlot(id)>=0&&NpcAvatarDefaults.skinSlot(id)<NpcAvatarDefaults.SKIN_POOL_SIZE);
             require(a.equals(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(a))));outfits.add(a.outfit());
         }
+        var slots=new TreeSet<Integer>(List.of(0,19,2047));
+        var random=new Random(97);
+        var covered=new HashSet<Integer>();
+        for(int i=0;i<20000;i++){
+            var id=new UUID(random.nextLong(),random.nextLong());
+            int slot=NpcAvatarDefaults.sharedSkinSlot(id);
+            require(slot>=0&&slot<2048);covered.add(slot);
+            require(NpcAvatarDefaults.availableSharedSlot(id,slots).equals(slots.ceiling(slot)==null?slots.first():slots.ceiling(slot)));
+            require(NpcAvatarDefaults.availableSharedSlot(id,new TreeSet<Integer>())==null);
+        }
+        require(covered.size()>2000);
         require(outfits.equals(EnumSet.allOf(Outfit.class)));
         require(AvatarProfileCodec.renderFallback("2;sao:future;sao:missing;STANDARD;SKIN;SKIN;GOLD;GOLD;NORMAL").equals(AvatarAppearance.DEFAULT));
         require(AvatarProfileCodec.renderFallback("x".repeat(257)).equals(AvatarAppearance.DEFAULT));
