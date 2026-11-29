@@ -185,9 +185,17 @@ public final class EpicFightSkillBridge {
                     alive=driveLeap(p,a);
                 }else stopLeap(p,a);
             }else if(a.stepOrigin!=null){
-                if(alive&&!a.sequence.attempted()&&!a.sequence.aborted()&&!a.sequence.complete()
-                    &&patch.getAnimator().getPlayer(clip).isPresent()&&valid(p,a))driveStep(p,a);
-                else stopStep(p,a);
+                if(alive&&!a.sequence.attempted()&&!a.sequence.aborted()&&!a.sequence.complete()&&valid(p,a)){
+                    if(a.skill==Skill.HORIZONTAL){
+                        // Wait through the link, then drive from the real
+                        // backend clip clock rather than an independent timer.
+                        var playing=patch.getAnimator().getPlayerFor(null);
+                        if(playing!=null&&playing.getRealAnimation()==clip){
+                            if(!playing.getAnimation().get().isLinkAnimation())driveStep(p,a,playing.getElapsedTime());
+                        }else if(now(p)-a.stepStarted>4)stopStep(p,a);
+                    }else if(patch.getAnimator().getPlayer(clip).isPresent())driveStep(p,a,-1);
+                    else stopStep(p,a);
+                }else stopStep(p,a);
             }
             if(!alive||a.sequence.aborted()||a.sequence.complete())finish(p,s,patch,ready);
             else if(a.sequence.readyNext()){
@@ -384,9 +392,9 @@ public final class EpicFightSkillBridge {
             ||!SwordCombat.clearSkillLeapStep(p,travel))return;
         a.stepOrigin=p.position();a.stepDirection=travel.normalize();a.stepBudget=distance;
         a.stepTicks=profile.ticks();a.stepStarted=now(p);
-        driveStep(p,a);
+        if(a.skill!=Skill.HORIZONTAL)driveStep(p,a,-1);
     }
-    private static void driveStep(ServerPlayer p,Active a){
+    private static void driveStep(ServerPlayer p,Active a,double phase){
         if(a.stepOrigin==null)return;
         if(!p.onGround()||p.isInWater()||p.isPassenger()
             ||!(a.level.getEntity(a.target) instanceof LivingEntity victim)||!valid(p,a)){
@@ -396,8 +404,10 @@ public final class EpicFightSkillBridge {
         double advanced=moved.dot(a.stepDirection);
         double sideways=moved.x*a.stepDirection.z-moved.z*a.stepDirection.x;
         long elapsed=now(p)-a.stepStarted;
-        if(Math.abs(moved.y)>.12||elapsed<0||elapsed>=a.stepTicks){stopStep(p,a);return;}
-        double speed=SaoSwordMotion.speed(a.stepBudget,advanced,sideways,(int)elapsed,a.stepTicks);
+        if(Math.abs(moved.y)>.12||elapsed<0||elapsed>=(a.skill==Skill.HORIZONTAL?12:a.stepTicks)){stopStep(p,a);return;}
+        double speed=a.skill==Skill.HORIZONTAL?
+            SaoSwordMotion.horizontalSpeed(a.stepBudget,advanced,sideways,phase):
+            SaoSwordMotion.speed(a.stepBudget,advanced,sideways,(int)elapsed,a.stepTicks);
         if(speed<=0){stopStep(p,a);return;}
         Vec3 step=a.stepDirection.scale(speed);
         double before=victim.position().subtract(p.position()).horizontalDistance();
