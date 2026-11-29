@@ -151,9 +151,9 @@ final class SkillWheelRenderer {
     private static String shortLabel(Skill skill){
         if(skill==null)return "Empty";
         return switch(skill){
-            case HORIZONTAL->"Horizontal";case SLANT->"Slant";case VERTICAL->"Vertical";case SONIC_LEAP->"Sonic Leap";
-            case HORIZONTAL_SQUARE->"H. Square";case VERTICAL_SQUARE->"V. Square";case TWIN_FANG->"Twin Fang";
-            case CROSS_SLASH->"Cross Slash";case TEMPEST->"Tempest";case RISING_ARC->"Rising Arc";case STARFALL->"Starfall";case ECLIPSE->"Eclipse";
+            case HORIZONTAL->"Horiz.";case SLANT->"Slant";case VERTICAL->"Vert.";case SONIC_LEAP->"Sonic";
+            case HORIZONTAL_SQUARE->"H. Sq.";case VERTICAL_SQUARE->"V. Sq.";case TWIN_FANG->"Fangs";
+            case CROSS_SLASH->"Cross";case TEMPEST->"Tempest";case RISING_ARC->"Rising";case STARFALL->"Starfall";case ECLIPSE->"Eclipse";
         };
     }
     private static int alpha(int c,float a){return (Math.max(4,Math.min(255,Math.round((c>>>24)*a)))<<24)|(c&0xffffff);}
@@ -192,9 +192,12 @@ final class SkillWheelRenderer {
                 art(g,OUTLINE,x,y,nr+2,st.ink,fade);
         }
         // Brief names retain fast combat recognition; tiny GUIs use icons and the focus readout.
-        if(SkillWheelLayout.showLabel(radius)){
-            int max=(int)(radius*.50);
-            text(g,shortLabel(skill),x,y+nr+2,max,chosen?AMBER:muted?0xffadc2ce:WHITE,fade,true);
+        if(SkillWheelLayout.showLabel(radius)&&!chosen){
+            int max=(int)(radius*.52);String label=shortLabel(skill);
+            // Never render visual ellipses in the wheel. At small GUI scales,
+            // the signature glyph is more useful than a truncated name.
+            if(AincradType.width(Minecraft.getInstance().font,label)<=max)
+                text(g,label,x,y+nr+2,max,muted?0xffadc2ce:WHITE,fade,true);
         }
     }
     static void draw(GuiGraphics g,int cx,int cy,int radius,SkillFavorites favorites,int selected,boolean editing,float fade){
@@ -209,7 +212,7 @@ final class SkillWheelRenderer {
         Skill skill=favorites.skill(selected);
         if(selected<0){
             if(core>=24){
-                text(g,editing?"SWORD":"SWORD",cx,cy-11,tw,MUTED,fade,false);
+                text(g,"SWORD",cx,cy-11,tw,MUTED,fade,false);
                 text(g,editing?"FAVORITES":"SKILLS",cx,cy+1,tw,WHITE,fade,false);
             }else if(core>=9)text(g,"+",cx,cy-4,tw,WHITE,fade,false);
         }else if(skill==null){
@@ -228,17 +231,23 @@ final class SkillWheelRenderer {
     static void focusPanel(GuiGraphics g,SkillWheelLayout layout,SkillFavorites favorites,int selected,String binding,boolean test,float fade){
         int cx=layout.cx(),y=layout.panelY(),w=layout.panelWidth();
         Skill skill=favorites.skill(selected);var snap=snapshot();
-        if(layout.title())text(g,test?"SWORD ARTS  /  TRAINING":"SWORD ARTS",cx,layout.titleY(),w,CYAN,fade,true);
+        // No title at the screen top: leave health, boss bars and external
+        // mod indicators alone. Neutral centre already names this interface.
         String title=skill==null?(selected<0?"Flick to choose":"Empty favorite"):SkillWheelControls.label(skill);
         if(layout.compact()&&skill!=null)title+="  /  "+detail(state(skill,snap),skill,snap);
-        // Floating text and one hairline instead of a heavy full-width box.
-        int half=Math.min(w/2-4,skill==null?35:60);
-        g.fill(cx-half,y,cx+half,y+1,alpha(selected>=0?AMBER:CYAN,.72f*fade));
-        text(g,title,cx,y+4,w-8,selected>=0?AMBER:WHITE,fade,true);
-        if(layout.hints()){
-            String info=skill==null?binding+" + 1-8  |  Center cancels":skill.move.cost+" STA   ·   "+skill.move.hits+(skill.move.hits==1?" hit":" hits")+"   ·   Release "+binding;
-            text(g,info,cx,y+16,w-8,WHITE,fade,true);
+        String info=skill==null?binding+" + 1-8  |  Center cancels":skill.move.cost+" STA   ·   "+skill.move.hits+(skill.move.hits==1?" hit":" hits")+"   ·   Release "+binding;
+        var font=Minecraft.getInstance().font;
+        int half=Math.min(w/2,Math.max(40,Math.max(AincradType.width(font,title),layout.hints()?AincradType.width(font,info):0)/2+9));
+        int height=layout.hints()?28:18;
+        // Small rounded translucent plaque, fitted to the text, not a
+        // full-screen modal. Keep text readable over snow, lava and daylight.
+        for(int row=0;row<height;row++){
+            int inset=Math.max(0,4-Math.min(row,height-1-row));
+            g.fill(cx-half+inset,y+row,cx+half-inset,y+row+1,alpha(0xc91b303c,fade));
         }
+        g.fill(cx-22,y,cx+22,y+1,alpha(selected>=0?AMBER:CYAN,.9f*fade));
+        text(g,title,cx,y+4,half*2-10,selected>=0?AMBER:WHITE,fade,false);
+        if(layout.hints())text(g,info,cx,y+16,half*2-10,WHITE,fade,false);
     }
     static void hud(GuiGraphics g,SkillFavorites favorites){
         if(g.guiHeight()<155||g.guiWidth()<175)return;
