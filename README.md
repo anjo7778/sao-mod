@@ -2,7 +2,7 @@
 
 A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **NeoForge**.
 
-The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.85 adds 46 attributed community NPC skins with persistent local appearances and explicit classic/slim rigs. See [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
+The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.86 adds a reusable animation importer and nine reviewed body-motion previews while preserving the existing combat and preview resources. The 46 attributed community NPC skins remain included. See [animation import and review](docs/MOCAP_LIBRARY.md), [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
 
 ## Working through ChatGPT / Codex
 
@@ -27,7 +27,7 @@ You can also start a fresh build from **Actions → Build SAO Mod → Run workfl
 | ModDevGradle | 2.0.148 |
 | Mod ID | `sao` |
 | Java package | `dev.anjo7778.sao` |
-| Mod version | 0.2.85 |
+| Mod version | 0.2.86 |
 
 ## Local builds (optional)
 

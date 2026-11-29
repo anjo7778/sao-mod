@@ -1,4 +1,4 @@
-import json, tempfile, unittest, zipfile
+import hashlib, json, tempfile, unittest, zipfile
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -34,6 +34,31 @@ Frame Time: 0.033333333333
 '''
 
 class PipelineChecks(unittest.TestCase):
+    def test_bundle_rejects_changed_review_evidence(self):
+        with temporary_directory() as folder:
+            cache=Path(folder)
+            (cache/'clip.json').write_text('{}')
+            (cache/'observation.json').write_text('changed after approval')
+            sha=hashlib.sha256((cache/'clip.json').read_bytes()).hexdigest()
+            record={'id':'source/clip','status':'validated','in_game_validated':True,
+                    'converted':'clip.json','converted_sha256':sha,'license':'CC0-1.0',
+                    'redistribution':'unrestricted','review':{'id':'source/clip',
+                    'converted_sha256':sha,'validation_scope':'player_body_motion_preview'},
+                    'evidence':[{'file':str(cache/'observation.json'),'sha256':'0'*64}]}
+            write(cache/'catalog.json',{'animations':[record]})
+            with self.assertRaisesRegex(ValueError,'changed review evidence'):
+                bundle(cache,[record['id']],cache/'public.zip')
+            self.assertFalse((cache/'public.zip').exists())
+
+    def test_public_bundle_rejects_unreviewed_license_terms(self):
+        with temporary_directory() as folder:
+            cache=Path(folder)
+            write(cache/'catalog.json',{'sources':[],'animations':[{'id':'source/clip',
+                'status':'validated','in_game_validated':True,'converted':'clip.json',
+                'license':'Unknown proprietary license','redistribution':'unknown'}]})
+            with self.assertRaisesRegex(ValueError,'terms'):
+                bundle(cache,['source/clip'],cache/'public.zip')
+
     def test_action_words_do_not_match_unrelated_substrings(self):
         self.assertNotEqual(categorize('ReadyToTaunt1ToReady')['activity'],'reading')
         self.assertEqual(categorize('QuickRetreat')['activity'],'dodge')

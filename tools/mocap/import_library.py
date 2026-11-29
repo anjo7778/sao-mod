@@ -299,8 +299,22 @@ def bundle(cache,ids,destination,review=False,personal=False):
             raise ValueError('Ubisoft adapted animations cannot enter distributable packages')
         if r['license']=='CC-BY-NC-4.0' and not personal:
             raise ValueError('Bandai output requires the explicitly noncommercial personal profile')
+        permitted = {'CC0-1.0','CC-BY-3.0','CC-BY-4.0'}
+        if personal:
+            permitted.add('CC-BY-NC-4.0')
+        if not review and r['license'] not in permitted:
+            raise ValueError('Dataset terms have not been admitted for this distribution profile')
         if digest(cache/r['converted'])!=r['converted_sha256']:
             raise ValueError('Candidate changed after conversion/review')
+        if not review:
+            approval=r.get('review',{})
+            if (approval.get('id')!=r['id'] or approval.get('converted_sha256')!=r['converted_sha256']
+                    or approval.get('validation_scope')!='player_body_motion_preview' or not r.get('evidence')):
+                raise ValueError('Missing matching review evidence')
+            for evidence in r['evidence']:
+                path=Path(evidence['file'])
+                if not path.is_file() or digest(path)!=evidence['sha256']:
+                    raise ValueError('Missing or changed review evidence: '+str(path))
     destination = Path(destination); destination.parent.mkdir(parents=True,exist_ok=True)
     source_map = {s['id']:s for s in catalog['sources']}
     with zipfile.ZipFile(destination,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as z:
@@ -362,7 +376,8 @@ def record_review(cache,path):
         raise ValueError('Combat requires actual weapon and responsiveness acceptance')
     if record['category']=='combat' and not observed.get('combat_tested'):
         raise ValueError('A playback-only probe cannot certify a combat animation')
-    record.update(status='validated',in_game_validated=True,validation_scope=review['validation_scope'],review=review,evidence=evidence)
+    record.update(status='validated',in_game_validated=True,validation_scope=review['validation_scope'],review=review,evidence=evidence,
+                  reason='Passed actual Minecraft body-preview review; no gameplay assignment')
     write(cache/'catalog.json',catalog)
 
 def report(cache,destination):

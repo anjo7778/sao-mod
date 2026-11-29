@@ -57,3 +57,5 @@ repo/
 
 /.local/
 /run-mocap/
+
+/run-combat-animation/

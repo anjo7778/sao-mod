@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "basis": "Actual client animator ankle positions plus actual player position; source-world low/slow intervals, excluding entry and contact ramp",
+  "clips": [
+    {
+      "id": "accad/female1_a01_stand_fa4acf058a",
+      "sides": {
+        "L": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.0019138754978685842
+        },
+        "R": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.0017351837643339305
+        }
+      }
+    },
+    {
+      "id": "accad/male2_a1_stand_6143f406af",
+      "sides": {
+        "L": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.002375580389637752
+        },
+        "R": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.0019717177436559307
+        }
+      }
+    },
+    {
+      "id": "100style/neutral_bw_segment_bd74697185",
+      "sides": {
+        "L": {
+          "source_contact_windows_measured": 3,
+          "maximum_measured_contact_drift_blocks": 0.008129247535556296
+        },
+        "R": {
+          "source_contact_windows_measured": 3,
+          "maximum_measured_contact_drift_blocks": 0.009896374425732166
+        }
+      }
+    },
+    {
+      "id": "100style/neutral_fw_segment_df48a57d56",
+      "sides": {
+        "L": {
+          "source_contact_windows_measured": 3,
+          "maximum_measured_contact_drift_blocks": 0.010990357571405106
+        },
+        "R": {
+          "source_contact_windows_measured": 3,
+          "maximum_measured_contact_drift_blocks": 0.011931909989004813
+        }
+      }
+    },
+    {
+      "id": "100style/neutral_tr1_segment_b1f335cc7e",
+      "sides": {
+        "L": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.005293257480453199
+        },
+        "R": {
+          "source_contact_windows_measured": 1,
+          "maximum_measured_contact_drift_blocks": 0.001258182237195985
+        }
+      }
+    }
+  ]
+}

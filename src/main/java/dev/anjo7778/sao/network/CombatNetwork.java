@@ -16,9 +16,11 @@ import java.util.UUID;
 /** Client sends only an action intent and target/direction; the server owns timing, damage and stamina. */
 public final class CombatNetwork {
     private static volatile Snapshot client;
+    private static volatile ImportedMotion importedMotion;
     private CombatNetwork(){}
     public static Snapshot snapshot(){return client;}
-    public static void clear(){client=null;}
+    public static void clear(){client=null;importedMotion=null;}
+    public static ImportedMotion importedMotion(){return importedMotion;}
     public static final int DIRECT_SKILL=7, GUARD_HOLD=8, GUARD_RELEASE=9;
     public static void cast(dev.anjo7778.sao.simulation.SwordActions.Skill skill,long trace){
         if(skill!=null)intent(DIRECT_SKILL,skill.ordinal(),trace);
@@ -31,6 +33,30 @@ public final class CombatNetwork {
         public static final StreamCodec<RegistryFriendlyByteBuf,Intent> CODEC=StreamCodec.of(
             (b,p)->{b.writeVarInt(p.action());b.writeVarInt(p.direction());b.writeVarLong(p.trace());},b->new Intent(b.readVarInt(),b.readVarInt(),b.readVarLong()));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+    /** Server-to-client only: a bounded native root-curve allowance for an
+     * already paid strike. Never authorizes damage or arbitrary displacement. */
+    public record ImportedMotion(UUID owner,int skill,int strike,boolean active,
+                                 double dirX,double dirZ,double scale,double min,double max) implements CustomPacketPayload{
+        public ImportedMotion{
+            var s=SwordActions.Skill.fromIndex(skill);
+            if(owner==null||s==null||strike<0||strike>=s.move.hits
+                ||!Double.isFinite(dirX)||!Double.isFinite(dirZ)||Math.abs(Math.hypot(dirX,dirZ)-1)>.001
+                ||!Double.isFinite(scale)||scale<0||scale>2
+                ||!Double.isFinite(min)||!Double.isFinite(max)||min<-.3||min>0||max<0||max>2.05)
+                throw new IllegalArgumentException("Invalid imported movement grant");
+        }
+        public double clamp(double x){return Math.max(min,Math.min(max,x));}
+        public static final Type<ImportedMotion> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","imported_motion"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,ImportedMotion> CODEC=StreamCodec.of(
+            (b,p)->{b.writeUUID(p.owner());b.writeVarInt(p.skill());b.writeVarInt(p.strike());b.writeBoolean(p.active());
+                b.writeDouble(p.dirX());b.writeDouble(p.dirZ());b.writeDouble(p.scale());b.writeDouble(p.min());b.writeDouble(p.max());},
+            b->new ImportedMotion(b.readUUID(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble(),b.readDouble()));
+        @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
+    }
+    public static void sendImportedMotion(ServerPlayer p,ImportedMotion grant){PacketDistributor.sendToPlayer(p,grant);}
+    public static void stopImportedMotion(ServerPlayer p){
+        sendImportedMotion(p,new ImportedMotion(p.getUUID(),0,0,false,0,1,0,0,0));
     }
     public record Snapshot(UUID owner,boolean available,int stamina,int phase,int move,int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction,SkillWheelStatus wheel) implements CustomPacketPayload{
         public Snapshot{
@@ -72,5 +98,6 @@ public final class CombatNetwork {
             if(context.player() instanceof ServerPlayer p&&valid)LocalActionTrace.server(p,payload.trace(),payload.action(),()->SwordCombat.intent(p,payload.action(),payload.direction()));
         }));
         r.playToClient(Snapshot.TYPE,Snapshot.CODEC,(payload,context)->context.enqueueWork(()->client=payload));
+        r.playToClient(ImportedMotion.TYPE,ImportedMotion.CODEC,(payload,context)->context.enqueueWork(()->importedMotion=payload.active()?payload:null));
     }
 }

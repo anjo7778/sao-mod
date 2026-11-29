@@ -211,6 +211,13 @@ public final class DeveloperSwordTest {
                     if(skill==null){reply(p,"Unknown sword skill.");return 0;}
                     EpicFightSkillBridge.intent(p,6,skill.ordinal());return 1;
                 })))
+            .then(Commands.literal("imported").then(Commands.argument("clip",StringArgumentType.word())
+                .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(
+                    java.util.List.of("attack_a","attack_b","heavy_cut","dash","regular_combo","heavy_combo","block"),b))
+                .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
+                    String result=dev.anjo7778.sao.compat.ImportedMotionLab.play(p,StringArgumentType.getString(ctx,"clip"));
+                    reply(p,result);return result.startsWith("[TEST] Playing")?1:0;
+                })))
             .then(Commands.literal("play").then(Commands.argument("skill",StringArgumentType.word())
                 .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
                 .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;

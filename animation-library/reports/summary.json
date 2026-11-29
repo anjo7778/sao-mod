@@ -1,0 +1,173 @@
+{
+  "total_acquired": 4522,
+  "candidate_segments": 2728,
+  "libraries_downloaded": 7,
+  "libraries_evaluated": 18,
+  "status_counts": {
+    "converted_candidate": 5240,
+    "validated": 11,
+    "rejected": 1314,
+    "needs_segmentation": 2,
+    "segmented_source": 683
+  },
+  "converted": 5251,
+  "in_game_validated": 11,
+  "verification": {},
+  "libraries": [
+    {
+      "source": "bandai",
+      "name": "Bandai Namco Research Motiondataset 1 and 2",
+      "license": "CC-BY-NC-4.0",
+      "acquired": 3077,
+      "segments": 0,
+      "counts": {
+        "converted_candidate": 3063,
+        "validated": 2,
+        "rejected": 10,
+        "needs_segmentation": 2
+      }
+    },
+    {
+      "source": "lafan1",
+      "name": "Ubisoft La Forge LAFAN1",
+      "license": "CC-BY-NC-ND-4.0",
+      "acquired": 77,
+      "segments": 308,
+      "counts": {
+        "segmented_source": 77,
+        "converted_candidate": 301,
+        "rejected": 7
+      }
+    },
+    {
+      "source": "accad",
+      "name": "ACCAD Open Motion Project",
+      "license": "CC-BY-3.0",
+      "acquired": 299,
+      "segments": 0,
+      "counts": {
+        "validated": 2,
+        "converted_candidate": 289,
+        "rejected": 8
+      }
+    },
+    {
+      "source": "kaykit",
+      "name": "KayKit Character Animations Free 1.1",
+      "license": "CC0-1.0",
+      "acquired": 173,
+      "segments": 0,
+      "counts": {
+        "converted_candidate": 131,
+        "rejected": 41,
+        "validated": 1
+      }
+    },
+    {
+      "source": "ual1",
+      "name": "Quaternius Universal Animation Library Standard",
+      "license": "CC0-1.0",
+      "acquired": 43,
+      "segments": 0,
+      "counts": {
+        "rejected": 7,
+        "converted_candidate": 32,
+        "validated": 4
+      }
+    },
+    {
+      "source": "ual2",
+      "name": "Quaternius Universal Animation Library 2 Standard",
+      "license": "CC0-1.0",
+      "acquired": 43,
+      "segments": 0,
+      "counts": {
+        "rejected": 10,
+        "converted_candidate": 31,
+        "validated": 2
+      }
+    },
+    {
+      "source": "100style",
+      "name": "100STYLE original BVH dataset",
+      "license": "CC-BY-4.0",
+      "acquired": 810,
+      "segments": 2420,
+      "counts": {
+        "segmented_source": 606,
+        "converted_candidate": 1393,
+        "rejected": 1231
+      }
+    }
+  ],
+  "remaining_categories": [
+    "weapon-specific katana, rapier, dagger, spear, axe, scythe and crossbow calibration",
+    "weapon draw/sheathing and executions",
+    "swimming/climbing terrain synchronization",
+    "facial expressions require a face rig",
+    "eating, drinking, cooking, reading and trading with prop contacts",
+    "all candidates without actual in-game review"
+  ],
+  "source_errors": [],
+  "discovered_not_downloaded": [
+    {
+      "name": "Rokoko free mocap collection (263 assets)",
+      "url": "https://www.rokoko.com/resources/download-263-rokoko-motion-capture-assets",
+      "reason": "Publisher download form asks for identity/email and marketing consent; no personal information submitted automatically. FBX import adapter would also be required."
+    },
+    {
+      "name": "Mocap ATLAS free samples",
+      "url": "https://www.mocapatlas.com/collections/free-mocap-animations",
+      "license_url": "https://www.mocapatlas.com/pages/license",
+      "reason": "Products expose a checkout instead of a direct animation URL. Free assets permit private retargeting, but terms restrict extractable libraries/public asset sharing. Kept as a private-use lead; no checkout submitted."
+    },
+    {
+      "name": "RancidMilk CMU conversions",
+      "url": "https://rancidmilk.itch.io/free-character-animations",
+      "reason": "Re-exports the CMU data already held by the project; avoid downloading the same motions again."
+    },
+    {
+      "name": "SFU Motion Capture Database",
+      "url": "https://mocap.cs.sfu.ca/",
+      "reason": "Research-only grant does not clearly authorize use in a personal RPG; excluded pending permission."
+    },
+    {
+      "name": "Mixamo",
+      "url": "https://www.mixamo.com/",
+      "reason": "Account and interactive downloads required; no unauthenticated bulk endpoint. Do not download third-party Mixamo dumps."
+    },
+    {
+      "name": "AMASS",
+      "url": "https://amass.is.tue.mpg.de/",
+      "reason": "Registration and separate constituent dataset and body-model terms; not automatically eligible."
+    },
+    {
+      "name": "KinemIQ free game animations",
+      "url": "https://kinemiq.app/free-game-animations/",
+      "reason": "Primarily re-exports of ACCAD, 100STYLE and Quaternius already acquired; avoid duplicate libraries."
+    },
+    {
+      "name": "CMU Graphics Lab Motion Capture Database",
+      "url": "http://mocap.cs.cmu.edu/",
+      "reason": "Previously downloaded/indexed by the project; avoid re-downloading. BVH importer can scan an existing local copy."
+    },
+    {
+      "name": "UMONS-TAICHI",
+      "url": "https://github.com/numediart/UMONS-TAICHI",
+      "license_url": "https://github.com/numediart/UMONS-TAICHI/blob/master/README.md",
+      "reason": "Originals are marker trajectories (C3D/TSV) or Kinect joint positions, not solved BVH/glTF rotations. Reliable fitting and twist reconstruction need a separate adapter. Repository declares CC BY-NC-SA 4.0 while the Zenodo record declares CC BY 4.0; retain the more restrictive terms pending clarification."
+    },
+    {
+      "name": "MA-Pose",
+      "url": "https://figshare.com/articles/dataset/MA-Pose/30455879",
+      "license": "CC-BY-4.0",
+      "reason": "Publisher API exposes a 6.3 GB raw keypoint/animation archive. A keypoint-to-solved-skeleton adapter and schema inspection are needed; prioritize available rotation-based captures over another large unsupported archive."
+    },
+    {
+      "name": "MoCap Online free sword pack",
+      "url": "https://mocaponline.itch.io/free-3d-sword-animation-pack",
+      "license_url": "https://mocaponline.com/pages/standard-license",
+      "reason": "Publisher terms require assets to remain non-extractable within a distributed game, conflicting with ordinary extractable animation JSON in this public mod. Separate AI-use permission restrictions also apply. No assets or personal information submitted."
+    }
+  ]
+}

@@ -181,6 +181,103 @@ public final class EpicSkillPlanChecks {
         require(SonicLeapRules.approachSpeed(1.8,2.2,3)==0,"Stop at hard displacement bound");
         require(SonicLeapRules.approachSpeed(Double.NaN,0,3)==0,"Reject invalid approach plan");
         require(SonicLeapRules.approachSpeed(1.8,-.5,3)==0,"Reject backward knockback");
+        int motionProfiles=0;
+        for(var skill:SwordActions.Skill.values())for(int strike=0;strike<skill.move.hits;strike++){
+            var profile=SaoSwordMotion.profile(skill,strike);
+            var step=SaoSwordMotion.plan(profile,1.25);
+            require(Math.hypot(step.forward(),step.lateral())<=SaoSwordMotion.MAX_STEP,"Bounded movement profile");
+            require(step.forward()<=.20001,"Do not advance through the target");
+            if(skill==SONIC_LEAP)require(profile.ticks()==0&&step.forward()==0&&step.lateral()==0,"Sonic Leap has its own driver");
+            else{require(profile.ticks()>0&&Math.hypot(step.forward(),step.lateral())>.05,"Distinct meaningful skill footwork");motionProfiles++;}
+        }
+        require(motionProfiles==33,"Every non-rush strike has a movement profile");
+        require(SaoSwordMotion.horizontalProgress(0)==0&&SaoSwordMotion.horizontalProgress(.19)==1,"Horizontal motion coincides with preparation");
+        double previous=0;
+        for(int i=0;i<=100;i++){
+            double progress=SaoSwordMotion.horizontalProgress(i*.19/100);
+            require(progress>=previous&&progress<=1,"Smooth monotonic authored motion");
+            previous=progress;
+        }
+        double budget=Math.hypot(.18,.16),advanced=0;
+        for(int i=0;i<5;i++){
+            double phase=i*.045;
+            double speed=SaoSwordMotion.horizontalSpeed(budget,advanced,0,phase);
+            require(speed>=0&&speed<=SaoSwordMotion.MAX_SPEED,"Bounded animation-linked speed");
+            advanced+=speed;
+        }
+        require(Math.abs(advanced-budget)<.00001,"Nominal motion reaches planned position before contact");
+        require(SaoSwordMotion.horizontalSpeed(budget,0,0,.19)==0,"Stop movement at contact");
+        require(SaoSwordMotion.horizontalSpeed(budget,.05,.20,.1)==0,"Do not fight transverse knockback");
+        require(SaoSwordMotion.horizontalSpeed(budget,0,0,Double.NaN)==0,"Reject invalid phase");
+        require(!SaoSwordMotion.safeGap(1.1,.8)&&SaoSwordMotion.safeGap(1.25,1.07),"Minimum target stand-off");
+        for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL}){
+            require(SaoSwordMotion.hasNativeClip(skill),"Three independent native assets");
+            double windup=SaoSwordMotion.nativeWindup(skill);
+            require(Math.abs(windup-SaoSwordPath.get(skill,0).pre())<.00001,"Movement ends at actual windup");
+            var step=SaoSwordMotion.plan(SaoSwordMotion.profile(skill,0),1.25);
+            double planned=Math.hypot(step.forward(),step.lateral()),progress=0;
+            for(int tick=0;tick*.045<windup;tick++){
+                double v=SaoSwordMotion.nativeSpeed(skill,planned,progress,0,tick*.045);
+                require(v>=0&&v<=SaoSwordMotion.MAX_SPEED,"Native motion speed bounded");
+                progress+=v;
+            }
+            require(Math.abs(progress-planned)<.00001,"Nominal native displacement completes in windup "+skill);
+            require(SaoSwordMotion.nativeSpeed(skill,planned,0,0,windup)==0,"No movement in contact phase");
+        }
+        require(SaoSwordMotion.hasNativeClip(SONIC_LEAP)&&!SaoSwordMotion.usesNativeStep(SONIC_LEAP)
+            &&SaoSwordMotion.nativeWindup(SONIC_LEAP)==0,
+            "Native Sonic Leap visual clip preserves separate physical rush");
+        var nativeAssets=new HashSet<String>();
+        for(var skill:SwordActions.Skill.values()){
+            if(!SaoSwordMotion.hasNativeClip(skill))continue;
+            for(int strike=0;strike<skill.move.hits;strike++){
+                require(nativeAssets.add(SaoSwordMotion.nativeAssetPath(skill,strike)),
+                    "Independent native asset for every authored strike");
+                if(!SaoSwordMotion.usesNativeStep(skill))continue;
+                var path=SaoSwordPath.get(skill,strike);
+                double windup=SaoSwordMotion.nativeWindup(skill,strike);
+                require(Math.abs(windup-path.pre())<.00001,"Native step uses actual strike marker");
+                var step=SaoSwordMotion.plan(SaoSwordMotion.profile(skill,strike),1.25);
+                double comboBudget=Math.hypot(step.forward(),step.lateral()),comboAdvanced=0;
+                for(int tick=0;tick*.045<windup;tick++){
+                    double speed=SaoSwordMotion.nativeSpeed(skill,strike,comboBudget,comboAdvanced,0,tick*.045);
+                    require(speed>=0&&speed<=SaoSwordMotion.MAX_SPEED,"Native combo speed bounded");
+                    comboAdvanced+=speed;
+                }
+                require(comboAdvanced>=comboBudget-.00001&&comboAdvanced<=comboBudget+.00001,"Nominal step completes before contact");
+                require(SaoSwordMotion.nativeSpeed(skill,strike,comboBudget,0,0,windup)==0,"No post-windup driving");
+            }
+        }
+        require(nativeAssets.size()==12,"Six techniques use twelve independent native strike clips");
+        require(SaoSwordMotion.profile(SLANT,0).lateral()<0&&SaoSwordMotion.profile(VERTICAL,0).lateral()>0,
+            "Basic attacks have distinct lateral movement");
+        int frameStrikes=0;
+        for(var skill:SwordActions.Skill.values()){
+            int next=0;
+            for(int strike=0;strike<skill.move.hits;strike++){
+                var path=SaoSwordPath.get(skill,strike);
+                var phase=SaoAnimationTimeline.strike(path);
+                require(Math.abs(phase.anticipationSeconds()-path.pre()*.5f)<.000001f
+                    &&Math.abs(phase.windupSeconds()-path.pre())<.000001f
+                    &&Math.abs(phase.contactEndSeconds()-path.contact())<.000001f
+                    &&Math.abs(phase.recoveryEndSeconds()-path.recovery())<.000001f
+                    &&Math.abs(phase.durationSeconds()-path.duration())<.000001f,
+                    "Frame conversion preserves each existing collider timing");
+                require(SaoAnimationTimeline.masterOffset(skill,strike)==next,
+                    "Contiguous master-action timeline without resetting the choreography clock");
+                next+=phase.end();frameStrikes++;
+            }
+        }
+        require(frameStrikes==34,"All existing strikes have frame markers");
+        boolean invalidMarker=false;
+        try{SaoAnimationTimeline.marker(Float.NaN);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Reject nonfinite frame times");
+        invalidMarker=false;
+        try{new SaoAnimationTimeline(10,20,20,30,40);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Reject zero-length hit window");
+        invalidMarker=false;
+        try{SaoAnimationTimeline.marker(.0123f);}catch(IllegalArgumentException expected){invalidMarker=true;}
+        require(invalidMarker,"Do not silently round arbitrary phase times");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }

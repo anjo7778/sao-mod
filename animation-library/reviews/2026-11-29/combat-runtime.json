@@ -1,0 +1,199 @@
+{
+  "skills": [
+    {
+      "skill": "HORIZONTAL",
+      "expected_hits": 1,
+      "confirmed_hits": 1,
+      "real_damage": 10.866882,
+      "observed_strikes": 1,
+      "distinct_poses": 91,
+      "stamina_cost": 3.8999996,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19960072110845406
+      ],
+      "passed": true
+    },
+    {
+      "skill": "SLANT",
+      "expected_hits": 1,
+      "confirmed_hits": 1,
+      "real_damage": 9.508545,
+      "observed_strikes": 1,
+      "distinct_poses": 91,
+      "stamina_cost": 3.0,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.20000000000000007
+      ],
+      "passed": true
+    },
+    {
+      "skill": "VERTICAL",
+      "expected_hits": 1,
+      "confirmed_hits": 1,
+      "real_damage": 12.564819,
+      "observed_strikes": 1,
+      "distinct_poses": 91,
+      "stamina_cost": 4.8,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.1999288257361893
+      ],
+      "passed": true
+    },
+    {
+      "skill": "SONIC_LEAP",
+      "expected_hits": 1,
+      "confirmed_hits": 1,
+      "real_damage": 10.527283,
+      "observed_strikes": 1,
+      "distinct_poses": 91,
+      "stamina_cost": 5.1000004,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        1.762721788994968
+      ],
+      "passed": true
+    },
+    {
+      "skill": "HORIZONTAL_SQUARE",
+      "expected_hits": 4,
+      "confirmed_hits": 4,
+      "real_damage": 24.45044,
+      "observed_strikes": 4,
+      "distinct_poses": 153,
+      "stamina_cost": 7.8,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19869635295755916
+      ],
+      "passed": true
+    },
+    {
+      "skill": "VERTICAL_SQUARE",
+      "expected_hits": 4,
+      "confirmed_hits": 4,
+      "real_damage": 27.506775,
+      "observed_strikes": 4,
+      "distinct_poses": 160,
+      "stamina_cost": 9.0,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19931239312906146
+      ],
+      "passed": true
+    },
+    {
+      "skill": "TWIN_FANG",
+      "expected_hits": 2,
+      "confirmed_hits": 2,
+      "real_damage": 14.602356,
+      "observed_strikes": 2,
+      "distinct_poses": 140,
+      "stamina_cost": 5.3999996,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19962822917532386
+      ],
+      "passed": true
+    },
+    {
+      "skill": "CROSS_SLASH",
+      "expected_hits": 2,
+      "confirmed_hits": 2,
+      "real_damage": 16.639954,
+      "observed_strikes": 2,
+      "distinct_poses": 140,
+      "stamina_cost": 6.3,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19876278363597422
+      ],
+      "passed": true
+    },
+    {
+      "skill": "TEMPEST",
+      "expected_hits": 3,
+      "confirmed_hits": 3,
+      "real_damage": 23.499695,
+      "observed_strikes": 3,
+      "distinct_poses": 140,
+      "stamina_cost": 8.1,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19908359595019587
+      ],
+      "passed": true
+    },
+    {
+      "skill": "RISING_ARC",
+      "expected_hits": 4,
+      "confirmed_hits": 4,
+      "real_damage": 30.631165,
+      "observed_strikes": 4,
+      "distinct_poses": 160,
+      "stamina_cost": 9.75,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19978514156300997
+      ],
+      "passed": true
+    },
+    {
+      "skill": "STARFALL",
+      "expected_hits": 5,
+      "confirmed_hits": 5,
+      "real_damage": 38.37372,
+      "observed_strikes": 5,
+      "distinct_poses": 206,
+      "stamina_cost": 11.7,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19862640302158152
+      ],
+      "passed": true
+    },
+    {
+      "skill": "ECLIPSE",
+      "expected_hits": 6,
+      "confirmed_hits": 6,
+      "real_damage": 47.542725,
+      "observed_strikes": 6,
+      "distinct_poses": 244,
+      "stamina_cost": 13.5,
+      "weapon_wear": 0,
+      "displacement": [
+        0.0,
+        0.0,
+        0.19965363304885253
+      ],
+      "passed": true
+    }
+  ],
+  "complete": true,
+  "schema": 1,
+  "scope": "Actual animation, collider, damage and stamina in authorized Creative test mode. Weapon wear is observed (normally zero in Creative), not a Survival durability certification. Keyboard/camera/UI and ordinary progression are not certified."
+}

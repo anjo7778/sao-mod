@@ -8,6 +8,12 @@ acceptance. Existing CMU data is not downloaded again.
 
 ## Workflow
 
+The current acquisition and review counts are in
+[`ANIMATION_IMPORT_REPORT.md`](ANIMATION_IMPORT_REPORT.md). The searchable
+animation inventory is [`animations.csv`](../animation-library/reports/animations.csv).
+Original datasets remain in the ignored `.local/datasets/` cache; they are
+neither committed nor included in the mod JAR.
+
 Use Python 3.11+ with `tools/mocap/requirements.txt` installed. Set `CACHE` to a
 directory **outside** the mod source and resource directories. On Windows use
 the same commands with an explicit Python executable if necessary.
@@ -103,6 +109,22 @@ must be tested before assigning clips to those systems.
 
 ## Approval and packaging
 
+The accepted baseline is `animation-library/baseline/accepted-assets.zip`.
+It retains all 92 selected resources from the existing working 0.2.81
+wheel-polish artifact: 87 animation JSONs and five catalog/license resources.
+The manifest records the artifact hash and every resource hash. This includes
+34 imported paid strikes, seven UAL2 previews, 34 KayKit previews and twelve
+authored fallback animations. The NPC skin implementation remains present.
+The imported dash failed actual Leap contact at the supported approach
+distance. It remains available as a lab resource; paid Sonic Leap uses the
+existing authored fallback, which passed the actual hit test. The other 33
+paid strike slots keep their imported resources. No collider enlargement or
+synthetic damage is used to make the dash appear successful.
+`tools/mocap/check_assets.py --jar BUILT_JAR` verifies exact preservation and
+that the additional previews cannot overwrite baseline resources. Source
+fallback files remain in the repository; the accepted archive owns their
+packaged paths so regenerated approximations cannot silently replace them.
+
 Playback observations never automatically mark an animation validated. For
 each selected clip, write an evidence review with its ID, current converted
 SHA-256, `runtime_evidence` and `resource_pack` paths, and test results. Set
@@ -146,10 +168,21 @@ MIT license. Check the source catalog before any public or commercial build.
 
 ```
 python -m unittest discover -s tools/mocap -p test_pipeline.py -v
+python tools/mocap/check_assets.py
 gradlew --no-daemon build
+python tools/mocap/check_assets.py --jar build/libs/sao-0.2.86.jar
 ```
 
 Reports provide source-level acquired counts, candidate-segment counts,
 conversion/rejection reasons and actual in-game validation independently.
 Numerical success or screenshots alone do not certify combat behavior, NPC
 integration, facial support or performance at production scale.
+
+For isolated real animation/collider regression, use a fresh disposable
+`run-combat-animation/` directory and run
+`gradlew --no-daemon runCombatAnimationProbe -PepicFightIntegration=true`.
+It sends production server intents in authorized Creative test mode, records
+real owned-dummy damage, stamina, weapon wear and animator observations, and
+captures the actual framebuffer. This does not replace the full Epic Fight
+input, camera and UI acceptance suite. Both development probes are excluded
+from the release JAR.
