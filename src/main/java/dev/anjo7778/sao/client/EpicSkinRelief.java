@@ -76,7 +76,7 @@ public final class EpicSkinRelief {
                         var v=bound.source.get(idx+j);mesh.getVertexPosition(v.position,scratch,transforms);
                         p[j].set(scratch.x,scratch.y,scratch.z);mesh.getVertexNormal(v.position,v.normal,n[j],normals);
                     }
-                    SkinReliefRenderer.draw(pose,consumer,light,entry.triangles(),p[0],p[1],p[2],n[0],n[1],n[2]);
+                    SkinReliefRenderer.draw(part,pose,consumer,light,entry.triangles(),p[0],p[1],p[2],n[0],n[1],n[2]);
                 }
                 if(SkinReliefRenderer.submitted()>before)SkinReliefRenderer.noteEpic(part);
             }

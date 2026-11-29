@@ -26,7 +26,7 @@ public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit o
         public final String label;Outfit(String label){this.label=label;}
     }
     public enum Relief {
-        OFF("Off",0), SUBTLE("Subtle",.22f), NORMAL("Normal",.48f), DEEP("Deep",.85f);
+        OFF("Off",0), SUBTLE("Subtle",.22f), NORMAL("Normal",.48f), DEEP("Deep",.85f), CONNECTED("Solid",.35f);
         public final String label; public final float pixels;
         Relief(String label,float pixels){this.label=label;this.pixels=pixels;}
     }

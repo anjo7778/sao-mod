@@ -81,6 +81,11 @@ public final class HdAvatarSkins {
         byte[] bytes=readPng(file);
         sync(c);install(c,bytes,selected,false);
     }
+    static void previewProject(Minecraft c,StudioAppearanceProject project)throws IOException{
+        if(!allowed(c))throw new IOException("Open an Aincrad singleplayer world first");
+        sync(c);
+        install(c,project.png(),project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
+    }
     static void previewModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active avatar");
         sync(c);changeActiveModel(c,selected,false);

@@ -27,7 +27,7 @@ public final class SkinReliefRenderer {
     private static Prepared active;
     private static long generation;
     private static final Map<ModelPart,NativeSurface> NATIVE=new WeakHashMap<>();
-    private static int nativeFrames,epicFrames,submitted;
+    private static int nativeFrames,epicFrames,submitted,connectedSubmitted;
     private static final EnumSet<Part> EPIC_PARTS=EnumSet.noneOf(Part.class);
     private SkinReliefRenderer(){}
     public static Prepared prepare(NativeImage image,boolean slim){
@@ -43,6 +43,7 @@ public final class SkinReliefRenderer {
     public static int nativeFrames(){return nativeFrames;}
     public static int epicFrames(){return epicFrames;}
     public static int submitted(){return submitted;}
+    public static int connectedSubmitted(){return connectedSubmitted;}
     public static void noteEpic(Part part){epicFrames++;EPIC_PARTS.add(part);}
     public static Set<Part> epicParts(){return Set.copyOf(EPIC_PARTS);}
     public static boolean allowed(LivingEntity actor){
@@ -69,16 +70,18 @@ public final class SkinReliefRenderer {
     public static VertexConsumer consumer(MultiBufferSource buffers){return buffers.getBuffer(RenderType.entityCutoutNoCull(HdAvatarSkins.texture()));}
     /** Use the current animated triangle, interpolate its surface and normals,
      * and emit the cutout relief with the unmodified HD texture. */
-    public static void draw(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+    public static void draw(Part part,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
         if(faces.isEmpty())return;
-        float depth=AvatarLooks.current().relief().pixels/16;
+        var style=AvatarLooks.current().relief();
+        float depth=style.pixels;
+        boolean connected=style==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED;
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
         var matrix=pose.last();
         for(var face:faces){
-            interpolate(face.a(),p0,p1,p2,n0,n1,n2,depth,a,scratch);
-            interpolate(face.b(),p0,p1,p2,n0,n1,n2,depth,b,scratch);
-            interpolate(face.c(),p0,p1,p2,n0,n1,n2,depth,c,scratch);
+            interpolate(part,connected,face.a(),p0,p1,p2,n0,n1,n2,depth,a,scratch);
+            interpolate(part,connected,face.b(),p0,p1,p2,n0,n1,n2,depth,b,scratch);
+            interpolate(part,connected,face.c(),p0,p1,p2,n0,n1,n2,depth,c,scratch);
             boolean front=face.a().height()==1&&face.b().height()==1&&face.c().height()==1;
             if(front){normal.set(n0).add(n1).add(n2);}
             else{normal.set(b).sub(a).cross(scratch.set(c).sub(a));}
@@ -91,13 +94,14 @@ public final class SkinReliefRenderer {
             // Entity cutout uses quads; a repeated final vertex is a degenerate
             // second triangle, preserving the first triangle's exact geometry.
             emit(matrix,out,face.c(),c,normal,light);submitted++;
+            if(connected&&!front)connectedSubmitted++;
         }
     }
-    private static void interpolate(Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
+    private static void interpolate(Part part,boolean connected,Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
             float depth,Vector3f dest,Vector3f n){
         dest.set(p0).mul(v.a()).fma(v.b(),p1).fma(v.c(),p2);
         n.set(n0).mul(v.a()).fma(v.b(),n1).fma(v.c(),n2);
-        if(n.lengthSquared()>1e-10f)dest.fma(v.height()*depth,n.normalize());
+        if(n.lengthSquared()>1e-10f)dest.fma(SkinReliefMesh.reliefOffset(part,connected,v.height(),depth)/16f,n.normalize());
     }
     private static void emit(PoseStack.Pose matrix,VertexConsumer out,Vertex v,Vector3f p,Vector3f n,int light){
         out.addVertex(matrix,p.x,p.y,p.z).setColor(0xffffffff).setUv(v.u(),v.v())
@@ -138,7 +142,7 @@ public final class SkinReliefRenderer {
                     b=sample(ArticulatedRig.reliefVertex(model,base+(second?2:1)));
                     c=sample(ArticulatedRig.reliefVertex(model,base+(second?3:2)));
                 }
-                draw(pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c));
+                draw(part,pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c));
             }
         }finally{pose.popPose();}
         if(submitted>before)nativeFrames++;

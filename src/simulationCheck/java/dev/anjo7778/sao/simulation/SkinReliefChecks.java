@@ -31,6 +31,13 @@ public final class SkinReliefChecks {
         require(!fine.get(Part.HAT).isEmpty(),"Quarter-pixel HD detail");
         var speck=SkinReliefMesh.build(1024,false,4,(x,y)->x==40*16&&y==8*16?255:0);
         require(speck.get(Part.HAT).isEmpty(),"One-pixel alpha fleck must not create detached walls");
+        for(Part part:Part.values()){
+            float anchor=SkinReliefMesh.reliefOffset(part,true,0,.35f);
+            require(anchor<-(part==Part.HAT?.5f:.25f),"Solid wall reaches nominal base "+part);
+            require(Math.abs(SkinReliefMesh.reliefOffset(part,true,1,.35f)-.35f)<1e-6f,"Solid front remains raised");
+            require(SkinReliefMesh.reliefOffset(part,false,0,.35f)==0,"Legacy relief unchanged");
+            require(SkinReliefMesh.reliefOffset(part,true,.5f,.35f)>anchor,"Wall connects across its depth");
+        }
         var p=new Patch(.25f,.25f,.75f,.75f,false,0,0);
         var out=SkinReliefMesh.bind(List.of(p),new Uv(0,0),new Uv(1,0),new Uv(0,1));
         require(!out.isEmpty(),"triangle clipping");

@@ -154,6 +154,19 @@ public final class EpicFightClientProbe {
                         require(screen.draft().outfit()==dev.anjo7778.sao.simulation.AvatarAppearance.Outfit.SCARF
                             &&AvatarLooks.current().equals(saved),"Draft does not modify committed appearance");
                         screen.previewChoice(saved);
+                        // Exercise the actual F8 file-drop preview with a Studio v2
+                        // export, not private artwork. Closing must restore classic.
+                        var project=c.gameDirectory.toPath().resolve("hd-probe.appearance.json");
+                        screen.onFilesDrop(java.util.List.of(project));
+                        require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM
+                            &&HdAvatarSkins.size()==1024
+                            &&screen.draft().relief()==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED
+                            &&AvatarLooks.current().equals(saved),"Studio project preview is staged");
+                        var invalid=c.gameDirectory.toPath().resolve("invalid-hd-probe.appearance.json");
+                        screen.onFilesDrop(java.util.List.of(invalid));
+                        require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM
+                            &&screen.draft().relief()==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED,
+                            "Invalid Studio project preserves valid preview");
                     }
                     if(avatarUiAge<12)return;
                     require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");
@@ -165,7 +178,10 @@ public final class EpicFightClientProbe {
                     require(AvatarGeometry.epicFrames()>avatarEpicBefore,"Actual Epic Fight joint-attached appearance rendered");
                     require(AvatarGeometry.scaleFrames()>avatarScaleBefore,"Body proportion visual transformation rendered");
                     require(HdAvatarSkins.size()==1024,"HD skin remains intact");
+                    require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.WIDE,"Cancel restores classic PNG");
                     require(SkinReliefRenderer.epicParts().size()==6,"Actual classic relief submitted for all six overlay parts");
+                    require(SkinReliefRenderer.connectedSubmitted()>0,"Solid relief wall geometry submitted");
+                    LOG.info("SAO_STUDIO_PROJECT_PREVIEW_OK");
                     capture(c,"avatar-relief-classic");
                     try{HdAvatarSkins.changeModel(c,net.minecraft.client.resources.PlayerSkin.Model.SLIM);}
                     catch(Exception e){throw new IllegalStateException("Slim relief switch",e);}
@@ -203,6 +219,14 @@ public final class EpicFightClientProbe {
                                 if((x/32+y/32)%4==0)img.setPixelRGBA(x,y,0);
                         img.writeToFile(file);
                     }
+                    String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
+                    var project=c.gameDirectory.toPath().resolve("hd-probe.appearance.json");
+                    java.nio.file.Files.writeString(project,
+                        "{\"schema\":\"hd-skin-studio\",\"version\":2,\"mode\":\"cinematic\","
+                        +"\"sourcePNG\":\"data:image/png;base64,"+encoded+"\","
+                        +"\"settings\":{\"body\":\"slim\",\"layers\":true,\"relief\":true,\"connectedLayers\":true,\"depth\":\"0.35\"}}");
+                    java.nio.file.Files.writeString(c.gameDirectory.toPath().resolve("invalid-hd-probe.appearance.json"),
+                        "{\"schema\":\"hd-skin-studio\",\"version\":999}");
                     HdAvatarSkins.importSkin(c,file,net.minecraft.client.resources.PlayerSkin.Model.WIDE);
                     require(HdAvatarSkins.size()==1024&&c.player.getSkin().texture().equals(HdAvatarSkins.texture()),"Real player HD skin override");
                     var actual=c.getTextureManager().getTexture(HdAvatarSkins.texture());
@@ -225,7 +249,8 @@ public final class EpicFightClientProbe {
                         dev.anjo7778.sao.simulation.AvatarAppearance.Ancestry.FOX,
                         dev.anjo7778.sao.simulation.AvatarAppearance.Outfit.COAT,
                         dev.anjo7778.sao.simulation.AvatarAppearance.Tone.OBSIDIAN,
-                        dev.anjo7778.sao.simulation.AvatarAppearance.Tone.CRIMSON);
+                        dev.anjo7778.sao.simulation.AvatarAppearance.Tone.CRIMSON,
+                         dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED);
                     AvatarLooks.save(c,chosen);AvatarLooks.reload(c);
                     require(chosen.equals(AvatarLooks.current()),"Cosmetic profile persists independently of PNG");
                     require(HdAvatarSkins.size()==1024,"Cosmetic change keeps HD skin");

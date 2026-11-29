@@ -15,6 +15,16 @@ public final class SkinReliefMesh {
     private record Rect(int x,int y,int w,int h){}
     private SkinReliefMesh(){}
     public static final int MAX_TRIANGLES=36000;
+    /** Model-pixel displacement relative to the existing expanded outer-layer
+     * surface. Closing its exposed skirt inward is deliberately independent
+     * from the front relief depth; ordinary presets retain their old offsets.
+     * Nominal vanilla hat and garment inflation are .5 and .25 pixels.
+     * The small overlap prevents a coplanar seam on the original base. */
+    public static float reliefOffset(Part part, boolean connected, float height, float depthPixels){
+        if(!connected)return height*depthPixels;
+        float anchor=part==Part.HAT?.52f:.27f;
+        return height*depthPixels-(1-height)*anchor;
+    }
     private static List<Rect> faces(Part part,boolean slim){
         int x,y,w,h,d;
         switch(part){

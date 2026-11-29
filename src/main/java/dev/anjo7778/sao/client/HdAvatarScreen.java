@@ -127,13 +127,13 @@ public final class HdAvatarScreen extends Screen {
                 y=grid(y,2,2,i->i==0?"Classic arms":"Slim arms",
                     i->chosen==(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM),
                     i->changeModel(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM));
-                button("Import avatar PNG",x,y+3,w,r,skinReady&&HdAvatarSkins.size()>0,this::chooseFile);
+                button("Import PNG / Studio",x,y+3,w,r,skinReady&&HdAvatarSkins.size()>0,this::chooseFile);
                 button("Use account skin",x,y+r+6,w,r,skinReady&&HdAvatarSkins.size()==0,this::accountSkin);
                 if(skinStep){
                     if(HdAvatarSkins.size()>0)button("Use this imported skin",x,y+2*r+9,w,r,skinReady,()->{
                         skinReady=true;status="Using the displayed HD avatar.";rebuildWidgets();
                     });
-                }else choices(y+2*r+16,2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                }else choices(y+2*r+13,3,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
             }
             case 3->{
                 y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
@@ -183,19 +183,32 @@ public final class HdAvatarScreen extends Screen {
     private void chooseFile(){
         if(waiting)return;
         try(var stack=org.lwjgl.system.MemoryStack.stackPush()){
-            var patterns=stack.mallocPointer(1);
-            patterns.put(stack.UTF8("*.png")).flip();
+            var patterns=stack.mallocPointer(2);
+            patterns.put(stack.UTF8("*.png")).put(stack.UTF8("*.appearance.json")).flip();
             String path=org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(
-                "Import Aincrad avatar skin (PNG)", "",patterns,"Minecraft UV skin (*.png)",false);
+                "Import Aincrad avatar", "",patterns,"PNG or HD Skin Studio project",false);
             if(path!=null)onFilesDrop(List.of(Path.of(path)));
-        }catch(Exception|LinkageError ex){status="File picker unavailable. Drag a PNG onto this screen.";}
+        }catch(Exception|LinkageError ex){status="File picker unavailable. Drag a PNG or .appearance.json here.";}
     }
     @Override public void onFilesDrop(List<Path> files){
         if(waiting)return;
-        if(files.size()!=1){status="Drop one UV-mapped PNG at a time.";return;}
-        try{HdAvatarSkins.previewImport(minecraft,files.getFirst(),chosen);skinDirty=true;skinReady=true;
-            status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();rebuildWidgets();}
-        catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid PNG":e.getMessage());}
+        if(files.size()!=1){status="Drop one PNG or Studio project at a time.";return;}
+        try{
+            Path file=files.getFirst();
+            if(file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".appearance.json")){
+                var project=StudioAppearanceProject.read(file);
+                HdAvatarSkins.previewProject(minecraft,project);
+                chosen=project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE;
+                draft=draft.withRelief(project.relief());
+                skinDirty=true;skinReady=true;
+                status="Studio: PNG, arms and relief imported. Other effects not ported.";
+            }else{
+                HdAvatarSkins.previewImport(minecraft,file,chosen);
+                skinDirty=true;skinReady=true;
+                status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();
+            }
+            rebuildWidgets();
+        }catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid appearance":e.getMessage());}
     }
     private boolean commitAppearance(){
         try{
@@ -358,7 +371,7 @@ public final class HdAvatarScreen extends Screen {
         if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
         if(tab==2){
             int note=skinStep?optionY+4*(r+2)+8:l.bottom()-23;
-            text(g,"Square PNG / 64n",x,note,w,MUTED);
+            text(g,"PNG / Studio JSON",x,note,w,MUTED);
             text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);
         }
         if(tab==3||tab==4){
