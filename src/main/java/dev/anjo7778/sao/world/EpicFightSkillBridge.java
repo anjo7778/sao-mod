@@ -4,6 +4,7 @@ import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 
 import dev.anjo7778.sao.compat.EpicFightPlayerBridge;
 import dev.anjo7778.sao.compat.EpicFightSaoAnimations;
+import dev.anjo7778.sao.compat.ImportedSwordPlan;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.EpicSkillLedger;
 import dev.anjo7778.sao.simulation.EpicSkillPlan;
@@ -73,6 +74,8 @@ public final class EpicFightSkillBridge {
         double stepBudget;
         long stepStarted;
         int stepTicks;
+        Vec3 importedOrigin,importedLast,importedDirection;
+        double importedMin,importedMax;
         Active(ServerPlayer p,LivingEntity victim,Skill skill,long now,Vec3 motion){
             level=p.serverLevel();target=victim.getUUID();this.skill=skill;trace=LocalActionTrace.current();
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
@@ -94,7 +97,7 @@ public final class EpicFightSkillBridge {
         if(old==null||old.test!=test){
             boolean shown=old!=null&&old.shown;
             if(old!=null&&old.active!=null){
-                stopStep(p,old.active);stopLeap(p,old.active);
+                stopImported(p,old.active);stopStep(p,old.active);stopLeap(p,old.active);
                 LocalActionTrace.done(old.active.trace,"session_changed",old.active.skill,old.active.sequence.landed(),old.active.damage);
             }
             if(old!=null&&old.preview!=null)LocalActionTrace.done(old.preview.trace,"preview_interrupted",old.preview.skill,0,0);
@@ -179,7 +182,9 @@ public final class EpicFightSkillBridge {
         if(s.active!=null){
             var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill,a.strike());
             boolean alive=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null;
-            if(a.leapStart!=null){
+            if(a.importedOrigin!=null){
+                if(alive&&!validateImportedProgress(p,a))alive=false;
+            }else if(a.leapStart!=null){
                 if(alive&&!a.sequence.attempted()&&!a.sequence.aborted()&&!a.sequence.complete()
                     &&patch.getAnimator().getPlayer(clip).isPresent()&&valid(p,a)){
                     alive=driveLeap(p,a);
@@ -210,8 +215,9 @@ public final class EpicFightSkillBridge {
                     if(next==null)finish(p,s,patch,ready);
                     else{
                         patch.setAttackTarget((LivingEntity)a.level.getEntity(a.target));
+                        if(next.get().imported())beginImported(p,a,next.get().importedPlan());
                         patch.playAnimationSynchronized(next,0);
-                        beginStep(p,a);
+                        if(!next.get().imported())beginStep(p,a);
                         LocalActionTrace.note(a.trace,"server","strike_dispatched",a.skill,a.strike()+1,-1);
                         sync(p,s,patch,true);
                     }
@@ -225,6 +231,7 @@ public final class EpicFightSkillBridge {
     private static void finish(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
         var a=s.active;
         if(a!=null){
+            stopImported(p,a);
             stopStep(p,a);
             if(a.leapStart!=null){
                 stopLeap(p,a);
@@ -360,6 +367,7 @@ public final class EpicFightSkillBridge {
         s.active=new Active(p,target,selected,time,leap);
         persist(p,s,patch);
         patch.setAttackTarget(target);
+        if(animation.get().imported())beginImported(p,s.active,animation.get().importedPlan());
         patch.playAnimationSynchronized(animation,0);
         LocalActionTrace.receipt("accepted_attack",selected);
         LocalActionTrace.visual(s.active.trace,selected);
@@ -367,13 +375,61 @@ public final class EpicFightSkillBridge {
         // Real, bounded ground movement through vanilla velocity. The animated
         // root stays stationary relative to the entity. No teleport, extra
         // damage event, artificial contact or expanded sword hitbox.
-        if(leap!=null){if(!driveLeap(p,s.active))s.active.sequence.abort();}
-        else beginStep(p,s.active);
+        if(!animation.get().imported()){
+            if(leap!=null){if(!driveLeap(p,s.active))s.active.sequence.abort();}
+            else beginStep(p,s.active);
+        }
         sync(p,s,patch,true);
     }
     /** Independent, short, paid-strike movement. A blocked or crowded
      * step falls back to an in-place strike, never extends acquisition range
      * or grants a hit. Each strike is planned only once. */
+    private static void beginImported(ServerPlayer p,Active a,ImportedSwordPlan.Clip clip){
+        // Stop the prior strike's allowance before starting the new one.
+        stopImported(p,a);stopStep(p,a);stopLeap(p,a);
+        if(!(a.level.getEntity(a.target) instanceof LivingEntity victim))return;
+        Vec3 delta=victim.position().subtract(p.position());
+        double gap=delta.horizontalDistance();
+        Vec3 direction=gap>.001?new Vec3(delta.x/gap,0,delta.z/gap):new Vec3(0,0,1);
+        double max=a.skill==Skill.SONIC_LEAP?a.leapBudget:Math.min(clip.maxForward(),Math.max(0,gap-SaoSwordMotion.MIN_GAP));
+        max=Math.max(0,Math.min(2.05,max));
+        double scale=a.skill==Skill.SONIC_LEAP?Math.min(2,max/Math.max(.01,clip.impactForward())):
+            clip.maxForward()>.001?Math.min(1,max/clip.maxForward()):1;
+        double min=Math.max(-.12,clip.minForward()*scale);
+        // Ground, wall, floor and safe-zone checks are server-side before
+        // any actual native movement. Shorten blocked normal attacks to zero.
+        if(!SwordCombat.clearSkillLeapStep(p,direction.scale(max))
+            ||!SwordCombat.clearSkillLeapStep(p,direction.scale(min))){max=0;min=0;scale=0;}
+        a.importedOrigin=p.position();a.importedLast=p.position();a.importedDirection=direction;
+        a.importedMin=min;a.importedMax=max;
+        CombatNetwork.sendImportedMotion(p,new CombatNetwork.ImportedMotion(p.getUUID(),a.skill.ordinal(),a.strike(),
+            true,direction.x,direction.z,scale,min,max));
+        if(Boolean.getBoolean("sao.epicFightProbe"))com.mojang.logging.LogUtils.getLogger().info(
+            "SAO_IMPORTED_ROOT_GRANT {} strike={} min={} max={} scale={}",a.skill,a.strike()+1,min,max,scale);
+    }
+    private static boolean importedWithin(ServerPlayer p,Active a){
+        if(a.importedOrigin==null)return true;
+        if(p.serverLevel()!=a.level||!p.onGround()||p.isInWater()||p.getAbilities().flying||p.isPassenger())return false;
+        var displacement=p.position().subtract(a.importedOrigin);
+        double along=displacement.dot(a.importedDirection);
+        double sideways=Math.abs(displacement.x*a.importedDirection.z-displacement.z*a.importedDirection.x);
+        return Math.abs(displacement.y)<=.14&&along>=a.importedMin-.12&&along<=a.importedMax+.12&&sideways<=.18;
+    }
+    private static boolean validateImportedProgress(ServerPlayer p,Active a){
+        if(!importedWithin(p,a))return false;
+        var current=p.position();
+        var back=a.importedLast.subtract(current);
+        if(back.horizontalDistance()>1.25||!SwordCombat.clearSkillLeapStep(p,new Vec3(back.x,0,back.z)))return false;
+        a.importedLast=current;return true;
+    }
+    private static void stopImported(ServerPlayer p,Active a){
+        if(a.importedOrigin==null)return;
+        if(Boolean.getBoolean("sao.epicFightProbe")&&p.serverLevel()==a.level)
+            com.mojang.logging.LogUtils.getLogger().info("SAO_IMPORTED_ROOT_RESULT {} strike={} displacement={}",
+                a.skill,a.strike()+1,p.position().subtract(a.importedOrigin));
+        CombatNetwork.stopImportedMotion(p);
+        a.importedOrigin=null;a.importedLast=null;a.importedDirection=null;
+    }
     private static void beginStep(ServerPlayer p,Active a){
         stopStep(p,a);
         if(a.skill==Skill.SONIC_LEAP||!p.onGround()||p.isInWater()||p.isPassenger()
@@ -483,7 +539,7 @@ public final class EpicFightSkillBridge {
         return a.level==p.serverLevel()&&now(p)<a.deadline&&p.isAlive()&&SwordCombat.supports(p)
             &&ItemStack.matches(a.main,p.getMainHandItem())&&ItemStack.matches(a.off,p.getOffhandItem())
             &&a.level.getEntity(a.target) instanceof LivingEntity victim&&SwordCombat.validSkillApproach(p,victim,a.skill)
-            &&leapProgress(p,a,false);
+            &&leapProgress(p,a,false)&&importedWithin(p,a);
     }
     private static boolean leapProgress(ServerPlayer p,Active a,boolean impact){
         if(a.leapStart==null)return a.skill!=Skill.SONIC_LEAP;
@@ -591,7 +647,7 @@ public final class EpicFightSkillBridge {
                 event.getEntity().getY()+event.getEntity().getBbHeight()*.55,event.getEntity().getZ(),7,.25,.25,.25,.04);
             var delta=event.getEntity().position().subtract(p.position());
             double distance=Math.hypot(delta.x,delta.z);
-            if(distance>.001){
+            if(distance>.001&&!clip.get().imported()){
                 double fx=delta.x/distance,fz=delta.z/distance;
                 var tint=SwordTrailPlan.color(a.skill.move);
                 var dust=new net.minecraft.core.particles.DustParticleOptions(new org.joml.Vector3f(tint.r(),tint.g(),tint.b()),.8f);
