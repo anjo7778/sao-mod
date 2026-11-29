@@ -131,7 +131,7 @@ public final class HdAvatarScreen extends Screen {
                     choices(y+6,cols,list,draft.ancestry(),a->a.label,a->update(old->old.withAncestry(a)));
                 }
             }
-            case 1->choices(y,2,Body.values(),draft.body(),a->a.label,a->update(old->old.withBody(a)));
+            case 1->{int next=choices(y,2,Body.values(),draft.body(),a->a.label,a->update(old->old.withBody(a)));button("Artwork first",x,next+4,w,r,draft.relief()==Relief.ARTWORK,()->update(AvatarAppearance::artwork));}
             case 2->{
                 y=grid(y,2,2,i->i==0?"Classic arms":"Slim arms",
                     i->chosen==(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM),
@@ -165,7 +165,7 @@ public final class HdAvatarScreen extends Screen {
                     i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());case 3->style.withMotion(style.motion().toggle());case 4->style.withArmorFit(!style.armorFit());default->style.withSurface(style.surface().toggle());})));
                 y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
                     i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
-                button("Artwork first",x,y+5,w/2-2,r,draft.relief()==Relief.ARTWORK,()->update(AvatarAppearance::artwork));
+                button("Reset effects",x,y+5,w/2-2,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
                 button("Eyes / preview",x+w/2,y+5,w-w/2,r,false,()->{selectTab(2);head=true;rebuildWidgets();});
             }
             case 5->{

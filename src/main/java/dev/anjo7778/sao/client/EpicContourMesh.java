@@ -85,7 +85,7 @@ public final class EpicContourMesh {
         for(String n:NAMES)if(n.equals(name))return true;return false;
     }
     private static String baseName(String n){return switch(n){
-        case "jacket"->"torso";case "rightSleeve"->"rightArm";case "leftSleeve"->"leftArm";
+        case "hat"->"head";case "jacket"->"torso";case "rightSleeve"->"rightArm";case "leftSleeve"->"leftArm";
         case "rightPants"->"rightLeg";case "leftPants"->"leftLeg";default->n;
     };}
     private static Part overlay(String n){return switch(n){
@@ -139,7 +139,7 @@ public final class EpicContourMesh {
         for(var entry:mesh.getPartEntry())if(!skinPart(entry.getKey()))throw new IllegalArgumentException("Nonstandard player mesh");
         for(String name:NAMES)if(!mesh.hasPart(name))throw new IllegalArgumentException("Incomplete standard skin mesh");
         float[] pos=mesh.positions();
-        for(String name:new String[]{"torso","rightArm","leftArm","rightLeg","leftLeg"}){
+        for(String name:new String[]{"head","torso","rightArm","leftArm","rightLeg","leftLeg"}){
             var vertices=mesh.getPart(name).getVertices();
             float minX=Float.POSITIVE_INFINITY,minY=minX,minZ=minX,maxX=-minX,maxY=-minX,maxZ=-minX;
             for(var v:vertices){
@@ -148,8 +148,13 @@ public final class EpicContourMesh {
                 minY=Math.min(minY,pos[i+1]);maxY=Math.max(maxY,pos[i+1]);
                 minZ=Math.min(minZ,pos[i+2]);maxZ=Math.max(maxZ,pos[i+2]);
             }
-            var kind=name.equals("torso")?StudioShape.Kind.TORSO:name.endsWith("Arm")?StudioShape.Kind.ARM:StudioShape.Kind.LEG;
             float h=(maxY-minY)*16,w=(maxX-minX)*16,d=(maxZ-minZ)*16;
+            if(name.equals("head")){
+                if(h>=7.5f&&h<=8.5f&&w>=7.5f&&w<=8.5f&&d>=7.5f&&d<=8.5f)
+                    frames.put(name,new StudioSurface.Frame((minX+maxX)/2,maxY,(minZ+maxZ)/2,-8,StudioShape.Kind.CROWN));
+                continue;
+            }
+            var kind=name.equals("torso")?StudioShape.Kind.TORSO:name.endsWith("Arm")?StudioShape.Kind.ARM:StudioShape.Kind.LEG;
             if(h<11.5f||h>12.5f||d<3.5f||d>4.5f||w<(kind==StudioShape.Kind.TORSO?7.5f:2.5f)||w>(kind==StudioShape.Kind.TORSO?8.5f:4.5f))
                 throw new IllegalArgumentException("Unsupported bind-space proportions "+name+" "+w+"/"+h+"/"+d);
             frames.put(name,new StudioSurface.Frame((minX+maxX)/2,maxY,(minZ+maxZ)/2,kind==StudioShape.Kind.ARM?-2:0,kind));
@@ -278,7 +283,8 @@ public final class EpicContourMesh {
         boolean slim=actor.getSkin().model()==PlayerSkin.Model.SLIM;
         var maps=settings.enabled()&&settings.strength()>0&&SkinReliefRenderer.near(actor)&&!StudioIrisMaterials.shaderMapped(net.minecraft.client.Minecraft.getInstance())?HdAvatarSkins.surfaceMaps():null;
         boolean preserveFace=appearance.studio().eyes().enabled();
-        if((!shape.enabled()&&maps==null)||failedGeneration==SkinReliefRenderer.generation())return false;
+        boolean art=appearance.relief()==Relief.ARTWORK;
+        if((!shape.enabled()&&maps==null&&!art)||failedGeneration==SkinReliefRenderer.generation())return false;
         if(mesh!=(actor.getSkin().model()==PlayerSkin.Model.SLIM?Meshes.ALEX:Meshes.BIPED).get())return false;
         List<Output> output=new ArrayList<>();EnumSet<Part> completed=EnumSet.noneOf(Part.class);
         int shaped=0,reliefCount=0,mappedCount=0;Plan fitPlan=null;Fit fit=null;
@@ -297,13 +303,15 @@ public final class EpicContourMesh {
                 // this call; never reveal a hidden head, torso or legs.
                 if(part.getVanillaPartTransform()!=null)throw new IllegalArgumentException("External part transform");
                 String base=baseName(name);
-                var frame=shape.enabled()&&(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
+                boolean crown=base.equals("head");
+                var frame=crown?(art&&clear(actor,name)?plan.frames.get(base):null):shape.enabled()&&(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
+                Shape partShape=crown?dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE.toggle():shape;
                 var partMaps=clear(actor,name)?maps:null;
-                var grid=frame==null?(partMaps==null?ONE:TWO):frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
+                var grid=frame==null?(partMaps==null?ONE:TWO):frame.kind()==StudioShape.Kind.TORSO||frame.kind()==StudioShape.Kind.CROWN?FOUR:TWO;
                 var vertices=part.getVertices();if(vertices.size()%3!=0)throw new IllegalArgumentException("Nontriangular source");
                 for(int i=0;i<vertices.size();i+=3){
                     Source a=source(mesh,vertices.get(i),total,normals,sources),bb=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);
-                    for(var tri:grid)mappedCount+=pushMapped(output,point(a,bb,c,tri.a(),frame,shape),point(a,bb,c,tri.b(),frame,shape),point(a,bb,c,tri.c(),frame,shape),false,partMaps,settings,slim,preserveFace);
+                    for(var tri:grid)mappedCount+=pushMapped(output,point(a,bb,c,tri.a(),frame,partShape),point(a,bb,c,tri.b(),frame,partShape),point(a,bb,c,tri.c(),frame,partShape),false,partMaps,settings,slim,preserveFace);
                     if(frame!=null)shaped+=grid.size();
                 }
                 Part layer=overlay(name);Relief style=appearance.relief();
@@ -315,7 +323,7 @@ public final class EpicContourMesh {
                     Source a=source(mesh,vertices.get(i),total,normals,sources),bb=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);
                     for(var tri:entry.triangles()){
                         boolean wall=tri.a().height()!=1||tri.b().height()!=1||tri.c().height()!=1;
-                        mappedCount+=pushMapped(output,relief(a,bb,c,tri.a(),frame,shape,layer,style),relief(a,bb,c,tri.b(),frame,shape,layer,style),relief(a,bb,c,tri.c(),frame,shape,layer,style),wall,partMaps,settings,slim,preserveFace);
+                        mappedCount+=pushMapped(output,relief(a,bb,c,tri.a(),frame,partShape,layer,style),relief(a,bb,c,tri.b(),frame,partShape,layer,style),relief(a,bb,c,tri.c(),frame,partShape,layer,style),wall,partMaps,settings,slim,preserveFace);
                     }
                 }
                 if(output.size()>before){completed.add(layer);reliefCount+=(output.size()-before)/3;}

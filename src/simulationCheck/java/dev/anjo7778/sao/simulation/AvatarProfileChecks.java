@@ -153,6 +153,11 @@ public final class AvatarProfileChecks {
         require(AvatarProfileCodec.decode(AvatarProfileCodec.encode(art)).equals(art));
         require(Relief.ARTWORK.connected()&&SkinReliefMesh.reliefDepth(SkinReliefMesh.Part.HAT,Relief.ARTWORK)<.1f);
         require(SkinReliefMesh.reliefOffset(SkinReliefMesh.Part.JACKET,true,0,.16f)<-.25f);
+        var crownShape=StudioStyle.DEFAULT_SHAPE.toggle();
+        require(StudioShape.point(crownShape,StudioShape.Kind.CROWN,0,-2,-4).equals(new StudioShape.Point(0,-2,-4)));
+        var upperCorner=StudioShape.point(crownShape,StudioShape.Kind.CROWN,4,-8,4);
+        require(upperCorner.x()<4&&upperCorner.z()<4&&upperCorner.y()>-8);
+        require(StudioShape.point(crownShape,StudioShape.Kind.CROWN,4,0,4).equals(new StudioShape.Point(4,0,4)));
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

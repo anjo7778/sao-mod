@@ -8,7 +8,7 @@ import java.util.List;
 /** Local model-pixel coordinates (Y downward, front -Z).
  * One continuous function shapes base and overlay, keeping UVs and pivots. */
 public final class StudioShape {
-    public enum Kind {TORSO,ARM,LEG}
+    public enum Kind {TORSO,ARM,LEG,CROWN}
     public record Point(float x,float y,float z){}
     private StudioShape(){}
     private static float sm(float t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
@@ -20,6 +20,18 @@ public final class StudioShape {
     }
     public static Point point(Shape s,Kind kind,float x,float y,float z){
         if(!s.enabled())return new Point(x,y,z);
+        if(kind==Kind.CROWN){
+            // Head bind space: y=-8 at the crown, y=0 at chin. Retain
+            // the flat painted front face and reduce square top/back edges.
+            // Both base and outer hair use this identical continuous mapping.
+            float top=1-sm((y+8)/3.0f);
+            float side=sm((Math.abs(x)-2.65f)/1.75f);
+            float rear=sm((z+.8f)/3.9f);
+            float front=1-sm((z+4)/1.65f);
+            float protect=1-front*(1-sm((Math.abs(x)-3.2f)/.8f));
+            float round=top*protect*Math.max(side,rear);
+            return new Point(x*(1-.052f*round),y+.34f*round,z*(1-.045f*round));
+        }
         if(kind==Kind.TORSO){
             // Shape the shoulders and hips away from the pivots; preserve the
             // top/bottom seams and use the same deformation for all six faces.

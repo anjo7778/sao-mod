@@ -200,6 +200,7 @@ public final class EpicFightClientProbe {
                     require(HdAvatarSkins.size()==1024,"HD skin remains intact");
                     require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.WIDE,"Cancel restores classic PNG");
                     require(HdAvatarSkins.surfaceMaps()!=null&&!HdAvatarSkins.surfaceMaps().authored(),"Cancel restores original map-free asset");
+                    require(HdAvatarSkins.faceOverrides()==null,"Cancel restores original patch-free asset");
                     require(SkinReliefRenderer.epicParts().size()==6,"Actual classic relief submitted for all six overlay parts");
                     require(SkinReliefRenderer.connectedSubmitted()>0,"Solid relief wall geometry submitted");
                     LOG.info("SAO_STUDIO_PROJECT_PREVIEW_OK");
@@ -220,12 +221,14 @@ public final class EpicFightClientProbe {
                         var previous=AvatarLooks.current();
                         HdAvatarSkins.previewProject(c,project);HdAvatarSkins.commitPreview(c);HdAvatarSkins.reload(c);
                         require(HdAvatarSkins.surfaceMaps()!=null&&HdAvatarSkins.surfaceMaps().normal()!=null&&HdAvatarSkins.surfaceMaps().material()!=null,"Both embedded maps survive real avatar reload");
+                        require(HdAvatarSkins.faceOverrides()!=null,"Authored eye patches survive real avatar reload");
                         var styled=previous.withStudio(project.studio().withArmorFit(true)).withRelief(project.relief());
                         AvatarLooks.save(c,styled);AvatarLooks.reload(c);
                         require(styled.equals(AvatarLooks.current()),"Studio style persists");
                         require(styled.studio().eyes().calibrated()&&styled.studio().shape().enabled(),"Studio parsed both calibrated eyes and shape");
                         StudioTextures.testBlink();StudioTextures.sync(c);
                         require(!HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Actual derived Studio texture selected");
+                        require(StudioTextures.status().equals("Authored eyelid artwork"),"Authored eye path selected rather than procedural lid");
                     }catch(Exception e){throw new IllegalStateException("Studio full profile probe",e);}
                     avatarPhase=4;ticks=0;return;
                 }
@@ -317,9 +320,12 @@ public final class EpicFightClientProbe {
                     String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
                     var project=c.gameDirectory.toPath().resolve("hd-probe.appearance.json");
                     String normal=surfaceFixture(c,"hd-probe-normal.png",0xffed80ba),material=surfaceFixture(c,"hd-probe-material.png",0xffa0408d);
+                    String halfPatch=eyelidFixture(c,"hd-probe-half.png",false),closedPatch=eyelidFixture(c,"hd-probe-closed.png",true);
                     java.nio.file.Files.writeString(project,
                         "{\"schema\":\"hd-skin-studio\",\"version\":2,\"mode\":\"cinematic\","
                         +"\"sourcePNG\":\"data:image/png;base64,"+encoded+"\","
+                        +"\"eyeHalfPNG\":\"data:image/png;base64,"+halfPatch+"\",\"eyeClosedPNG\":\"data:image/png;base64,"+closedPatch+"\","
+
                         +"\"normalPNG\":\"data:image/png;base64,"+normal+"\",\"materialMapPNG\":\"data:image/png;base64,"+material+"\","
 
                         +"\"eyeCalibration\":{\"boxes\":[[0.11,0.41,0.21,0.23],[0.59,0.41,0.21,0.23]],\"tones\":[[0.22,0.78],[0.72,0.78]]},"
@@ -954,6 +960,16 @@ public final class EpicFightClientProbe {
     private static void sequence(Minecraft c,String name,int tick){
         var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
         writeFramebuffer(c,dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
+    }
+    private static String eyelidFixture(Minecraft c,String name,boolean closed)throws java.io.IOException{
+        var path=c.gameDirectory.toPath().resolve(name);
+        try(var image=new com.mojang.blaze3d.platform.NativeImage(128,128,false)){
+            image.fillRect(0,0,128,128,0);
+            for(int x:new int[]{15,77})for(int y=54;y<(closed?81:67);y++)for(int u=x;u<x+25;u++)
+                image.setPixelRGBA(u,y,0xffb7c9e9);
+            image.writeToFile(path);
+        }
+        return java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(path));
     }
     private static String surfaceFixture(Minecraft c,String name,int rgba)throws java.io.IOException{
         var path=c.gameDirectory.toPath().resolve(name);

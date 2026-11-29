@@ -50,7 +50,8 @@ public final class ContourRig {
         boolean slim=npc?entry.slim():HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM;
         NativeSurfaceDetail.Context detail=settings.enabled()&&settings.strength()>0&&maps!=null&&(npc||!StudioIrisMaterials.shaderMapped(c))
             ?new NativeSurfaceDetail.Context(maps,settings,slim,appearance.studio().eyes().enabled()):null;
-        if(!style.enabled()&&detail==null)return;
+        boolean art=appearance.relief()==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.ARTWORK;
+        if(!style.enabled()&&detail==null&&!art)return;
         if(!npc&&c.screen==null&&c.options.getCameraType().isFirstPerson())return;
         if(npc)Collections.addAll(NPC,all);
         // Stock armor uses the same deformation. With unsupported equipment,
@@ -59,11 +60,15 @@ public final class ContourRig {
         boolean chest=actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.CHEST);
         boolean legs=actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.LEGS);
         boolean feet=actor.getItemBySlot(EquipmentSlot.FEET).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.FEET);
-        if(chest&&legs)skin(style,Kind.TORSO,detail,model.body,model.jacket);
-        if(chest)skin(style,Kind.ARM,detail,model.rightArm,model.rightSleeve,model.leftArm,model.leftSleeve);
-        if(legs&&feet)skin(style,Kind.LEG,detail,model.rightLeg,model.rightPants,model.leftLeg,model.leftPants);
-        if(detail!=null&&actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty())
-            skin(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE,Kind.TORSO,detail,model.head,model.hat);
+        if(style.enabled()||detail!=null){
+            if(chest&&legs)skin(style,Kind.TORSO,detail,model.body,model.jacket);
+            if(chest)skin(style,Kind.ARM,detail,model.rightArm,model.rightSleeve,model.leftArm,model.leftSleeve);
+            if(legs&&feet)skin(style,Kind.LEG,detail,model.rightLeg,model.rightPants,model.leftLeg,model.leftPants);
+        }
+        if(actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty()){
+            if(art)skin(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE.toggle(),Kind.CROWN,detail,model.head,model.hat);
+            else if(detail!=null)skin(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE,Kind.CROWN,detail,model.head,model.hat);
+        }
     }
     public static void clearArmor(HumanoidModel<?> model){
         for(var part:new ModelPart[]{model.body,model.head,model.hat,model.rightArm,model.leftArm,model.rightLeg,model.leftLeg}){
@@ -98,7 +103,7 @@ public final class ContourRig {
             try{
                 var collector=new Capture();int[] cubes={0};
                 part.visit(new PoseStack(),(p,path,index,cube)->{cubes[0]++;cube.compile(new PoseStack().last(),collector,0,0,0xffffffff);});
-                if(cubes[0]==1&&collector.vertices.size()==24)raw=StudioShape.tessellate(collector.vertices,s.kind==Kind.TORSO?.5f:1f);
+                if(cubes[0]==1&&collector.vertices.size()==24)raw=StudioShape.tessellate(collector.vertices,s.kind==Kind.TORSO||s.kind==Kind.CROWN?.5f:1f);
             }catch(RuntimeException ignored){/* unknown rig: retain original */}
             RAW.put(part,raw);
         }
