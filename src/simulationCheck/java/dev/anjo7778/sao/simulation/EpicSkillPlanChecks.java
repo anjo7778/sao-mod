@@ -209,6 +209,24 @@ public final class EpicSkillPlanChecks {
         require(SaoSwordMotion.horizontalSpeed(budget,.05,.20,.1)==0,"Do not fight transverse knockback");
         require(SaoSwordMotion.horizontalSpeed(budget,0,0,Double.NaN)==0,"Reject invalid phase");
         require(!SaoSwordMotion.safeGap(1.1,.8)&&SaoSwordMotion.safeGap(1.25,1.07),"Minimum target stand-off");
+        for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL}){
+            require(SaoSwordMotion.hasNativeClip(skill),"Three independent native assets");
+            double windup=SaoSwordMotion.nativeWindup(skill);
+            require(Math.abs(windup-SaoSwordPath.get(skill,0).pre())<.00001,"Movement ends at actual windup");
+            var step=SaoSwordMotion.plan(SaoSwordMotion.profile(skill,0),1.25);
+            double planned=Math.hypot(step.forward(),step.lateral()),progress=0;
+            for(int tick=0;tick*.045<windup;tick++){
+                double v=SaoSwordMotion.nativeSpeed(skill,planned,progress,0,tick*.045);
+                require(v>=0&&v<=SaoSwordMotion.MAX_SPEED,"Native motion speed bounded");
+                progress+=v;
+            }
+            require(Math.abs(progress-planned)<.00001,"Nominal native displacement completes in windup "+skill);
+            require(SaoSwordMotion.nativeSpeed(skill,planned,0,0,windup)==0,"No movement in contact phase");
+        }
+        require(!SaoSwordMotion.hasNativeClip(SONIC_LEAP)&&SaoSwordMotion.nativeWindup(SONIC_LEAP)==0,
+            "Do not replace the separate Sonic Leap rush yet");
+        require(SaoSwordMotion.profile(SLANT,0).lateral()<0&&SaoSwordMotion.profile(VERTICAL,0).lateral()>0,
+            "Basic attacks have distinct lateral movement");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }
