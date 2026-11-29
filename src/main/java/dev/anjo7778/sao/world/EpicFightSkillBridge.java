@@ -188,7 +188,7 @@ public final class EpicFightSkillBridge {
         var a=s.active;
         if(a!=null)LocalActionTrace.done(a.trace,a.sequence.complete()?"completed":"interrupted_or_missed",a.skill,a.sequence.landed(),a.damage);
         s.active=null;
-        if(s.test!=null)DeveloperSwordTest.reset(p);
+        if(s.test!=null&&a!=null)DeveloperSwordTest.finishReport(p,a.skill,a.sequence.complete());
         persist(p,s,patch);sync(p,s,patch,ready);
     }
     public static void intent(ServerPlayer p,int action,int direction){
@@ -225,7 +225,11 @@ public final class EpicFightSkillBridge {
             &&(selected!=Skill.SONIC_LEAP||SwordCombat.prepareSkillLeap(p,testTarget)!=null);
         if(s.test!=null&&!trainingHit){
             if(preview(p,selected)){
+                String reason=testTarget==null?"no_dummy":!p.onGround()||p.isInWater()||p.isUsingItem()?"ground_or_item":
+                    !SwordCombat.validSkillApproach(p,testTarget,selected)?"dummy_invalid":"leap_blocked";
+                LocalActionTrace.note(LocalActionTrace.current(),"server","preview_"+reason,selected,-1,-1);
                 notice(p,"test_preview",SwordSkillData.skillName(selected));
+                notice(p,"test_preview_"+reason);
             }else notice(p,"recovering");
             return;
         }

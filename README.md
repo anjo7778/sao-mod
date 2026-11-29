@@ -181,3 +181,7 @@ Four original anticipation/follow-through profiles wrap the verified Epic Fight 
 
 ## v0.2.72 — physical key-input regression candidate
 X remains an additional Creative developer-test shortcut regardless of saved skill binding. Normal play respects remapping, shows the actual key, and diagnoses documented-default mismatch or a blocked menu press. CI now exercises real focused-window keyboard delivery. Existing Studio 0.4.7 reports are compatible.
+
+
+## v0.2.73 — canonical sword path candidate
+Six basic/combination sword techniques now define actual blade trajectories and use the same skeletal clip for visual movement and real collider. Test dummy keeps visible damage and explains previews. Original effects and animations still require graphical review; full acceptance pending. No Studio update required.

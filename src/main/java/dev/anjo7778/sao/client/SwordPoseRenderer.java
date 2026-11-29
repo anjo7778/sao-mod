@@ -55,7 +55,7 @@ public final class SwordPoseRenderer {
     }
     /** Skill emissive lighting is tied to the same server action stamp as the pose. */
     public static boolean skillGlowing(LivingEntity actor,float partial){
-        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return false;
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return EpicSkillGlow.active(actor);
         int stamp=0;
         if(actor instanceof CityNpc npc)stamp=npc.combatPose();
         else if(actor==Minecraft.getInstance().player){

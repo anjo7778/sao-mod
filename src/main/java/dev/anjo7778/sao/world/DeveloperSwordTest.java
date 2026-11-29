@@ -106,10 +106,10 @@ public final class DeveloperSwordTest {
         mob.moveTo(at.x,at.y,at.z,p.getYRot()+180,0);
         if(!s.level.noCollision(mob)||!p.hasLineOfSight(mob))return null;
         mob.setNoAi(true);mob.setSilent(true);mob.setPersistenceRequired();
-        mob.setCustomName(Component.literal("SAO Training Dummy (TEST)"));mob.setCustomNameVisible(true);
+        mob.setCustomNameVisible(true);
         mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
         mob.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
-        mob.setHealth(mob.getMaxHealth());mob.getPersistentData().putUUID(MARK,p.getUUID());
+        mob.setHealth(mob.getMaxHealth());dummyName(mob,0);mob.getPersistentData().putUUID(MARK,p.getUUID());
         if(!s.level.addFreshEntity(mob))return null;
         removeDummy(s);s.dummy=mob.getUUID();return mob;
     }
@@ -118,16 +118,30 @@ public final class DeveloperSwordTest {
         if(s==null||s.dummy==null)return null;
         return s.level.getEntity(s.dummy) instanceof Husk h&&owns(p,h)&&h.isAlive()?h:null;
     }
+    private static void dummyName(Husk dummy,float damage){
+        dummy.setCustomName(Component.literal(String.format(Locale.ROOT,"TRAINING | HP %.1f/%.0f | Damage %.1f",
+            dummy.getHealth(),dummy.getMaxHealth(),damage)));
+    }
     public static void reset(ServerPlayer p){
         var s=session(p);if(s==null||s.dummy==null)return;
-        if(s.level.getEntity(s.dummy) instanceof Husk h&&owns(p,h)){h.setHealth(h.getMaxHealth());h.setDeltaMovement(Vec3.ZERO);}
+        if(s.level.getEntity(s.dummy) instanceof Husk h&&owns(p,h)){h.setHealth(h.getMaxHealth());h.setDeltaMovement(Vec3.ZERO);dummyName(h,0);}
     }
     public static void beginReport(ServerPlayer p,Skill skill){var s=session(p);if(s!=null){reset(p);s.clearReport(skill);}}
     public static void hit(ServerPlayer p,Skill skill,float damage){
         var s=session(p);if(s==null||s.lastSkill!=skill||!Float.isFinite(damage)||damage<=0)return;
         s.hits++;s.damage+=damage;
+        var dummy=target(p);if(dummy!=null)dummyName(dummy,s.damage);
         p.displayClientMessage(Component.literal(String.format(Locale.ROOT,"[TEST] %s | hit %d/%d | %.2f damage | total %.2f",
             skill.name(),s.hits,skill.move.hits,damage,s.damage)),false);
+    }
+    public static void finishReport(ServerPlayer p,Skill skill,boolean complete){
+        var s=session(p);if(s==null||s.lastSkill!=skill)return;
+        var dummy=target(p);
+        if(dummy!=null){dummy.setDeltaMovement(Vec3.ZERO);dummyName(dummy,s.damage);}
+        p.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+            "[TEST] %s %s | %d/%d hits | %.2f total damage%s. Health retained until next cast/reset.",
+            skill.name(),complete?"COMPLETE":"MISSED/INTERRUPTED",s.hits,skill.move.hits,s.damage,
+            dummy==null?"":String.format(Locale.ROOT," | Dummy HP %.1f/%.0f",dummy.getHealth(),dummy.getMaxHealth()))),false);
     }
     public static String report(ServerPlayer p){
         var s=session(p);if(s==null)return "Developer test mode OFF";
@@ -208,6 +222,6 @@ public final class DeveloperSwordTest {
     private static int spawnReply(ServerPlayer p,double distance){
         if(requireSession(p)==null)return 0;
         if(dummy(p,distance)==null){reply(p,"[TEST] Stand on clear ground outside town, non-Peaceful difficulty, facing an open spot.");return 0;}
-        return reply(p,"[TEST] Training dummy ready. Face it and press X. No lock-on key required.");
+        return reply(p,"[TEST] Training dummy ready. Face it and press X. Actual health and cumulative damage stay visible until your next cast or /sao test reset.");
     }
 }

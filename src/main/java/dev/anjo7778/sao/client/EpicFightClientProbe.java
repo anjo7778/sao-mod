@@ -310,8 +310,9 @@ public final class EpicFightClientProbe {
                     }
                 }
                 if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:45))return;
-                if(dev.anjo7778.sao.simulation.SwordChoreography.get(skill)!=null){
-                    require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill).get().authored(),"Actual loaded custom keyframes for "+skill);
+                if(dev.anjo7778.sao.simulation.SaoSwordPath.get(skill,0)!=null){
+                    for(int strike=0;strike<skill.move.hits;strike++)
+                        require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
                     LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
                 }
                 require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits&&sampledSwordPoses.size()>=3,
@@ -556,8 +557,11 @@ public final class EpicFightClientProbe {
                     var s=DeveloperSwordTest.session(p);
                     require(s!=null&&s.hits()==1&&s.damage()>0&&s.lastSkill()==Skill.HORIZONTAL,"Actual test dummy damage and hit report");
                     var dummy=(Husk)p.serverLevel().getEntity(testDummy);
-                    require(dummy!=null&&dummy.getHealth()==dummy.getMaxHealth(),"Training dummy restored after action");
+                    require(dummy!=null&&dummy.getHealth()<dummy.getMaxHealth()
+                        &&Math.abs(dummy.getMaxHealth()-dummy.getHealth()-s.damage())<.02f,"Training dummy retains actual reported health loss");
                     requireRealUnchanged(p);
+                    command(p,"sao test reset");
+                    require(dummy.getHealth()==dummy.getMaxHealth(),"Explicit dummy reset restores health");
                     command(p,"sao test clear");
                     require(p.serverLevel().getEntity(testDummy)==null||p.serverLevel().getEntity(testDummy).isRemoved(),"Dummy cleanup");
                 });

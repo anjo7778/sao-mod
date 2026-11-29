@@ -1,7 +1,7 @@
 package dev.anjo7778.sao.compat;
 
 import dev.anjo7778.sao.simulation.EpicSkillPlan;
-import dev.anjo7778.sao.simulation.SwordChoreography;
+import dev.anjo7778.sao.simulation.SaoSwordPath;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.EpicFightSkillBridge;
 import net.minecraft.resources.ResourceLocation;
@@ -21,8 +21,8 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 
-/** Registers unique strikes. The first four techniques extend installed clips
- * with original joint-local anticipation/recovery keyframes at load time. */
+/** Registers unique strikes with actual authored upper-body blade paths for
+ * the six canonical starter skills. The same baked clip drives the collider. */
 public final class EpicFightSaoAnimations {
     private static final EnumMap<Skill,List<AnimationAccessor<SkillStrike>>> SKILLS=new EnumMap<>(Skill.class);
     private EpicFightSaoAnimations(){}
@@ -50,27 +50,29 @@ public final class EpicFightSaoAnimations {
         private final int strike;
         private final String hash;
         private final EpicSkillPlan.Strike spec;
+        private final SaoSwordPath path;
         private float authoredDuration;
         SkillStrike(AnimationAccessor<SkillStrike> id,EpicSkillPlan plan,int strike){
-            this(id,plan.skill(),strike,plan.strikes().get(strike));
+            this(id,plan.skill(),strike,plan.strikes().get(strike),SaoSwordPath.get(plan.skill(),strike));
         }
-        private SkillStrike(AnimationAccessor<SkillStrike> id,Skill skill,int strike,EpicSkillPlan.Strike spec){
-            super(.10f,spec.clip().antic+SwordChoreography.lead(skill),spec.clip().pre+SwordChoreography.lead(skill),
-                spec.clip().contact+SwordChoreography.lead(skill),spec.clip().recovery+SwordChoreography.lead(skill),
+        private SkillStrike(AnimationAccessor<SkillStrike> id,Skill skill,int strike,EpicSkillPlan.Strike spec,SaoSwordPath path){
+            super(.10f,path==null?spec.clip().antic:path.pre()*.5f,path==null?spec.clip().pre:path.pre(),
+                path==null?spec.clip().contact:path.contact(),path==null?spec.clip().recovery:path.recovery(),
                 InteractionHand.MAIN_HAND,null,Armatures.BIPED.get().toolR,
                 "epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
             this.accessor=id;
-            this.skill=skill;this.strike=strike;this.spec=spec;
+            this.skill=skill;this.strike=strike;this.spec=spec;this.path=path;
             this.hash=getFileHash(getLocation());
             addProperty(AttackPhaseProperty.DAMAGE_MODIFIER,ValueModifier.multiplier(spec.damage()));
         }
         @Override public void loadAnimation(){
             super.loadAnimation();
-            var profile=SwordChoreography.get(skill);
-            if(profile!=null){
-                animationClip=EpicSwordChoreography.extend(animationClip,profile,spec.clip().pre,spec.clip().contact);
+            if(path!=null){
+                animationClip=EpicSaoSwordPath.build(animationClip,Armatures.BIPED.get(),path);
                 authoredDuration=animationClip.getClipTime();
             }
+            if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)
+                EpicSaoSwordVisuals.install(this,skill,path==null?spec.clip().pre:path.pre(),path==null?spec.clip().contact:path.contact());
         }
         public boolean authored(){return authoredDuration>0;}
         @Override public String getFileHash(){return hash;}

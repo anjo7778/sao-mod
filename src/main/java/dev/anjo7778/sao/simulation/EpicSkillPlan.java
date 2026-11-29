@@ -35,7 +35,7 @@ public record EpicSkillPlan(Skill skill,List<Strike> strikes,int reserveTicks,in
         var strikes=new java.util.ArrayList<Strike>();
         for(int i=0;i<clips.length;i++)strikes.add(new Strike(clips[i],(float)skill.move.hitDamage(i)));
         int reserve=Math.max(skill.move.duration(),clips.length>4?clips.length*26:clips.length>1?80:0);
-        if(SwordChoreography.get(skill)!=null)reserve=Math.max(reserve,30);
+        if(SaoSwordPath.get(skill,0)!=null)reserve=Math.max(reserve,clips.length>1?clips.length*22:32);
         return new EpicSkillPlan(skill,strikes,reserve,Math.max(40,reserve+(clips.length>4?32:16)));
     }
     private static final Map<Skill,EpicSkillPlan> CATALOG=build();
