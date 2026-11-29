@@ -21,7 +21,7 @@ public final class SaoSwordMotion {
     public static Profile profile(Skill skill,int strike){
         if(skill==null||strike<0||strike>=skill.move.hits)throw new IllegalArgumentException("Invalid strike");
         return switch(skill){
-            case HORIZONTAL->new Profile(.22,.16,5);
+            case HORIZONTAL->new Profile(.18,.16,5); // matches the authored full-body asset
             case SLANT->new Profile(.28,-.14,5);
             case VERTICAL->new Profile(.32,.08,6);
             case SONIC_LEAP->new Profile(0,0,0); // existing measured rush, separately controlled
@@ -59,6 +59,22 @@ public final class SaoSwordMotion {
         double remaining=budget-Math.max(0,advanced);
         if(remaining<=.02)return 0;
         return Math.min(MAX_SPEED,remaining*.72);
+    }
+    /** Normalized displacement from the original Horizontal asset's
+     * preparation timeline. The actual actor is driven only by the
+     * server, and the remaining nominal curve never grants a hit. */
+    public static double horizontalProgress(double phase){
+        if(!Double.isFinite(phase))return 0;
+        double u=Math.max(0,Math.min(1,phase/.19));
+        return u*u*(3-2*u);
+    }
+    public static double horizontalSpeed(double budget,double advanced,double sideways,double phase){
+        if(!Double.isFinite(budget)||!Double.isFinite(advanced)||!Double.isFinite(sideways)||
+            !Double.isFinite(phase)||phase<0||phase>=.19||budget<=0||budget>MAX_STEP||
+            advanced<-.035||advanced>budget+.035||Math.abs(sideways)>MAX_DRIFT)return 0;
+        // At .90 animation speed each server tick advances .045 seconds.
+        double desired=budget*horizontalProgress(phase+.045);
+        return Math.min(MAX_SPEED,Math.max(0,Math.min(budget-advanced,desired-advanced)));
     }
     public static boolean safeGap(double before,double after){
         return Double.isFinite(before)&&Double.isFinite(after)&&after>=Math.min(before,MIN_GAP)-.015;
