@@ -28,6 +28,13 @@ while ((SECONDS<deadline)); do
             grep -q "SAO_EF_${skill}_REAL_COMBO_FOOTWORK_OK" "$log"
         done
         for skill in HORIZONTAL SLANT VERTICAL; do grep -q "SAO_EF_${skill}_REAL_FOOTWORK_OK" "$log"; done
+        if [[ -n "${ORG_GRADLE_PROJECT_importedMotionAssets:-}" ]]; then
+            count=$(grep 'SAO_IMPORTED_COMBAT_LOADED ' "$log" | sed -E 's/.*SAO_IMPORTED_COMBAT_LOADED //' | sort -u | wc -l)
+            test "$count" -eq 34
+            for skill in HORIZONTAL SLANT VERTICAL HORIZONTAL_SQUARE VERTICAL_SQUARE TWIN_FANG CROSS_SLASH TEMPEST RISING_ARC STARFALL ECLIPSE; do
+                grep -q "SAO_EF_${skill}_IMPORTED_REAL_FOOTWORK_OK" "$log"
+            done
+        fi
         grep -q 'SAO_EF_CAPTURE_DRAINED_OK' "$log"
         for mark in GUARD_PARRY_OK HELD_GUARD_OK GUARD_RELEASE_OK CONNECT_QUEUED SKILL_CONNECT_OK RADIAL_FLICK_OK; do grep -q "SAO_EF_$mark" "$log"; done
         for frame in defense-timed-parry defense-held-block skill-connect-slant radial-neutral radial-horizontal-selected radial-horizontal-attack; do test -s "run-epic-fight/epic-fight-probe/$frame.png"; done

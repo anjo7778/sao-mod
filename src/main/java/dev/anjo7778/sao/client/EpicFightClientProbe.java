@@ -435,6 +435,10 @@ public final class EpicFightClientProbe {
                 if(dev.anjo7778.sao.simulation.SaoSwordPath.get(skill,0)!=null){
                     for(int strike=0;strike<skill.move.hits;strike++)
                         require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
+                    if(dev.anjo7778.sao.compat.ImportedSwordPlan.available())
+                        for(int strike=0;strike<skill.move.hits;strike++)
+                            require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().imported(),
+                                "Paid strike uses the original imported asset "+skill+" "+strike);
                     if(dev.anjo7778.sao.simulation.SaoSwordMotion.hasNativeClip(skill))
                         for(int strike=0;strike<skill.move.hits;strike++)
                             require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().nativeAuthored(),
@@ -449,7 +453,21 @@ public final class EpicFightClientProbe {
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
                     require(other.getHealth()==100,"No collateral damage to bystander");
-                    if(dev.anjo7778.sao.simulation.SaoSwordMotion.usesNativeStep(skill)&&skill.move.hits==1){
+                    boolean imported=dev.anjo7778.sao.compat.ImportedSwordPlan.available();
+                    if(imported&&skill!=Skill.SONIC_LEAP){
+                        Vec3 moved=p.position().subtract(leapOrigin);
+                        // Imported curves are forward/retreat, not the legacy
+                        // alternating lateral profiles. Keep actual position gate.
+                        require(moved.z>=.08&&moved.horizontalDistance()<=.50
+                            &&Math.abs(moved.x)<=.18&&Math.abs(moved.y)<.14,
+                            "Imported paid skill must produce bounded actual ground movement: "+skill+" "+moved);
+                        LOG.info("SAO_EF_{}_IMPORTED_REAL_FOOTWORK_OK displacement={}",skill.name(),moved);
+                        if(skill==Skill.HORIZONTAL||skill==Skill.SLANT||skill==Skill.VERTICAL)
+                            LOG.info("SAO_EF_{}_REAL_FOOTWORK_OK displacement={}",skill.name(),moved);
+                        if(skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE)
+                            LOG.info("SAO_EF_{}_REAL_COMBO_FOOTWORK_OK displacement={}",skill.name(),moved);
+                    }
+                    if(!imported&&dev.anjo7778.sao.simulation.SaoSwordMotion.usesNativeStep(skill)&&skill.move.hits==1){
                         Vec3 moved=p.position().subtract(leapOrigin);
                         double lateral=dev.anjo7778.sao.simulation.SaoSwordMotion.profile(skill,0).lateral();
                         // Fixture faces +Z: actor-right is world -X. Test the
@@ -459,7 +477,7 @@ public final class EpicFightClientProbe {
                             "Native "+skill+" must really step in its authored direction: "+moved);
                         LOG.info("SAO_EF_{}_REAL_FOOTWORK_OK displacement={}",skill.name(),moved);
                     }
-                    if(skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE){
+                    if(!imported&&(skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE)){
                         Vec3 moved=p.position().subtract(leapOrigin);
                         double totalBudget=0;
                         for(int strike=0;strike<skill.move.hits;strike++){
@@ -475,6 +493,7 @@ public final class EpicFightClientProbe {
                         Vec3 moved=p.position().subtract(leapOrigin);
                         require(dev.anjo7778.sao.simulation.SonicLeapRules.validDisplacement(moved.x,moved.y,moved.z,0,1,true),
                             "Real forward ground displacement during Sonic Leap: "+moved);
+                        if(imported)require(moved.z>=1.2,"Imported Sonic Leap must demonstrate a meaningful rush: "+moved);
                     }
                     require(p.getMainHandItem().getDamageValue()==durability+skill.move.hits,"Exactly one real weapon wear per confirmed strike");
                     require(skillUses(p,skill)==skillUsesBefore+1,"One proficiency completion per paid full skill, not per hit");
@@ -1212,7 +1231,12 @@ public final class EpicFightClientProbe {
                 j.addProperty("tick",tick);j.addProperty("strike",strike+1);j.addProperty("phase",segment);
                 j.addProperty("elapsed",elapsed);j.addProperty("contact_start",phase.preDelay);j.addProperty("contact_end",phase.contact);
                 j.addProperty("render_sample",true);
-                if(!link&&dev.anjo7778.sao.simulation.SaoSwordTurn.turning(skill,strike,elapsed)){
+                if(clip.imported()){
+                    j.addProperty("imported_clip",clip.importedPlan().source());
+                    j.addProperty("root_rotation",patch.getAnimator().getPose(partial).orElseEmpty("Root").rotation().toString());
+                    j.addProperty("player_x",c.player.getX());j.addProperty("player_z",c.player.getZ());
+                }
+                if(!clip.imported()&&!link&&dev.anjo7778.sao.simulation.SaoSwordTurn.turning(skill,strike,elapsed)){
                     j.addProperty("turn_degrees",dev.anjo7778.sao.simulation.SaoSwordTurn.degrees(skill,strike,elapsed));
                     j.addProperty("root_rotation",patch.getAnimator().getPose(partial).orElseEmpty("Root").rotation().toString());
                 }

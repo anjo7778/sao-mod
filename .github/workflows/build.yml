@@ -32,6 +32,12 @@ jobs:
       - name: Set up Gradle and validate wrapper
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
 
+      - name: Generate pinned CC0 imported combat resources
+        if: ${{ hashFiles('scripts/prepare-imported-combat.sh') != '' }}
+        run: |
+          bash scripts/prepare-imported-combat.sh "$RUNNER_TEMP/sao-ual2"
+          echo "ORG_GRADLE_PROJECT_importedMotionAssets=$RUNNER_TEMP/sao-ual2/combat.zip" >> "$GITHUB_ENV"
+
       - name: Build mod
         run: bash ./gradlew --no-daemon build
 
