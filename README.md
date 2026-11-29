@@ -4,13 +4,21 @@ A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **Ne
 
 Stage 1 introduces the experimental Aincrad world preset, circular floating terrain, saved progression and headless Minecraft GameTests, alongside the existing simulation primitives. See [Stage 1 status](docs/STAGE_1.md) and the [development roadmap](docs/ROADMAP.md). The preset is experimental. New v0.1.6 worlds include a castle skeleton with stone-brick ceiling ribs, supporting towers and daylight courtyards. Existing v0.1.3 terrain settings remain available to existing saves; create a fresh test world for the new architecture. New saves have an upper-floor realm and progression-checked prototype travel. A live guardian challenge now unlocks the next floor after a valid player kill. No autonomous NPC entities yet.
 
+## Current verified checkpoint — v0.2.85
+
+The autonomous equipment branch now passes the full build, **53 Minecraft GameTests**, existing graphical regressions, and a real two-adventurer field dungeon scenario: generate the shrine, defeat its guardian, collect individually assigned armor, split one funded bounty and walk home. See [the acceptance record](docs/STAGE_2.md#v0285--accepted-controlled-field-dungeon-loop) for the exact tested commit, evidence and remaining limits.
+
+Use [successful build #730](https://github.com/anjo7778/sao-mod/actions/runs/46305354204) for the tested `sao-0.2.85.jar`. Dungeon evidence is in [verification run #92](https://github.com/anjo7778/sao-mod/actions/runs/46305354429). This is a controlled encounter checkpoint; dungeon world restart, broad terrain/composition coverage and long-run balance remain unverified. The separate NPC skin branch still needs reconciliation before merging.
+
+The versioned sections below retain the project's development history.
+
 ## Working through ChatGPT / Codex
 
 1. Give ChatGPT / Codex access to this repository and describe the feature you want.
 2. Have it implement the change, check the build, and save the code to GitHub.
 3. GitHub Actions builds the mod whenever code is pushed. Pull requests also get a build check.
 4. Open **Actions → Build SAO Mod**, select a successful run, and download the **sao-mod-minecraft-1.21.1-...** artifact at the bottom of the run page.
-5. Extract the downloaded ZIP and place **sao-0.2.15.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
+5. Extract the downloaded ZIP and place **sao-0.2.85.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
 
 Java and Gradle are installed automatically on the GitHub runner. You do not need to install an IDE or run Gradle yourself to use this workflow. Minecraft still needs to be installed locally to play and test the mod. GitHub account Actions limits apply; the project does not require a paid service or API key.
 
@@ -27,7 +35,7 @@ You can also start a fresh build from **Actions → Build SAO Mod → Run workfl
 | ModDevGradle | 2.0.148 |
 | Mod ID | `sao` |
 | Java package | `dev.anjo7778.sao` |
-| Mod version | 0.2.23 |
+| Mod version | 0.2.85 |
 
 ## Local builds (optional)
 
