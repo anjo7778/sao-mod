@@ -25,6 +25,10 @@ public final class SkinReliefMesh {
         float anchor=part==Part.HAT?.52f:.27f;
         return height*depthPixels-(1-height)*anchor;
     }
+    public static float reliefOffset(Part part,AvatarAppearance.Relief style,float height){
+        if(style==AvatarAppearance.Relief.ARTWORK&&part==Part.HAT)return height*reliefDepth(part,style)-(1-height)*.22f;
+        return reliefOffset(part,style.connected(),height,reliefDepth(part,style));
+    }
     public static float reliefDepth(Part part,AvatarAppearance.Relief style){
         if(style!=AvatarAppearance.Relief.ARTWORK)return style.pixels;
         return switch(part){case HAT->.08f;case JACKET->.16f;default->.12f;};

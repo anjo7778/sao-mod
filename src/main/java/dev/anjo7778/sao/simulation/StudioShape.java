@@ -8,7 +8,7 @@ import java.util.List;
 /** Local model-pixel coordinates (Y downward, front -Z).
  * One continuous function shapes base and overlay, keeping UVs and pivots. */
 public final class StudioShape {
-    public enum Kind {TORSO,ARM,LEG,CROWN}
+    public enum Kind {TORSO,ARM,LEG,CROWN,CROWN_HAT}
     public record Point(float x,float y,float z){}
     private StudioShape(){}
     private static float sm(float t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
@@ -20,6 +20,13 @@ public final class StudioShape {
     }
     public static Point point(Shape s,Kind kind,float x,float y,float z){
         if(!s.enabled())return new Point(x,y,z);
+        if(kind==Kind.CROWN_HAT){
+            // Vanilla hat inflation is .5 model pixels; pull the original
+            // outer mesh toward the crown to a .20 pixel gap, about its
+            // bind-space center. Use the same crown mapping for both layers.
+            float s0=4.20f/4.50f;
+            return point(s,Kind.CROWN,x*s0,(y+4)*s0-4,z*s0);
+        }
         if(kind==Kind.CROWN){
             // Head bind space: y=-8 at the crown, y=0 at chin. Retain
             // the flat painted front face and reduce square top/back edges.

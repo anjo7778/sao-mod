@@ -91,14 +91,13 @@ public final class SkinReliefRenderer {
     private static void drawStyle(Part part,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,Relief style){
         if(faces.isEmpty())return;
-        float depth=SkinReliefMesh.reliefDepth(part,style);
         boolean connected=style.connected();
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
         var matrix=pose.last();
         for(var face:faces){
-            interpolate(part,connected,face.a(),p0,p1,p2,n0,n1,n2,depth,a,scratch);
-            interpolate(part,connected,face.b(),p0,p1,p2,n0,n1,n2,depth,b,scratch);
-            interpolate(part,connected,face.c(),p0,p1,p2,n0,n1,n2,depth,c,scratch);
+            interpolate(part,style,face.a(),p0,p1,p2,n0,n1,n2,a,scratch);
+            interpolate(part,style,face.b(),p0,p1,p2,n0,n1,n2,b,scratch);
+            interpolate(part,style,face.c(),p0,p1,p2,n0,n1,n2,c,scratch);
             boolean front=face.a().height()==1&&face.b().height()==1&&face.c().height()==1;
             if(front){normal.set(n0).add(n1).add(n2);}
             else{normal.set(b).sub(a).cross(scratch.set(c).sub(a));}
@@ -143,11 +142,11 @@ public final class SkinReliefRenderer {
         n.set(n0).mul(v.a()).fma(v.b(),n1).fma(v.c(),n2);
         if(n.lengthSquared()>1e-10f)dest.fma(depth,n.normalize());
     }
-    private static void interpolate(Part part,boolean connected,Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
-            float depth,Vector3f dest,Vector3f n){
+    private static void interpolate(Part part,Relief style,Vertex v,Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,
+            Vector3f dest,Vector3f n){
         dest.set(p0).mul(v.a()).fma(v.b(),p1).fma(v.c(),p2);
         n.set(n0).mul(v.a()).fma(v.b(),n1).fma(v.c(),n2);
-        if(n.lengthSquared()>1e-10f)dest.fma(SkinReliefMesh.reliefOffset(part,connected,v.height(),depth)/16f,n.normalize());
+        if(n.lengthSquared()>1e-10f)dest.fma(SkinReliefMesh.reliefOffset(part,style,v.height())/16f,n.normalize());
     }
     private static void emit(PoseStack.Pose matrix,VertexConsumer out,Vertex v,Vector3f p,Vector3f n,int light){
         out.addVertex(matrix,p.x,p.y,p.z).setColor(0xffffffff).setUv(v.u(),v.v())

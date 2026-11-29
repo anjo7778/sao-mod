@@ -150,8 +150,10 @@ public final class EpicContourMesh {
             }
             float h=(maxY-minY)*16,w=(maxX-minX)*16,d=(maxZ-minZ)*16;
             if(name.equals("head")){
-                if(h>=7.5f&&h<=8.5f&&w>=7.5f&&w<=8.5f&&d>=7.5f&&d<=8.5f)
+                if(h>=7.5f&&h<=8.5f&&w>=7.5f&&w<=8.5f&&d>=7.5f&&d<=8.5f){
                     frames.put(name,new StudioSurface.Frame((minX+maxX)/2,maxY,(minZ+maxZ)/2,-8,StudioShape.Kind.CROWN));
+                    frames.put("hat",new StudioSurface.Frame((minX+maxX)/2,maxY,(minZ+maxZ)/2,-8,StudioShape.Kind.CROWN_HAT));
+                }
                 continue;
             }
             var kind=name.equals("torso")?StudioShape.Kind.TORSO:name.endsWith("Arm")?StudioShape.Kind.ARM:StudioShape.Kind.LEG;
@@ -225,7 +227,7 @@ public final class EpicContourMesh {
             mix(a.u,b.u,c.u,q.a(),q.b(),q.c()),mix(a.v,b.v,c.v,q.a(),q.b(),q.c()));
     }
     private static Output relief(Source a,Source b,Source c,SkinReliefMesh.Vertex q,StudioSurface.Frame frame,Shape shape,Part part,Relief relief){
-        float h=SkinReliefMesh.reliefOffset(part,relief.connected(),q.height(),SkinReliefMesh.reliefDepth(part,relief))/16f;
+        float h=SkinReliefMesh.reliefOffset(part,relief,q.height())/16f;
         return point(a,b,c,q.a(),q.b(),q.c(),frame,shape,h,q.u(),q.v());
     }
     private static void push(List<Output> out,Output a,Output b,Output c,boolean wall){
@@ -304,10 +306,10 @@ public final class EpicContourMesh {
                 if(part.getVanillaPartTransform()!=null)throw new IllegalArgumentException("External part transform");
                 String base=baseName(name);
                 boolean crown=base.equals("head");
-                var frame=crown?(art&&clear(actor,name)?plan.frames.get(base):null):shape.enabled()&&(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
+                var frame=crown?(art&&clear(actor,name)?plan.frames.get(name):null):shape.enabled()&&(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
                 Shape partShape=crown?dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE.toggle():shape;
                 var partMaps=clear(actor,name)?maps:null;
-                var grid=frame==null?(partMaps==null?ONE:TWO):frame.kind()==StudioShape.Kind.TORSO||frame.kind()==StudioShape.Kind.CROWN?FOUR:TWO;
+                var grid=frame==null?(partMaps==null?ONE:TWO):frame.kind()==StudioShape.Kind.TORSO||frame.kind()==StudioShape.Kind.CROWN||frame.kind()==StudioShape.Kind.CROWN_HAT?FOUR:TWO;
                 var vertices=part.getVertices();if(vertices.size()%3!=0)throw new IllegalArgumentException("Nontriangular source");
                 for(int i=0;i<vertices.size();i+=3){
                     Source a=source(mesh,vertices.get(i),total,normals,sources),bb=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);

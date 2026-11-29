@@ -66,7 +66,11 @@ public final class ContourRig {
             if(legs&&feet)skin(style,Kind.LEG,detail,model.rightLeg,model.rightPants,model.leftLeg,model.leftPants);
         }
         if(actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty()){
-            if(art)skin(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE.toggle(),Kind.CROWN,detail,model.head,model.hat);
+            if(art){
+                var crown=dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE.toggle();
+                skin(crown,Kind.CROWN,detail,model.head);
+                skin(crown,Kind.CROWN_HAT,detail,model.hat);
+            }
             else if(detail!=null)skin(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT_SHAPE,Kind.CROWN,detail,model.head,model.hat);
         }
     }
@@ -103,7 +107,7 @@ public final class ContourRig {
             try{
                 var collector=new Capture();int[] cubes={0};
                 part.visit(new PoseStack(),(p,path,index,cube)->{cubes[0]++;cube.compile(new PoseStack().last(),collector,0,0,0xffffffff);});
-                if(cubes[0]==1&&collector.vertices.size()==24)raw=StudioShape.tessellate(collector.vertices,s.kind==Kind.TORSO||s.kind==Kind.CROWN?.5f:1f);
+                if(cubes[0]==1&&collector.vertices.size()==24)raw=StudioShape.tessellate(collector.vertices,s.kind==Kind.TORSO||s.kind==Kind.CROWN||s.kind==Kind.CROWN_HAT?.5f:1f);
             }catch(RuntimeException ignored){/* unknown rig: retain original */}
             RAW.put(part,raw);
         }
