@@ -131,5 +131,7 @@
   "message.sao.control.test_preview_dummy_invalid": "[TEST] Dummy is not in reach, in front, on this floor or in a clear line of sight.",
   "message.sao.control.test_preview_leap_blocked": "[TEST] Sonic Leap needs a clear supported approach. Try /sao test dummy 3.05.",
   "message.sao.control.skill_connect": "Skill Connect queued: %s",
-  "message.sao.control.skill_connect_pending": "A follow-up sword skill is already queued."
+  "message.sao.control.skill_connect_pending": "A follow-up sword skill is already queued.",
+  "item.sao.steel_ring": "Steel Ring",
+  "item.sao.iron_amulet": "Iron Amulet"
 }
