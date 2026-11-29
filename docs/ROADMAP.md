@@ -186,3 +186,6 @@ Stage 1B creation quality clarification: user explicitly prefers a full-screen R
 
 
 Player avatar resolution correction: 8K maximum, every square multiple of 64 (64 through 8192). First-entry character creation explicitly offers PNG selection before customization; account skin is a voluntary fallback. Retain the standard Minecraft UV rig, original resolution, bounded detail geometry and hardware preflight. NPC texture budget is separate. Prior 1024-only player limits are superseded, not an acceptance claim for 8K before runtime evidence.
+
+
+Stage 1B physical input acceptance decision (owner, 2026-11-29): the actual G502/F10 hold–flick–release behavior is manually accepted on the owner's in-game report. The previous virtual X11 pointer-delivery timeout remains recorded; CI separately exercises the production input adapter, real radial framebuffer/selection, physical F10 release and paid server combat. Strict X11 pointer delivery remains opt-in. All other runtime, graphical and persistence gates remain mandatory; see STAGE_1.md.

@@ -233,3 +233,6 @@ Current player skin import candidate: first-entry creator asks for a local squar
 
 
 RPG skill-wheel presentation candidate uses distinct technique icons, fixed radial slots, actual per-skill readiness/cooldowns and Skill Connect indicators. B directly assigns learned skills and toggles the optional favorites HUD. The verified F10 gesture and shortcut controls are retained; new visual acceptance is pending.
+
+
+Physical skill-wheel acceptance: the owner confirmed their G502/F10 mouse-flick control works in game and approved manual hardware acceptance. Automated tests retain physical F10 hold/release and the actual selection, renderer, synchronized attack, damage/cost and save/reopen assertions, but deliver the motion delta through the production adapter in ordinary CI. Set `SAO_PHYSICAL_WHEEL_PROBE=1` to require virtual X11 pointer delivery as well. The prior X11 timeout is documented separately; manual acceptance is not an automated mouse pass.

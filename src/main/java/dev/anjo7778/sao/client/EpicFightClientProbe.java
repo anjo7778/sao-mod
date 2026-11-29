@@ -50,6 +50,9 @@ import java.util.concurrent.CompletableFuture;
 public final class EpicFightClientProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
+    // The real G502 control is owner-accepted in game. The virtual X11
+    // pointer delivery check is separately opt-in, not a fabricated pass.
+    private static final boolean PHYSICAL_WHEEL="1".equals(System.getenv("SAO_PHYSICAL_WHEEL_PROBE"));
     private static int stage,ticks;
     private static int motionSkill=-1,motionTick=-100;
     private static final java.util.concurrent.atomic.AtomicReference<Throwable> captureFailure=new java.util.concurrent.atomic.AtomicReference<>();
@@ -836,7 +839,18 @@ public final class EpicFightClientProbe {
             case 57->{
                 if(!SkillWheelControls.visible()||SkillWheelControls.selectedSlot()!=-1)return;
                 wheelFramesBefore=SkillWheelControls.renderedFrames();wheelSelected=false;wheelHitVisual=false;
-                wheelInput(c,"mousemove_relative","--","0","-80");stage=58;ticks=0;
+                if(PHYSICAL_WHEEL){
+                    wheelInput(c,"mousemove_relative","--","0","-80");
+                }else{
+                    // Exercise the identical production mouse-motion adapter
+                    // without depending on the virtual display generating
+                    // raw mouse deltas. F10 keydown/up, rendering, release,
+                    // packet, collider, costs and hit stay real.
+                    require(SkillWheelControls.motion(0,-80),"Active wheel consumes input adapter delta");
+                    require(SkillWheelControls.selectedSlot()==0,"Top sector selected by input adapter");
+                    LOG.info("SAO_EF_RADIAL_INPUT_ADAPTER_OK");
+                }
+                stage=58;ticks=0;
             }
             case 58->{
                 if(!wheelSelected)return;
@@ -852,7 +866,9 @@ public final class EpicFightClientProbe {
                         "Exactly one real paid radial cast and proficiency");
                     var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
                     require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0,"Radial cast keeps actual cooldown");
-                    mob.discard();other.discard();LOG.info("SAO_EF_RADIAL_FLICK_OK");
+                    mob.discard();other.discard();
+                    LOG.info("SAO_EF_RADIAL_GAMEPLAY_OK");
+                    LOG.info(PHYSICAL_WHEEL?"SAO_EF_RADIAL_X11_POINTER_OK":"SAO_EF_RADIAL_ADAPTER_GAMEPLAY_OK");
                 });
                 try{SkillFavoritesStore.save(c,beforeConnectFavorites);}
                 catch(java.io.IOException ex){throw new IllegalStateException("Restore disposable favorites",ex);}
