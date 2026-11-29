@@ -42,13 +42,18 @@ public final class EpicSkillLedger {
     public boolean begin(long now,long mastery,float percent){return begin(now,mastery,percent,false);}
     /** Isolated developer ledger may ignore cooldown, never action recovery. */
     public boolean begin(long now,long mastery,float percent,boolean ignoreCooldown){
-        if(!supported(selected)||!selected.unlocked(mastery)||recovering(now)||!ignoreCooldown&&cooldown(selected,now)>0
-            ||!Float.isFinite(percent)||percent<selected.move.cost)return false;
+        return beginSkill(selected,now,mastery,percent,ignoreCooldown);
+    }
+    /** Atomic selection and paid action: rejection cannot change the active preference. */
+    public boolean beginSkill(Skill skill,long now,long mastery,float percent,boolean ignoreCooldown){
+        if(skill==null||!supported(skill)||!skill.unlocked(mastery)||recovering(now)||!ignoreCooldown&&cooldown(skill,now)>0
+            ||!Float.isFinite(percent)||percent<skill.move.cost)return false;
         if(!ignoreCooldown){
-            ready[selected.ordinal()]=now+selected.cooldown;
+            ready[skill.ordinal()]=now+skill.cooldown;
             global=now+SwordActions.GLOBAL_SKILL_DELAY;
         }
-        recovery=now+EpicSkillPlan.get(selected).reserveTicks();
+        recovery=now+EpicSkillPlan.get(skill).reserveTicks();
+        selected=skill;
         return true;
     }
     public SwordActions.Saved save(long now,int actualStaminaPercent){

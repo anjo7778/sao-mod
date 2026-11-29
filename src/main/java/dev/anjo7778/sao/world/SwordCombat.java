@@ -381,7 +381,8 @@ public final class SwordCombat {
     public static void intent(ServerPlayer p,int action,int direction){
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){EpicFightSkillBridge.intent(p,action,direction);return;}
         var level=p.serverLevel();
-        if(action<0||action>5)return;
+        boolean direct=action==dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL;
+        if(!direct&&(action<0||action>5))return;
         if(!eligible(p)){notice(p,scope(p,level)?"survival":"world");return;}
         if(!supports(p)){notice(p,"equip");return;}
         var s=session(p);advance(s,p,level);
@@ -404,16 +405,18 @@ public final class SwordCombat {
         }else if(action==0){
             if(s.clock.stamina()<SwordActions.GUARD_COST){notice(p,"stamina",SwordActions.GUARD_COST);return;}
             if(s.clock.guard(time)){s.capture(p,level);s.target=null;LocalActionTrace.receipt("guard_started",null);}
-        }else if(action==4||action==2){
-            var selected=s.selected;
+        }else if(action==4||action==2||direct){
+            var selected=direct?Skill.fromIndex(direction):s.selected;
+            if(selected==null){notice(p,"target");return;}
             if(!SwordSkillData.learned(p,level,selected)){LocalActionTrace.receipt("rejected_skill_locked",selected);p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery(p,level)),true);return;}
             int wait=s.clock.skillCooldown(selected,time);
             if(wait>0){notice(p,"cooldown",String.format(java.util.Locale.ROOT,"%.1f",wait/20.0));return;}
             if(s.clock.stamina()<selected.move.cost){notice(p,"stamina",selected.move.cost);return;}
-            LivingEntity victim=action==4?aimedTarget(p,level,selected)
+            LivingEntity victim=action==4||direct?aimedTarget(p,level,selected)
                 :level.getEntity(direction) instanceof LivingEntity e?e:null;
             if(victim==null){notice(p,"target");return;}
             if(!begin(s,p,victim,level,selected)){notice(p,selected==Skill.SONIC_LEAP?"leap":"target");return;}
+            if(direct)s.selected=selected;
         }else if(action==1&&direction>=0&&direction<=3){
             if(s.clock.stamina()<SwordActions.DODGE_COST){notice(p,"stamina",SwordActions.DODGE_COST);return;}
             if(!p.onGround()||p.isInWater()){notice(p,"ground");return;}

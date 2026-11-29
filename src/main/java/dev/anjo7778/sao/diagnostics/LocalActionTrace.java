@@ -93,7 +93,7 @@ public final class LocalActionTrace {
     private static synchronized boolean matches(long id,int action){
         if(file==null||id<=0)return false;
         String expected=switch(action){
-            case 0->"guard";case 1->"dodge";case 3->"cycle";case 4->"skill";case 5->"select";default->"";
+            case 0->"guard";case 1->"dodge";case 3->"cycle";case 4,7->"skill";case 5->"select";default->"";
         };
         return expected.equals(REQUESTS.get(id))&&!RECEIPTS.contains(id);
     }

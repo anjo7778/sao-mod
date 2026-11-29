@@ -203,7 +203,8 @@ public final class EpicFightSkillBridge {
     }
     public static void intent(ServerPlayer p,int action,int direction){
         boolean directTest=action==6&&DeveloperSwordTest.enabled(p);
-        if(action!=3&&action!=4&&action!=5&&!directTest){notice(p,"epicfight_controls");return;}
+        boolean direct=action==dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL;
+        if(action!=3&&action!=4&&action!=5&&!directTest&&!direct){notice(p,"epicfight_controls");return;}
         if(p.isCreative()&&!DeveloperSwordTest.enabled(p)){notice(p,"test_off");return;}
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(!available(p,patch)){notice(p,"epicfight_equip");return;}
@@ -222,7 +223,7 @@ public final class EpicFightSkillBridge {
             persist(p,s,patch);sync(p,s,patch,true);
             notice(p,"selected",net.minecraft.network.chat.Component.translatable("skill.sao."+chosen.name().toLowerCase(java.util.Locale.ROOT)));return;
         }
-        Skill selected=directTest?Skill.fromIndex(direction):s.ledger.selected();
+        Skill selected=directTest||direct?Skill.fromIndex(direction):s.ledger.selected();
         if(selected==null){notice(p,"epicfight_pending");return;}
         if(!EpicSkillLedger.supported(selected)){notice(p,"epicfight_pending");return;}
         if(!SwordSkillData.learned(p,p.serverLevel(),selected)){LocalActionTrace.receipt("rejected_skill_locked",selected);p.displayClientMessage(SwordSkillData.lockedMessage(selected,mastery),true);return;}
@@ -257,7 +258,7 @@ public final class EpicFightSkillBridge {
         var animation=EpicFightSaoAnimations.get(selected);
         if(animation==null){notice(p,"epicfight_pending");return;}
         // Commit cost/cooldown before starting the real animation; no refund on a miss.
-        if(!s.ledger.begin(time,mastery,freeStamina(s)?100:percent(patch),freeCooldown(s))){LocalActionTrace.receipt("rejected_ledger",selected);return;}
+        if(!s.ledger.beginSkill(selected,time,mastery,freeStamina(s)?100:percent(patch),freeCooldown(s))){LocalActionTrace.receipt("rejected_ledger",selected);return;}
         if(!freeStamina(s)){
             float cost=patch.getMaxStamina()*selected.move.cost/100f;
             patch.setStamina(Math.max(0,patch.getStamina()-cost));

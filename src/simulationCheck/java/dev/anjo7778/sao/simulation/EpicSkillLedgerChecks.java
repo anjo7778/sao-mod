@@ -29,6 +29,12 @@ public final class EpicSkillLedgerChecks {
         require(test.cooldown(HORIZONTAL,101)==0,"Cooldown bypass is temporary ledger only");
         require(!test.begin(101,100,100,true),"Never bypass animation recovery");
         require(test.begin(140,100,100,false)&&test.cooldown(HORIZONTAL,140)>0,"Paid cooldown can be re-enabled");
+        var direct=new EpicSkillLedger(null,null,200);
+        require(!direct.beginSkill(SLANT,200,3,100,false)&&direct.selected()==HORIZONTAL,"Rejected direct mastery leaves selection unchanged");
+        require(!direct.beginSkill(SLANT,200,4,19,false)&&direct.selected()==HORIZONTAL,"Rejected direct stamina leaves selection unchanged");
+        require(direct.beginSkill(SLANT,200,4,20,false)&&direct.selected()==SLANT,"One direct action selects and reserves");
+        require(!direct.beginSkill(VERTICAL,201,99,100,false)&&direct.selected()==SLANT,"No double dispatch in recovery");
+        require(direct.cooldown(SLANT,201)==89&&direct.cooldown(VERTICAL,201)==29,"Same paid cooldown rules");
         System.out.println("SAO_EPIC_SKILL_LEDGER_PASS");
     }
 }
