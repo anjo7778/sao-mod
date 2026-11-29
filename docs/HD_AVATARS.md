@@ -65,3 +65,7 @@ The owner explicitly asked when actual community Minecraft skin artwork will be 
 
 ### v0.2.84 — occupation skin slots (candidate)
 Local wide-arm PNGs can be installed at assets/sao/textures/npc/roles/<occupation>/00.png through 15.png for resident, innkeeper, merchant, guild_clerk, blacksmith, healer, quest_clerk and adventurer. Exact UUID and existing generic pool assignments take priority to prevent changes to existing packs. Slot selection is stable by UUID. Reload inspects at most 192 candidates; per-image 1024/8 MiB limits remain. Invalid assets fall back. Actual third-party artwork, slim rigs, NPC relief and in-game acceptance are not included yet. Credit and permission records are required before bundling assets.
+
+
+### v0.2.84 — explicit slim rig candidate
+Slim UV textures use assets/sao/textures/npc/slim/ followed by the same UUID, pool or role path. Classic wins within the same priority tier; exact identity wins over generic, and generic over profession. The renderer switches between baked classic and slim geometry for each NPC and restores the previous model after rendering. No inference of model type from transparent pixels. Reload inspection limit 384, per-image bounds unchanged. Compile and alternating classic/slim visual tests remain required.
