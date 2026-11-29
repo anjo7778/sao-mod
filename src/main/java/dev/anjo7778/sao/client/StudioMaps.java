@@ -7,10 +7,11 @@ import java.io.*;
 /** Companion atlases belong to the same staged/persisted PNG asset. */
 final class StudioMaps {
     static final int MAX_BYTES=8*1024*1024,MAX_SIZE=2048;
-    record Asset(byte[] normal,byte[] material){
+    record Asset(byte[] normal,byte[] material,StudioFaceOverrides.Asset eyes){
+        Asset(byte[] normal,byte[] material){this(normal,material,StudioFaceOverrides.Asset.EMPTY);}
         static final Asset EMPTY=new Asset(null,null);
-        Asset{validate(normal);validate(material);}
-        boolean present(){return normal!=null||material!=null;}
+        Asset{validate(normal);validate(material);java.util.Objects.requireNonNull(eyes);}
+        boolean present(){return normal!=null||material!=null||eyes.present();}
     }
     private StudioMaps(){}
     static void validate(byte[] bytes){

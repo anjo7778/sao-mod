@@ -220,7 +220,7 @@ public final class EpicContourMesh {
             mix(a.u,b.u,c.u,q.a(),q.b(),q.c()),mix(a.v,b.v,c.v,q.a(),q.b(),q.c()));
     }
     private static Output relief(Source a,Source b,Source c,SkinReliefMesh.Vertex q,StudioSurface.Frame frame,Shape shape,Part part,Relief relief){
-        float h=SkinReliefMesh.reliefOffset(part,relief==Relief.CONNECTED,q.height(),relief.pixels)/16f;
+        float h=SkinReliefMesh.reliefOffset(part,relief.connected(),q.height(),SkinReliefMesh.reliefDepth(part,relief))/16f;
         return point(a,b,c,q.a(),q.b(),q.c(),frame,shape,h,q.u(),q.v());
     }
     private static void push(List<Output> out,Output a,Output b,Output c,boolean wall){

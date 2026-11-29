@@ -85,13 +85,14 @@ final class StudioTextures {
     private static void build(Minecraft c,NativeImage src,Eyes eyes,Grade grade){
         var plan=StudioFacePaint.calibrate(src,eyes);
         if(grade.enabled())open=make(c,src,grade,plan,0);
-        if(plan.blink()){
+        var authored=eyes.enabled()?HdAvatarSkins.faceOverrides():null;
+        if(plan.blink()||authored!=null){
             half=make(c,src,grade,plan,.55f);closed=make(c,src,grade,plan,1);
-            status=eyes.calibrated()?"Calibrated PNG blink":"Detected eye pair; check blink";
+            status=authored!=null?"Authored eyelid artwork":eyes.calibrated()?"Calibrated PNG blink":"Detected eye pair; check blink";
         }else status=eyes.enabled()?"No reliable eye pair; blink off":grade.enabled()?"Color grade active":"Original skin";
     }
     private static ResourceLocation make(Minecraft c,NativeImage src,Grade grade,StudioFacePaint.Plan plan,float amount){
-        NativeImage image=StudioFacePaint.paint(src,grade,plan,amount);DynamicTexture tex=null;
+        NativeImage image=StudioFacePaint.paint(src,grade,plan,amount,amount>0?HdAvatarSkins.faceOverrides():null);DynamicTexture tex=null;
         try{
             tex=new StudioPbrSkinTexture(image);image=null;
             var id=ResourceLocation.fromNamespaceAndPath("sao","avatar/studio/"+(++serial));

@@ -107,9 +107,10 @@ final class NpcFaceTextures {
             if(source.getWidth()!=size||source.getHeight()!=size)throw new IOException("Invalid NPC image");
             var plan=StudioFacePaint.calibrate(source,style.eyes());
             if(grade.enabled())open=upload(c,StudioFacePaint.paint(source,grade,plan,0));
-            if(plan.blink()){
-                half=upload(c,StudioFacePaint.paint(source,grade,plan,.55f));
-                closed=upload(c,StudioFacePaint.paint(source,grade,plan,1));
+            var authored=style.eyes().enabled()?e.eyes():null;
+            if(plan.blink()||authored!=null){
+                half=upload(c,StudioFacePaint.paint(source,grade,plan,.55f,authored));
+                closed=upload(c,StudioFacePaint.paint(source,grade,plan,1,authored));
             }
             if(e.mouth()!=null){
                 NativeImage speaking=StudioFacePaint.paint(source,grade,plan,0);

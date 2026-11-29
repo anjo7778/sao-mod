@@ -147,6 +147,12 @@ public final class AvatarProfileChecks {
         require(NpcSpeechClock.age(greeting,speechStart+80)==-1&&!NpcSpeechClock.mouthOpen(greeting,speechStart+80,speaker));
         int mouthFrames=0;for(int tick=0;tick<80;tick++)if(NpcSpeechClock.mouthOpen(greeting,speechStart+tick,speaker))mouthFrames++;
         require(mouthFrames>10&&mouthFrames<60);
+        var art=AvatarAppearance.DEFAULT.withHair(Hair.LONG).withOutfit(Outfit.COAT).withStudio(style).artwork();
+        require(art.hair()==Hair.SKIN&&art.outfit()==Outfit.SKIN&&art.relief()==Relief.ARTWORK&&art.studio().motion().accessories()==0);
+        require(art.studio().shape().equals(style.shape())&&art.studio().eyes().equals(style.eyes()));
+        require(AvatarProfileCodec.decode(AvatarProfileCodec.encode(art)).equals(art));
+        require(Relief.ARTWORK.connected()&&SkinReliefMesh.reliefDepth(SkinReliefMesh.Part.HAT,Relief.ARTWORK)<.1f);
+        require(SkinReliefMesh.reliefOffset(SkinReliefMesh.Part.JACKET,true,0,.16f)<-.25f);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

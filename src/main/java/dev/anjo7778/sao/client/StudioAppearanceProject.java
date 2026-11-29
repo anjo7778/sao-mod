@@ -29,7 +29,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
     private static final Set<String> SETTINGS=Set.of("body","layers","relief","connectedLayers","depth","bodyContour",
         "chestProjection","chestWidth","chestHeight","waistContour","hipWidth","shoulderWidth","limbTaper",
         "faceOn","blink","eyeMode","eyeLayer","gradeOn","contrast","saturation","warmth",
-        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape","armorFit","hairPhysics","pbr","normalStrength","detail","rough","metal");
+        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape","armorFit","hairPhysics","pbr","normalStrength","detail","rough","metal","artworkFirst");
     static StudioAppearanceProject read(Path path)throws IOException{
         if(!Files.isRegularFile(path)||Files.size(path)>MAX_PROJECT)throw new IOException("Studio project limit is 48 MiB; use PNG import for larger skins");
         // Bound actual bytes too, even if the file changes after the size check.
@@ -43,7 +43,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
         int version=-1;
         boolean layers=true,relief=true,connected=true,hasSettings=false;
         float depth=.35f;
-        byte[] png=null,normal=null,material=null;
+        byte[] png=null,normal=null,material=null,eyeHalf=null,eyeClosed=null;
         Map<String,String> extra=new HashMap<>();
         Box[] boxes=new Box[2];Sample[] tones=new Sample[2];
         try(var reader=new JsonReader(new InputStreamReader(new ByteArrayInputStream(json),StandardCharsets.UTF_8))){
@@ -65,6 +65,8 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
                         SkinPngRules.validateLength(png.length,MAX_PNG);
                         SkinPngRules.dimension(png);
                     }
+                    case "eyeHalfPNG"->eyeHalf=eyePatch(reader);
+                    case "eyeClosedPNG"->eyeClosed=eyePatch(reader);
                     case "normalPNG"->normal=map(reader);
                     case "materialMapPNG"->material=map(reader);
                     case "eyeCalibration"->{
@@ -124,6 +126,8 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
             depth<=.30f?Relief.SUBTLE:depth>=.67f?Relief.DEEP:Relief.NORMAL;
         try{
             boolean enhanced=!"vanilla".equals(mode);
+            boolean artwork=enhanced&&flag(extra,"artworkFirst",false);
+            if(artwork&&style!=Relief.OFF)style=Relief.ARTWORK;
             Shape shape=new Shape(enhanced&&("cinematic".equals(mode)||flag(extra,"bodyContour",false)),
                 num(extra,"chestProjection",.85f),num(extra,"chestWidth",1),num(extra,"chestHeight",7.8f),
                 num(extra,"waistContour",.06f),num(extra,"hipWidth",1.08f),num(extra,"shoulderWidth",1.02f),num(extra,"limbTaper",.12f));
@@ -137,8 +141,15 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
                 flag(extra,"hairAuto",true)?-1:color(extra,"hairColor"),color(extra,"outfitColor"),color(extra,"trimColor"),enhanced?flags:0,flag(extra,"hairPhysics",true),flag(extra,"hairAuto",true));
             Hair hair=switch(extra.getOrDefault("hairStyle","none")){case "short"->Hair.BOB;case "long"->Hair.LONG;case "pony"->Hair.PONYTAIL;default->Hair.SKIN;};
             var surface=new StudioMaterial.Settings(enhanced&&flag(extra,"pbr",false),num(extra,"normalStrength",.65f),num(extra,"detail",.35f),num(extra,"rough",0),num(extra,"metal",.75f));
-            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false),surface),hair,new StudioMaps.Asset(normal,material));
+            if(artwork){motion=motion.artwork();hair=Hair.SKIN;}
+            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false),surface),hair,new StudioMaps.Asset(normal,material,new StudioFaceOverrides.Asset(eyeHalf,eyeClosed)));
         }catch(IllegalArgumentException e){throw new IOException("Invalid appearance settings",e);}
+    }
+    private static byte[] eyePatch(JsonReader r)throws IOException{
+        if(r.peek()==JsonToken.NULL){r.nextNull();return null;}
+        String data=string(r,PREFIX.length()+((StudioFaceOverrides.MAX_BYTES+2)/3)*4);
+        if(!data.startsWith(PREFIX))throw new IOException("Eye patch must be embedded PNG");
+        byte[] bytes=Base64.getDecoder().decode(data.substring(PREFIX.length()));StudioFaceOverrides.validate(bytes);return bytes;
     }
     private static byte[] map(JsonReader r)throws IOException{
         if(r.peek()==JsonToken.NULL){r.nextNull();return null;}

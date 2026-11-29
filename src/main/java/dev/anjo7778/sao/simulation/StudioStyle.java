@@ -52,6 +52,7 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
         public Motion(boolean enabled,float length,float volume,float sway,int hairColor,int clothColor,int trimColor,int accessories){this(enabled,length,volume,sway,hairColor,clothColor,trimColor,accessories,true,false);}
         public Motion{bound(length,.55f,1.5f);bound(volume,.6f,1.4f);bound(sway,0,1);color(hairColor);color(clothColor);color(trimColor);if((accessories&~31)!=0)throw new IllegalArgumentException("Invalid accessories");}
         public Motion toggle(){return new Motion(!enabled,length,volume,sway,hairColor,clothColor,trimColor,accessories,hairPhysics,sampleHair);}
+        public Motion artwork(){return new Motion(enabled,length,volume,sway,-1,-1,-1,0,hairPhysics,false);}
         public Motion withPaletteHair(){return new Motion(enabled,length,volume,sway,-1,clothColor,trimColor,accessories,hairPhysics,false);}
         public boolean has(int flag){return (accessories&flag)!=0;}
     }

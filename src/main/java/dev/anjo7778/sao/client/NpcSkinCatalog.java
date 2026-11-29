@@ -22,7 +22,7 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief,StudioAppearanceProject profile,StudioMaterial.Maps maps,int size,NpcMouthArt mouth){
+    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief,StudioAppearanceProject profile,StudioMaterial.Maps maps,int size,NpcMouthArt mouth,StudioFaceOverrides.Prepared eyes){
         boolean slim(){return profile!=null&&profile.slim();}
     }
     private record Catalog(Map<UUID,Entry> exact,Map<Integer,Entry> pool){}
@@ -47,12 +47,13 @@ public final class NpcSkinCatalog {
                         for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)face|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)torso|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         if(face&&torso){
-                            StudioAppearanceProject profile=null;StudioMaterial.Maps maps=null;
+                            StudioAppearanceProject profile=null;StudioMaterial.Maps maps=null;StudioFaceOverrides.Prepared eyes=null;
                             if(advanced<32){
                                 try{
                                     var loaded=readProfile(resources,e.getKey(),bytes);
                                     if(loaded!=null){
                                         maps=StudioMaps.prepare(img,loaded.maps(),128);
+                                        eyes=StudioFaceOverrides.prepare(img,loaded.maps().eyes());
                                         // Retain only bounded parsed settings, not duplicate encoded image/map data.
                                         profile=new StudioAppearanceProject(new byte[0],loaded.slim(),loaded.relief(),loaded.studio(),loaded.hair(),StudioMaps.Asset.EMPTY);
                                         advanced++;
@@ -67,7 +68,7 @@ public final class NpcSkinCatalog {
                                     if(resource.isPresent())try(var mouthStream=resource.get().open()){mouth=NpcMouthArt.read(img,mouthStream);}
                                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid NPC mouth variant {}; keeping neutral mouth",e.getKey(),ex);}
                             }
-                            var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img,profile!=null&&profile.slim()),profile,maps,size,mouth);
+                            var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img,profile!=null&&profile.slim()),profile,maps,size,mouth,eyes);
                             if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),entry);
                             else exact.put(UUID.fromString(key),entry);
                         }
@@ -96,7 +97,8 @@ public final class NpcSkinCatalog {
         // Visual only; keep authoritative race, body, outfit, and palette
         // from the NPC. The imported hairstyle and advanced local effects
         // replace only their explicitly authored appearance choices.
-        return original.withHair(e.profile.hair()).withRelief(e.profile.relief()).withStudio(e.profile.studio());
+        var appearance=original.withHair(e.profile.hair()).withRelief(e.profile.relief()).withStudio(e.profile.studio());
+        return appearance.relief()==AvatarAppearance.Relief.ARTWORK?appearance.artwork():appearance;
     }
     static Entry entry(UUID id){
         var current=valid;var exact=current.exact().get(id);if(exact!=null)return exact;

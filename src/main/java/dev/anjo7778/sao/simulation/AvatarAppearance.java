@@ -26,9 +26,10 @@ public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit o
         public final String label;Outfit(String label){this.label=label;}
     }
     public enum Relief {
-        OFF("Off",0), SUBTLE("Subtle",.22f), NORMAL("Normal",.48f), DEEP("Deep",.85f), CONNECTED("Solid",.35f);
+        OFF("Off",0), SUBTLE("Subtle",.22f), NORMAL("Normal",.48f), DEEP("Deep",.85f), CONNECTED("Solid",.35f), ARTWORK("Artwork",.14f);
         public final String label; public final float pixels;
         Relief(String label,float pixels){this.label=label;this.pixels=pixels;}
+        public boolean connected(){return this==CONNECTED||this==ARTWORK;}
     }
     public enum Tone {
         OBSIDIAN("Obsidian",0xff302730), BROWN("Chestnut",0xff765044),
@@ -50,6 +51,11 @@ public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit o
         Objects.requireNonNull(outfit);Objects.requireNonNull(hairTone);Objects.requireNonNull(accessoryTone);Objects.requireNonNull(relief);Objects.requireNonNull(studio);
     }
     public boolean hasGeometry(){return hair!=Hair.SKIN||ancestry!=Ancestry.HUMAN||outfit!=Outfit.SKIN||studio.motion().accessories()!=0;}
+    /** Texture-first choice. Explicit race attachments remain unchanged. */
+    public AvatarAppearance artwork(){
+        return withHair(Hair.SKIN).withOutfit(Outfit.SKIN).withRelief(Relief.ARTWORK)
+            .withStudio(studio.withMotion(studio.motion().artwork()));
+    }
     public AvatarAppearance withBody(Body b){return new AvatarAppearance(b,hair,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
     public AvatarAppearance withHair(Hair h){return new AvatarAppearance(body,h,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
     public AvatarAppearance withAncestry(Ancestry a){return new AvatarAppearance(body,hair,a,outfit,hairTone,accessoryTone,relief,studio);}

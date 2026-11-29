@@ -91,8 +91,8 @@ public final class SkinReliefRenderer {
     private static void drawStyle(Part part,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,Relief style){
         if(faces.isEmpty())return;
-        float depth=style.pixels;
-        boolean connected=style==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED;
+        float depth=SkinReliefMesh.reliefDepth(part,style);
+        boolean connected=style.connected();
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
         var matrix=pose.last();
         for(var face:faces){

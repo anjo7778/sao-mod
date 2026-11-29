@@ -25,6 +25,10 @@ public final class SkinReliefMesh {
         float anchor=part==Part.HAT?.52f:.27f;
         return height*depthPixels-(1-height)*anchor;
     }
+    public static float reliefDepth(Part part,AvatarAppearance.Relief style){
+        if(style!=AvatarAppearance.Relief.ARTWORK)return style.pixels;
+        return switch(part){case HAT->.08f;case JACKET->.16f;default->.12f;};
+    }
     public static List<Patch> torsoGrid(boolean jacket){
         List<Patch> out=new ArrayList<>();int top=jacket?36:20;
         for(int y=0;y<24;y++)for(int x=0;x<16;x++)

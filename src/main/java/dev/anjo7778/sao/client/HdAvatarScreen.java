@@ -143,7 +143,7 @@ public final class HdAvatarScreen extends Screen {
                         skinReady=true;status="Using the displayed HD avatar.";rebuildWidgets();
                     });
                 }else{
-                    int next=choices(y+2*r+10,3,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                    int next=choices(y+2*r+10,3,Relief.values(),draft.relief(),a->a.label,a->update(old->a==Relief.ARTWORK?old.artwork():old.withRelief(a)));
                     // Compact 4-way state selector, only after onboarding's
                     // explicit skin choice. No timed screenshot race.
                     grid(next+2,2,4,i->new String[]{"Auto eyes","Open eyes","Half eyes","Closed eyes"}[i],
@@ -165,7 +165,7 @@ public final class HdAvatarScreen extends Screen {
                     i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());case 3->style.withMotion(style.motion().toggle());case 4->style.withArmorFit(!style.armorFit());default->style.withSurface(style.surface().toggle());})));
                 y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
                     i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
-                button("Reset effects",x,y+5,w/2-2,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
+                button("Artwork first",x,y+5,w/2-2,r,draft.relief()==Relief.ARTWORK,()->update(AvatarAppearance::artwork));
                 button("Eyes / preview",x+w/2,y+5,w-w/2,r,false,()->{selectTab(2);head=true;rebuildWidgets();});
             }
             case 5->{
@@ -225,6 +225,7 @@ public final class HdAvatarScreen extends Screen {
                 HdAvatarSkins.previewProject(minecraft,project);
                 chosen=project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE;
                 draft=draft.withRelief(project.relief()).withStudio(project.studio()).withHair(project.hair());
+                if(project.relief()==Relief.ARTWORK)draft=draft.artwork();
                 skinDirty=true;skinReady=true;
                 status="Studio appearance staged. Surface maps retained; shader pack PBR pending.";
             }else{

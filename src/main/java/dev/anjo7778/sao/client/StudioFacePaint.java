@@ -41,7 +41,10 @@ final class StudioFacePaint {
         return covered/(float)Math.max(1,all);
     }
     static NativeImage paint(NativeImage src,Grade grade,Plan plan,float amount){
-        int size=src.getWidth(),d=size/8;Box[] boxes=amount>0?plan.boxes():null;int[] tones=plan.tones();EyeLayer layer=plan.layer();
+        return paint(src,grade,plan,amount,null);
+    }
+    static NativeImage paint(NativeImage src,Grade grade,Plan plan,float amount,StudioFaceOverrides.Prepared authored){
+        int size=src.getWidth(),d=size/8;Box[] boxes=amount>0&&authored==null?plan.boxes():null;int[] tones=plan.tones();EyeLayer layer=plan.layer();
         NativeImage image=new NativeImage(size,size,false);
         try{
             for(int y=0;y<size;y++)for(int x=0;x<size;x++)image.setPixelRGBA(x,y,StudioEyeArt.grade(src.getPixelRGBA(x,y),grade));
@@ -54,6 +57,7 @@ final class StudioFacePaint {
                     if(p!=original)image.setPixelRGBA(x0+x,y0+y,StudioEyeArt.grade(p,grade));
                 }
             }
+            if(amount>0&&authored!=null)authored.apply(src,image,grade,amount);
             return image;
         }catch(RuntimeException|Error ex){image.close();throw ex;}
     }
