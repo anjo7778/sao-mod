@@ -37,7 +37,7 @@ public final class HuntService {
         return ScoutingTrip.inRange(floor,x,z)&&Math.hypot(x-p.x(),z-p.z())<=18;
     }
     private static boolean target(ServerLevel level,CityNpc actor,ScoutingTrip.Trip trip,Mob mob){
-        return mob.isAlive()&&!DeveloperSwordTest.isDummy(mob)&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
+        return mob.isAlive()&&!NpcFieldDungeon.guardian(mob)&&!DeveloperSwordTest.isDummy(mob)&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
             &&(mob.getTarget()==null||mob.getTarget()==actor)
             &&(mob.getLastHurtByMob()==null||mob.getLastHurtByMob()==actor);
     }
