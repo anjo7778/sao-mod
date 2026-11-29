@@ -463,7 +463,7 @@ public final class SwordCombat {
                 startResolve(s,victim);
                 try{hurt=npc.doHurtTarget(victim);}finally{endResolve(s);}
                 if(hurt){
-                    if(owned&&pop.wearBlade(npc.getUUID(),held))npc.updateDisplayItem();
+                    if(owned&&pop.wearBlade(npc.getUUID(),held,level))npc.updateDisplayItem();
                     if(victim.isAlive()&&victim.getTarget()==null)victim.setTarget(npc);
                 }
                 confirm(s,npc,victim,level,before);
@@ -589,7 +589,7 @@ public final class SwordCombat {
                 if(actor instanceof CityNpc npc&&npc.boundAdventurer()){
                     var shield=npc.getOffhandItem().copy();
                     var pop=NpcPopulationData.get(level.getServer());
-                    if(pop.wearShield(npc.boundProfile(),shield,Math.max(1,(int)Math.ceil(event.getAmount()/3)))){
+                    if(pop.wearShield(npc.boundProfile(),shield,Math.max(1,(int)Math.ceil(event.getAmount()/3)),level)){
                         multiplier=.25f;npc.refreshOwnedArmor();
                     }
                 }
