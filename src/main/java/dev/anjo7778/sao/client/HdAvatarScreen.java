@@ -23,11 +23,13 @@ public final class HdAvatarScreen extends Screen {
     private PlayerSkin.Model chosen;
     private String status="Drop one UV-mapped PNG to import.";
     private final Screen parent;
+    private final boolean onboarding;
     private int tab,px,py,pw,ph,rx,rw,rowHeight;
     private float angle,zoom=1;
     private boolean rotating;
-    public HdAvatarScreen(Screen parent){
-        super(Component.literal("Aincrad | Avatar"));this.parent=parent;
+    public HdAvatarScreen(Screen parent){this(parent,false);}
+    public HdAvatarScreen(Screen parent,boolean onboarding){
+        super(Component.literal("Aincrad | Avatar"));this.parent=parent;this.onboarding=onboarding;
         var c=Minecraft.getInstance();
         draft=AvatarLooks.current();
         chosen=HdAvatarSkins.size()>0?HdAvatarSkins.model():c.player==null?PlayerSkin.Model.WIDE:c.player.getSkin().model();
@@ -86,7 +88,7 @@ public final class HdAvatarScreen extends Screen {
         button("Reset 3D",margin,footer,part-2,16,false,()->update(old->AvatarAppearance.DEFAULT));
         button("Randomize",margin+part,footer,part-2,16,false,this::randomize);
         button("Cancel",margin+2*part,footer,part-2,16,false,this::onClose);
-        button("Apply 3D",margin+3*part,footer,total-3*part,16,true,this::applyDraft);
+        button(onboarding?"Continue":"Apply 3D",margin+3*part,footer,total-3*part,16,true,this::applyDraft);
     }
     private void choice(String label,String value,int y,java.util.function.IntConsumer action){
         int x=rx+5,w=rw-10,arrow=Math.min(19,w/4);
@@ -111,7 +113,8 @@ public final class HdAvatarScreen extends Screen {
             Tone.values()[r.nextInt(Tone.values().length)],old.relief()));
     }
     private void applyDraft(){
-        try{AvatarLooks.save(minecraft,draft);status="Appearance saved to this world.";onClose();}
+        try{AvatarLooks.save(minecraft,draft);status="Appearance saved to this world.";
+            if(onboarding)minecraft.setScreen(new CharacterIdentityScreen(this));else onClose();}
         catch(Exception e){status="Could not save appearance.";}
     }
     // Package-visible test hooks use the exact real draft/apply path.
@@ -162,7 +165,7 @@ public final class HdAvatarScreen extends Screen {
     private void text(GuiGraphics g,String s,int x,int y,int max,int color){AincradType.draw(g,font,s,x,y,color,max);}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         g.fill(0,0,width,height,0x98202930);
-        text(g,"AINCRAD / AVATAR",px,5,width-px*2,0xfff7fafb);
+        text(g,onboarding?"AINCRAD / NEW ADVENTURE":"AINCRAD / AVATAR",px,5,width-px*2,0xfff7fafb);
         panel(g,px,py,pw,ph);panel(g,rx,py,rw,ph);
         g.fill(px+3,py+3,px+pw-3,py+ph-3,0xffd8e3e7);
         if(minecraft!=null&&minecraft.player!=null&&ph>24){

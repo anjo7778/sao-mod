@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
-    "sao:aincrad"
+    "sao:aincrad",
+    "sao:aincrad_adventure"
   ]
 }

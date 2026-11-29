@@ -16,7 +16,7 @@ public final class CharacterIdentityScreen extends Screen {
     private Button confirm,cycle;
     private Starter starter=Starter.SWORD;
     private String typed="",status="Choose your character identity.";
-    private boolean requested,confirmed,waiting;
+    private boolean requested,confirmed,waiting,starting,eligible,claimed;
     private int waitTicks;
     public CharacterIdentityScreen(Screen parent){super(Component.literal("Aincrad | Character identity"));this.parent=parent;}
     @Override public boolean isPauseScreen(){return false;}
@@ -37,9 +37,15 @@ public final class CharacterIdentityScreen extends Screen {
         if(!requested){requested=true;ProfileNetwork.requestIdentity();}
     }
     private void setControls(){
-        if(name!=null){name.setEditable(!confirmed&&!waiting);cycle.active=!confirmed&&!waiting;confirm.active=!confirmed&&!waiting;}
+        if(name!=null){name.setEditable(!confirmed&&!waiting);cycle.active=!confirmed&&!waiting;
+            confirm.active=!waiting&&(!confirmed||eligible&&!claimed);
+            confirm.setMessage(Component.literal(confirmed?"Link Start":"Confirm identity"));}
     }
     private void confirm(){
+        if(confirmed){
+            if(!eligible||claimed)return;
+            starting=true;waiting=true;waitTicks=0;status="Entering Aincrad...";setControls();ProfileNetwork.beginAdventure();return;
+        }
         try{
             var proposed=new CharacterIdentity(name.getValue(),starter);
             ProfileNetwork.confirmIdentity(proposed);waiting=true;waitTicks=0;status="Confirming with world...";setControls();
@@ -48,12 +54,20 @@ public final class CharacterIdentityScreen extends Screen {
     @Override public void tick(){
         if(minecraft==null||!HdAvatarSkins.allowed(minecraft)){onClose();return;}
         var s=ProfileNetwork.identitySnapshot();
-        if(s!=null&&s.owner().equals(minecraft.player.getUUID())&&s.confirmed()&&!confirmed){
-            confirmed=true;waiting=false;typed=s.name();name.setValue(typed);
-            starter=Starter.byId(s.starter());cycle.setMessage(Component.literal(starter.label));
-            status="Identity saved. No items granted.";setControls();
+        if(s!=null&&s.owner().equals(minecraft.player.getUUID())){
+            eligible=s.onboarding();claimed=s.claimed();
+            if(s.confirmed()&&!confirmed){
+                confirmed=true;waiting=false;typed=s.name();name.setValue(typed);
+                starter=Starter.byId(s.starter());cycle.setMessage(Component.literal(starter.label));
+                status=eligible&&!claimed?"Identity saved. Ready to Link Start.":claimed?"Adventure already started.":"Identity saved. No items granted.";
+            }
+            if(starting&&claimed){starting=false;waiting=false; minecraft.setScreen(new LinkStartScreen());return;}
+            if(starting&&("NO_SPACE".equals(s.result())||"INELIGIBLE".equals(s.result())||"IDENTITY_REQUIRED".equals(s.result()))){
+                starting=false;waiting=false;status="NO_SPACE".equals(s.result())?"Free 4–5 inventory slots and retry.":"Return to the safe capital in survival.";
+            }
+            setControls();
         }
-        if(waiting&&++waitTicks>=100){waiting=false;status="No confirmation received; try again.";setControls();ProfileNetwork.requestIdentity();}
+        if(waiting&&++waitTicks>=100){waiting=false;starting=false;status="No confirmation received; try again.";setControls();ProfileNetwork.requestIdentity();}
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         int w=Math.min(width-24,260),x=(width-w)/2,y=Math.max(20,(height-152)/2);
@@ -61,7 +75,7 @@ public final class CharacterIdentityScreen extends Screen {
         g.fill(x-7,y-8,x+w+7,y+143,0xffedf2f3);
         g.drawString(font,"AINCRAD / CHARACTER",x,y,0xff45484b,false);
         g.drawString(font,"Character name",x,y+23,0xff45484b,false);
-        g.drawString(font,"Preferred starting weapon",x,y+60,0xff45484b,false);
+        g.drawString(font,eligible?"Starter weapon (with clothing and food)":"Preferred starting weapon",x,y+60,0xff45484b,false);
         g.drawString(font,AincradType.fit(font,status,w),x,y+98,0xff45484b,false);
         super.render(g,mx,my,partial);
     }

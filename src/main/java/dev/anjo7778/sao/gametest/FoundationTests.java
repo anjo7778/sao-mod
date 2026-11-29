@@ -18,6 +18,25 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
     @GameTest(template="empty")
+    public static void starterKitInventoryPlan(GameTestHelper helper){
+        var empty=new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
+        for(int i=0;i<36;i++)empty.add(net.minecraft.world.item.ItemStack.EMPTY);
+        var items=net.minecraft.world.item.Items.STONE;
+        empty.set(0,new net.minecraft.world.item.ItemStack(items,21));
+        for(var starter:dev.anjo7778.sao.simulation.CharacterIdentity.Starter.values()){
+            var plan=dev.anjo7778.sao.world.StarterKit.plan(empty,starter).orElseThrow();
+            helper.assertTrue(plan.get(0).is(items)&&plan.get(0).getCount()==21&&empty.get(1).isEmpty(),"Original inventory unchanged");
+            var kit=dev.anjo7778.sao.world.StarterKit.items(starter);
+            for(int i=0;i<kit.size();i++)helper.assertTrue(net.minecraft.world.item.ItemStack.matches(kit.get(i),plan.get(i+1)),"Exact kit items");
+            helper.assertTrue(plan.stream().filter(s->!s.isEmpty()).count()==kit.size()+1,"No extra items");
+        }
+        for(int i=1;i<34;i++)empty.set(i,new net.minecraft.world.item.ItemStack(items,64));
+        helper.assertTrue(dev.anjo7778.sao.world.StarterKit.plan(empty,dev.anjo7778.sao.simulation.CharacterIdentity.Starter.BOW).isEmpty(),"Insufficient slots refuse all items");
+        helper.assertTrue(empty.get(34).isEmpty()&&empty.get(35).isEmpty(),"No partial grant");
+        helper.succeed();
+    }
+
+    @GameTest(template="empty")
     public static void characterIdentityPersistence(GameTestHelper helper){
         var data=new dev.anjo7778.sao.world.CharacterIdentityData();
         var id=new java.util.UUID(78,1);var other=new java.util.UUID(78,2);

@@ -22,17 +22,23 @@ public final class FloorBiomeSource extends BiomeSource {
         Biome.CODEC.listOf().fieldOf("palette").forGetter(s->s.palette),
         Biome.CODEC.optionalFieldOf("capital").forGetter(s->s.capital),
         Codec.BOOL.optionalFieldOf("regional",false).forGetter(s->s.regional),
-        Codec.BOOL.optionalFieldOf("regional_decoration_buffer",false).forGetter(s->s.regionalDecorationBuffer)
+        Codec.BOOL.optionalFieldOf("regional_decoration_buffer",false).forGetter(s->s.regionalDecorationBuffer),
+        Codec.BOOL.optionalFieldOf("adventure_onboarding",false).forGetter(s->s.adventureOnboarding)
     ).apply(i,FloorBiomeSource::new));
-    private final boolean upper,regional,regionalDecorationBuffer;
+    private final boolean upper,regional,regionalDecorationBuffer,adventureOnboarding;
     private final List<Holder<Biome>> palette;
     private final Optional<Holder<Biome>> capital;
     public FloorBiomeSource(boolean upper,List<Holder<Biome>> palette,Optional<Holder<Biome>> capital){this(upper,palette,capital,false);}
     public FloorBiomeSource(boolean upper,List<Holder<Biome>> palette,Optional<Holder<Biome>> capital,boolean regional){this(upper,palette,capital,regional,false);}
     public FloorBiomeSource(boolean upper,List<Holder<Biome>> palette,Optional<Holder<Biome>> capital,boolean regional,boolean regionalDecorationBuffer){
+        this(upper,palette,capital,regional,regionalDecorationBuffer,false);
+    }
+    public FloorBiomeSource(boolean upper,List<Holder<Biome>> palette,Optional<Holder<Biome>> capital,boolean regional,boolean regionalDecorationBuffer,boolean adventureOnboarding){
         if(palette.size()!=FloorBiomes.Kind.values().length) throw new IllegalArgumentException("Invalid SAO biome palette size");
+        this.adventureOnboarding=adventureOnboarding&&!upper;
         this.upper=upper;this.regional=regional;this.regionalDecorationBuffer=regionalDecorationBuffer;this.palette=List.copyOf(palette);this.capital=capital;
     }
+    public boolean adventureOnboarding(){return adventureOnboarding;}
     @Override protected MapCodec<? extends BiomeSource> codec(){return CODEC;}
     @Override protected Stream<Holder<Biome>> collectPossibleBiomes(){return Stream.concat(palette.stream(),capital.stream());}
     @Override public Holder<Biome> getNoiseBiome(int x,int y,int z,Climate.Sampler sampler){

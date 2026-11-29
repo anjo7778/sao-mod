@@ -35,3 +35,6 @@ NPC projections now read saved cosmetic identity and use the existing player att
 ### F8 creation preview and identity candidate
 
 3D wardrobe modifications are now staged and previewed before Apply 3D; Cancel/Escape leaves the saved geometry unchanged. PNG import, reset and classic/slim texture selection remain explicit immediate saves, not part of the reversible 3D draft. Select Human/Beastkin then supported ancestry; randomize within the chosen race. Identity opens an optional separate confirmation panel, with a validated name and starter weapon preference. It records a real server-backed alias, not a Minecraft account rename or grant of items. Initial appearance and identity are separately saved. No mandatory reroll or new-world grant is implemented. Verify client preview, packet round trip, persistence and actual visual quality.
+
+
+The opt-in Aincrad Adventure preset now offers the wardrobe and identity flow on first entry. Continue commits the geometry draft; confirmed identity enables Link Start and a real one-time starter kit only in the new preset, subject to the server's eligibility and inventory checks. The original Aincrad preset remains unchanged. The current Link Start is a brief skippable screen, not final cinematic polish. PNG operations remain separate local saves.

@@ -1,0 +1,84 @@
+{
+  "dimensions": {
+    "minecraft:overworld": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "sao:floor_one_city_regional",
+        "biome_source": {
+          "type": "sao:floor_biomes",
+          "upper": false,
+          "palette": [
+            "minecraft:plains",
+            "minecraft:forest",
+            "minecraft:flower_forest",
+            "minecraft:windswept_hills",
+            "minecraft:taiga",
+            "minecraft:old_growth_pine_taiga",
+            "minecraft:dark_forest",
+            "minecraft:swamp",
+            "minecraft:birch_forest",
+            "minecraft:desert",
+            "minecraft:snowy_plains",
+            "minecraft:badlands",
+            "minecraft:meadow"
+          ],
+          "capital": "sao:capital",
+          "regional": true,
+          "regional_decoration_buffer": true,
+          "adventure_onboarding": true
+        }
+      }
+    },
+    "minecraft:the_nether": {
+      "type": "minecraft:the_nether",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:nether",
+        "biome_source": {
+          "type": "minecraft:multi_noise",
+          "preset": "minecraft:nether"
+        }
+      }
+    },
+    "minecraft:the_end": {
+      "type": "minecraft:the_end",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "minecraft:end",
+        "biome_source": {
+          "type": "minecraft:the_end"
+        }
+      }
+    },
+    "sao:upper_floors": {
+      "type": "minecraft:overworld",
+      "generator": {
+        "type": "minecraft:noise",
+        "settings": "sao:upper_floors_city_regional",
+        "biome_source": {
+          "type": "sao:floor_biomes",
+          "upper": true,
+          "palette": [
+            "minecraft:plains",
+            "minecraft:forest",
+            "minecraft:flower_forest",
+            "minecraft:windswept_hills",
+            "minecraft:taiga",
+            "minecraft:old_growth_pine_taiga",
+            "minecraft:dark_forest",
+            "minecraft:swamp",
+            "minecraft:birch_forest",
+            "minecraft:desert",
+            "minecraft:snowy_plains",
+            "minecraft:badlands",
+            "minecraft:meadow"
+          ],
+          "capital": "sao:capital",
+          "regional": true,
+          "regional_decoration_buffer": true
+        }
+      }
+    }
+  }
+}

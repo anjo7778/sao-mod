@@ -21,9 +21,10 @@ public final class ProfileNetwork {
     private static volatile IdentitySnapshot identitySnapshot;
     private static final Map<ServerPlayer,Long> LAST_IDENTITY=new WeakHashMap<>();
     public static IdentitySnapshot identitySnapshot(){return identitySnapshot;}
-    public static void requestIdentity(){PacketDistributor.sendToServer(new IdentityRequest(false,"",""));}
+    public static void requestIdentity(){PacketDistributor.sendToServer(new IdentityRequest(0,"",""));}
+    public static void beginAdventure(){PacketDistributor.sendToServer(new IdentityRequest(2,"",""));}
     public static void confirmIdentity(dev.anjo7778.sao.simulation.CharacterIdentity identity){
-        PacketDistributor.sendToServer(new IdentityRequest(true,identity.name(),identity.starter().id));
+        PacketDistributor.sendToServer(new IdentityRequest(1,identity.name(),identity.starter().id));
     }
     private static long actionSequence;
     public static Snapshot clientSnapshot(){return clientSnapshot;}
@@ -86,18 +87,18 @@ public final class ProfileNetwork {
         }
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    public record IdentityRequest(boolean confirm,String name,String starter) implements CustomPacketPayload{
+    public record IdentityRequest(int action,String name,String starter) implements CustomPacketPayload{
         public static final Type<IdentityRequest> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","identity_request"));
         public static final StreamCodec<RegistryFriendlyByteBuf,IdentityRequest> CODEC=StreamCodec.of(
-            (b,p)->{b.writeBoolean(p.confirm());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);},
-            b->new IdentityRequest(b.readBoolean(),b.readUtf(48),b.readUtf(64)));
+            (b,p)->{b.writeVarInt(p.action());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);},
+            b->new IdentityRequest(b.readVarInt(),b.readUtf(48),b.readUtf(64)));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    public record IdentitySnapshot(UUID owner,boolean confirmed,String name,String starter) implements CustomPacketPayload{
+    public record IdentitySnapshot(UUID owner,boolean confirmed,String name,String starter,boolean onboarding,boolean claimed,String result) implements CustomPacketPayload{
         public static final Type<IdentitySnapshot> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","identity_snapshot"));
         public static final StreamCodec<RegistryFriendlyByteBuf,IdentitySnapshot> CODEC=StreamCodec.of(
-            (b,p)->{b.writeUUID(p.owner());b.writeBoolean(p.confirmed());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);},
-            b->new IdentitySnapshot(b.readUUID(),b.readBoolean(),b.readUtf(48),b.readUtf(64)));
+            (b,p)->{b.writeUUID(p.owner());b.writeBoolean(p.confirmed());b.writeUtf(p.name(),48);b.writeUtf(p.starter(),64);b.writeBoolean(p.onboarding());b.writeBoolean(p.claimed());b.writeUtf(p.result(),32);},
+            b->new IdentitySnapshot(b.readUUID(),b.readBoolean(),b.readUtf(48),b.readUtf(64),b.readBoolean(),b.readBoolean(),b.readUtf(32)));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     private static void handleIdentity(IdentityRequest req,IPayloadContext context){
@@ -109,7 +110,8 @@ public final class ProfileNetwork {
             long now=server.overworld().getGameTime(),last=LAST_IDENTITY.getOrDefault(p,-100L);
             if(now>=last&&now-last<5)return;LAST_IDENTITY.put(p,now);
             var data=CharacterIdentityData.get(server);
-            if(req.confirm()){
+            if(req.action()<0||req.action()>2)return;
+            if(req.action()==1){
                 try{
                     var proposed=new dev.anjo7778.sao.simulation.CharacterIdentity(req.name(),
                         dev.anjo7778.sao.simulation.CharacterIdentity.Starter.byId(req.starter()));
@@ -117,13 +119,15 @@ public final class ProfileNetwork {
                 }catch(IllegalArgumentException ignored){}
             }
             var value=data.identity(p.getUUID());
+            var result=req.action()==2?StarterKit.claim(p):StarterKit.Result.READY;
             PacketDistributor.sendToPlayer(p,new IdentitySnapshot(p.getUUID(),value!=null,
-                value==null?"":value.name(),value==null?"":value.starter().id));
-            if(req.confirm()&&value!=null)push(p);
+                value==null?"":value.name(),value==null?"":value.starter().id,
+                StarterKit.eligible(p),StarterKit.claimed(p),result.name()));
+            if(req.action()==1&&value!=null)push(p);
         });
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var registrar=event.registrar("4");
+        var registrar=event.registrar("5");
         registrar.playToServer(Request.TYPE,Request.CODEC,ProfileNetwork::handleRequest);
         registrar.playToServer(IdentityRequest.TYPE,IdentityRequest.CODEC,ProfileNetwork::handleIdentity);
         registrar.playToClient(IdentitySnapshot.TYPE,IdentitySnapshot.CODEC,(payload,context)->context.enqueueWork(()->identitySnapshot=payload));

@@ -15,6 +15,9 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class HdAvatarControls {
     private static final KeyMapping KEY=new KeyMapping("key.sao.avatar",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F8,"key.categories.sao");
+    private static net.minecraft.client.multiplayer.ClientLevel onboardingLevel;
+    private static boolean offered;
+    private static int poll;
     @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class Keys{
         @SubscribeEvent public static void register(RegisterKeyMappingsEvent event){event.register(KEY);}
@@ -23,6 +26,15 @@ public final class HdAvatarControls {
         var c=Minecraft.getInstance();
         HdAvatarSkins.sync(c);
         AvatarLooks.sync(c);
+        if(c.level!=onboardingLevel){onboardingLevel=c.level;offered=false;poll=0;}
+        if(HdAvatarSkins.allowed(c)){
+            var snapshot=dev.anjo7778.sao.network.ProfileNetwork.identitySnapshot();
+            if((snapshot==null||!snapshot.owner().equals(c.player.getUUID()))&&++poll%40==1)
+                dev.anjo7778.sao.network.ProfileNetwork.requestIdentity();
+            if(!offered&&snapshot!=null&&snapshot.owner().equals(c.player.getUUID())&&snapshot.onboarding()&&!snapshot.claimed()&&c.screen==null){
+                offered=true;c.setScreen(new HdAvatarScreen(null,true));
+            }
+        }
         while(KEY.consumeClick()){
             if(c.screen!=null||c.player==null)continue;
             long id=LocalTestCapture.action("avatar",KEY.getName());

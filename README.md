@@ -212,3 +212,6 @@ The Stage 1B NPC avatar candidate persists built-in cosmetic choices by roster U
 
 
 The F8 wardrobe now previews 3D choices until Apply 3D; Cancel discards those choices. PNG operations still save immediately. The optional Identity tab confirms an RPG display name and preferred starter weapon in the world; it grants no equipment and changes no account name. First-entry onboarding and a safely persisted initial equipment grant are still pending.
+
+
+For the candidate first-entry flow, select **Aincrad Adventure (Character Creation)** as the world preset when creating a new survival world. Existing Aincrad worlds do not automatically enter onboarding or receive a starter kit. After appearance and identity confirmation, Link Start requests one real server-validated kit. Reopen F8 / Identity to resume if dismissed. First-entry runtime/visual/restart acceptance remains pending.
