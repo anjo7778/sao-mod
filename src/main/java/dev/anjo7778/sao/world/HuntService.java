@@ -184,6 +184,7 @@ public final class HuntService {
         if(!survey(t)||!arena(level,npc.originFloor(),t,npc)||!arena(level,npc.originFloor(),t,mob)
             ||epoch(level)-t.since()>=HuntContract.WINDOW_EPOCHS)return;
         if(NpcPopulationData.get(level.getServer()).finishHunt(npc.originFloor(),npc.getUUID(),t.since(),mob.getUUID())){
+            NpcGearLoot.mark(mob,npc,java.util.List.of(npc.getUUID()));
             npc.getNavigation().stop();
             RpgEvents.npcHunt(level,npc.boundProfile(),mob,event.getSource().getDirectEntity());
         }
