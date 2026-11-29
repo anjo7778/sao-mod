@@ -84,6 +84,12 @@ neoForge {
             systemProperty 'sao.supplyProbe', 'true'
         }
 
+        partyReconProbe {
+            client()
+            gameDirectory = project.file('run-party-recon')
+            systemProperty 'sao.partyReconProbe', 'true'
+        }
+
         swordComboProbe {
             client()
             gameDirectory = project.file('run-sword-combo')
@@ -632,3 +638,6 @@ tasks.register('verifyPartyRecon', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.PartyReconChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyPartyRecon') }
+
+
+tasks.named('jar') { exclude('**/PartyReconProbe*.class') }

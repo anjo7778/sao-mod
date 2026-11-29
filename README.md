@@ -242,3 +242,6 @@ Stage 1B integrated baseline v0.2.77 passed build 508, with physical G502 motion
 
 
 v0.2.79 candidate adds autonomous party reconnaissance: shared gate rendezvous, spaced destinations, actual live-member arrival barriers, supply-funded departure, scouting/return, retreat, and persistent fully observed versus abstract group knowledge. Existing solo routines remain available, with no fabricated group combat rewards or item production. /sao parties <floor> shows group missions. Actual live group travel and extended simulation acceptance pending.
+
+
+A dedicated physical party reconnaissance probe now requires two actual CityNpc members to rally, walk through an existing gate, survey and return with one genuine observed completion and five real client screenshots. Only the initial party/rally is a controlled fixture. The normal live coordinator owns all subsequent movement and costs. Verification pending.
