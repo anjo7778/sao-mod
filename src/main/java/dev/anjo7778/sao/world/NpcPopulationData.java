@@ -32,6 +32,8 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,Integer> lootedGear=new HashMap<>();
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
+    private final Map<UUID,Integer> resalePayments=new HashMap<>();
+    private final Map<UUID,Long> lastResaleEpoch=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
     private final NpcPartyBook parties=new NpcPartyBook();
     private final Map<UUID,PartyRecon.Mission> partyRecons=new HashMap<>();
@@ -226,7 +228,44 @@ public final class NpcPopulationData extends SavedData {
     private long gearAcquisitions(Profile p){return (long)wallet(p).goodsOrders()+lootedGear.getOrDefault(p.id(),0);}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
-    public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id);}
+    public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id)-resalePayments.getOrDefault(id,0);}
+    record ResaleItem(String bag,int index,ItemStack stack){}
+    private List<ItemStack> resaleBag(UUID id,String bag){
+        return switch(bag){case "extra"->extraGear.get(id);case "armor"->spareArmor.get(id);case "blade"->spareBlades.get(id);default->null;};
+    }
+    ResaleItem resaleCandidate(Profile p,long epoch){
+        if(p.occupation()!=Occupation.ADVENTURER||lastResaleEpoch.getOrDefault(p.id(),-1L)>=epoch)return null;
+        var id=p.id();int balance=wallet(p).col();
+        if(balance>NpcEquipmentChoice.reserve(p.ambition())+24
+            &&extraGear.getOrDefault(id,List.of()).size()<MAX_EXTRA_GEAR-2
+            &&spareArmor.getOrDefault(id,List.of()).size()<MAX_SPARE_ARMOR-1
+            &&spareBlades.getOrDefault(id,List.of()).size()<MAX_SPARE_BLADES)return null;
+        for(String kind:List.of("extra","armor","blade")){
+            var bag=resaleBag(id,kind);if(bag==null||bag.isEmpty())continue;
+            if(kind.equals("blade")&&bag.size()==1)continue;
+            int best=-1;
+            for(int i=0;i<bag.size();i++){
+                var item=bag.get(i);
+                if(NpcGearRules.resalePrice(item)<=0)continue;
+                if(best<0||NpcGearRules.resalePrice(item)<NpcGearRules.resalePrice(bag.get(best)))best=i;
+            }
+            if(best>=0)return new ResaleItem(kind,best,bag.get(best).copy());
+        }
+        return null;
+    }
+    boolean settleResale(long floor,UUID seller,UUID smith,ResaleItem expected,int price,long time,long epoch){
+        var a=state(floor,seller);var b=state(floor,smith);
+        if(a==null||b==null||seller.equals(smith)||a.profile().occupation()!=Occupation.ADVENTURER
+            ||b.profile().occupation()!=Occupation.BLACKSMITH||NpcRoutine.resting(a.profile(),time)
+            ||NpcDailyPlan.at(b,time).activity()!=NpcDailyPlan.Activity.WORK||lastResaleEpoch.getOrDefault(seller,-1L)>=epoch
+            ||expected==null||price!=NpcGearRules.resalePrice(expected.stack()))return false;
+        var bag=resaleBag(seller,expected.bag());
+        if(bag==null||expected.index()<0||expected.index()>=bag.size()||!ItemStack.matches(bag.get(expected.index()),expected.stack()))return false;
+        var paid=AdventurerMarket.creditResale(wallet(a.profile()),price,supplierBudget(smith));
+        if(paid==null)return false;
+        bag.remove(expected.index());wallets.put(seller,paid);
+        resalePayments.merge(smith,price,Integer::sum);lastResaleEpoch.put(seller,epoch);setDirty();return true;
+    }
     /** Finish one actual barrel transfer on the server thread. Replays with old cargo are rejected.
      * Only real equipment-sale receipts fund payments; no treasury withdrawal or free currency. */
     boolean settleDelivery(NpcSupplyData supplies,long floor,UUID buyer,NpcSupplyData.Cargo cargo){
@@ -519,7 +558,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15&&schema!=16)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15&&schema!=16&&schema!=17)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -601,13 +640,16 @@ public final class NpcPopulationData extends SavedData {
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
         long received=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::materialEarned).sum();
         if(paid!=received)throw new IllegalArgumentException("Unbalanced material trade ledger");
+        long resalePaid=d.resalePayments.values().stream().mapToLong(Integer::longValue).sum();
+        long resaleReceived=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::resaleEarned).sum();
+        if(resalePaid!=resaleReceived)throw new IllegalArgumentException("Unbalanced resale ledger");
         long groupPaid=d.treasuries.values().stream().mapToLong(t->(long)t.partyCommissions()*HuntContract.REWARD).sum();
         long groupReceived=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::partyEarned).sum();
         if(groupPaid!=groupReceived)throw new IllegalArgumentException("Unbalanced party bounty ledger");
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",16);ListTag capitals=new ListTag();
+        root.putInt("schema",17);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -668,7 +710,7 @@ public final class NpcPopulationData extends SavedData {
         var wallet=wallets.get(p.id());
         if(wallet!=null){
             var w=new CompoundTag();w.putInt("supply",wallet.supplyOrders());w.putInt("repair",wallet.repairOrders());
-            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());w.putInt("partyEarned",wallet.partyEarned());b.put("wallet",w);
+            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());w.putInt("partyEarned",wallet.partyEarned());w.putInt("resaleEarned",wallet.resaleEarned());b.put("wallet",w);
         }
         var hunt=hunts.get(p.id());
         if(hunt!=null){
@@ -682,6 +724,8 @@ public final class NpcPopulationData extends SavedData {
         var extra=extraGear.get(p.id());if(extra!=null&&!extra.isEmpty()){var list=new ListTag();for(var gear:extra)list.add(gear.save(registries));b.put("extraGear",list);}
         int loot=lootedGear.getOrDefault(p.id(),0);if(loot>0)b.putInt("lootedGear",loot);
         int receipts=goodsReceipts(p.id());if(receipts>0)b.putInt("goodsReceipts",receipts);
+        int resalePaid=resalePayments.getOrDefault(p.id(),0);if(resalePaid>0)b.putInt("resalePayments",resalePaid);
+        if(lastResaleEpoch.containsKey(p.id()))b.putLong("lastResaleEpoch",lastResaleEpoch.get(p.id()));
         int supplierPaid=supplierPayments(p.id());if(supplierPaid>0)b.putInt("supplierPayments",supplierPaid);
         var shop=shops.get(p.id());if(shop!=null){b.putInt("sold",shop.sold());b.putInt("restocked",shop.restocked());}
         return b;
@@ -690,7 +734,7 @@ public final class NpcPopulationData extends SavedData {
         if(b.contains("wallet",Tag.TAG_COMPOUND)){
             if(p.occupation()!=Occupation.ADVENTURER)throw new IllegalArgumentException("Wallet role mismatch");
             var w=b.getCompound("wallet");
-            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned")));
+            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned"),w.getInt("resaleEarned")));
         }
         if(b.contains("lootedGear",Tag.TAG_INT)){
             int count=b.getInt("lootedGear");
@@ -751,6 +795,16 @@ public final class NpcPopulationData extends SavedData {
             int paid=b.getInt("supplierPayments");
             if(p.occupation()!=Occupation.BLACKSMITH||paid<0||paid>goodsReceipts(p.id()))throw new IllegalArgumentException("Invalid supplier payments");
             if(paid>0)supplierPayments.put(p.id(),paid);
+        }
+        if(b.contains("resalePayments",Tag.TAG_INT)){
+            int amount=b.getInt("resalePayments");
+            if(p.occupation()!=Occupation.BLACKSMITH||amount<=0||amount>goodsReceipts(p.id())-supplierPayments(p.id()))throw new IllegalArgumentException("Invalid resale payout");
+            resalePayments.put(p.id(),amount);
+        }
+        if(b.contains("lastResaleEpoch",Tag.TAG_LONG)){
+            long epoch=b.getLong("lastResaleEpoch");
+            if(p.occupation()!=Occupation.ADVENTURER||epoch<0||wallet(p).resaleEarned()<=0)throw new IllegalArgumentException("Invalid resale epoch");
+            lastResaleEpoch.put(p.id(),epoch);
         }
         if(b.contains("hunt",Tag.TAG_COMPOUND)){
             if(!HuntContract.supported(p))throw new IllegalArgumentException("Invalid hunt profile");
