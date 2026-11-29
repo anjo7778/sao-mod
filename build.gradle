@@ -182,12 +182,11 @@ configurations {
 dependencies {
     compileOnly('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
     avalonReference('curse.maven:epic-fight-avalon-1268823:7420442')
-    // Optional development launch only. Never publish Avalon as a
-    // dependency until compatibility with pinned Epic Fight is accepted.
+    // Uploaded Avalon 21.12.6.2 references seven absent classes in the
+    // pinned Epic Fight 21.17.3.1 binary. Keep static inspection available;
+    // do not let a legacy optional flag install an incompatible runtime.
     if (providers.gradleProperty('avalonIntegration').map { it.toBoolean() }.getOrElse(false)) {
-        if (!providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false))
-            throw new GradleException('Avalon integration requires -PepicFightIntegration=true')
-        localRuntime('curse.maven:epic-fight-avalon-1268823:7420442') { transitive = false }
+        throw new GradleException('Avalon 21.12.6.2 is incompatible with the pinned Epic Fight 21.17.3.1 API; use stageAvalonReference for static inspection')
     }
     if (providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false)) {
         localRuntime('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }

@@ -424,11 +424,24 @@ public final class EpicFightSkillBridge {
             Vec3 v=p.getDeltaMovement();
             // Do not erase unrelated knockback or a new traversal action.
             double magnitude=v.horizontalDistance();
-            if(p.serverLevel()==a.level&&p.onGround()&&magnitude>0
-                &&magnitude<=SaoSwordMotion.MAX_SPEED+.03
+            // A ServerPlayer may already report zero horizontal velocity
+            // while the client still retains our last motion packet. Send
+            // the explicit stop in that case too. Preserve unrelated faster
+            // or differently directed motion rather than resetting it.
+            boolean ownedOrZero=magnitude<.001||
+                (magnitude<=SaoSwordMotion.MAX_SPEED+.03
                 &&(v.x*a.stepVelocity.x+v.z*a.stepVelocity.z)>
-                    magnitude*a.stepVelocity.horizontalDistance()*.9){
-                p.setDeltaMovement(0,v.y,0);p.hurtMarked=true;
+                    magnitude*a.stepVelocity.horizontalDistance()*.9);
+            if(p.serverLevel()==a.level&&p.onGround()&&ownedOrZero){
+                p.setDeltaMovement(0,v.y,0);
+                p.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(p));
+                p.hurtMarked=true;
+            }
+            if(a.stepOrigin!=null&&p.serverLevel()==a.level){
+                Vec3 observed=p.position().subtract(a.stepOrigin);
+                com.mojang.logging.LogUtils.getLogger().debug(
+                    "SAO_STEP_STOP skill={} strike={} planned={} observed={} stopSent={}",
+                    a.skill,a.strike()+1,a.stepBudget,observed,ownedOrZero&&p.onGround());
             }
         }
         a.stepVelocity=null;a.stepOrigin=null;a.stepDirection=null;a.stepBudget=0;a.stepTicks=0;
