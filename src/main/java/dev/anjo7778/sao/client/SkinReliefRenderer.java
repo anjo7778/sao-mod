@@ -166,7 +166,7 @@ public final class SkinReliefRenderer {
         var cache=NPC_NATIVE.computeIfAbsent(prepared,k->new WeakHashMap<>());
         // Compact solid seams on nearby custom NPC textures; distant NPCs
         // retain the ordinary skin and never allocate new GPU textures.
-        renderNative(actor,part,model,pose,buffers,light,prepared,entry.texture(),relief==Relief.NORMAL?Relief.CONNECTED:relief,false,cache,true);
+        renderNative(actor,part,model,pose,buffers,light,prepared,actor instanceof dev.anjo7778.sao.entity.CityNpc npcActor?NpcFaceTextures.texture(npcActor,entry):entry.texture(),relief==Relief.NORMAL?Relief.CONNECTED:relief,false,cache,true);
     }
     private static void renderNative(LivingEntity actor,Part part,ModelPart model,PoseStack pose,MultiBufferSource buffers,int light,
             Prepared prepared,ResourceLocation texture,Relief style,boolean high,Map<ModelPart,NativeSurface> cache,boolean npc){

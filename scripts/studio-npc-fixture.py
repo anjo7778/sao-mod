@@ -24,8 +24,9 @@ def data(b):return "data:image/png;base64,"+base64.b64encode(b).decode()
 skin=png(128,pixel)
 normal=png(64,lambda x,y:(186,128,237,255))
 project=json.dumps({"schema":"hd-skin-studio","version":2,"mode":"cinematic","sourcePNG":data(skin),"normalPNG":data(normal),
+    "eyeCalibration":{"boxes":[[.125,.5,.25,.25],[.625,.5,.25,.25]],"tones":[[.25,.85],[.75,.85]]},
     "settings":{"body":"slim","layers":True,"relief":True,"connectedLayers":True,"depth":".35","bodyContour":True,"chestProjection":".35",
-    "faceOn":False,"hairStyle":"long","hairAuto":True,"pbr":True,"normalStrength":".65","cape":True,"wind":".4"}})
+    "faceOn":True,"blink":True,"eyeMode":"painted","eyeLayer":"base","gradeOn":True,"contrast":"1.05","hairStyle":"long","hairAuto":True,"pbr":True,"normalStrength":".65","cape":True,"wind":".4"}})
 target=Path(sys.argv[1]);target.parent.mkdir(parents=True,exist_ok=True)
 with zipfile.ZipFile(target,"w",compression=zipfile.ZIP_DEFLATED) as z:
     z.writestr("pack.mcmeta",json.dumps({"pack":{"pack_format":34,"description":"Disposable SAO Studio NPC acceptance fixture"}}))

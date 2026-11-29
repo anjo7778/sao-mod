@@ -120,6 +120,12 @@ public final class AvatarProfileChecks {
         require(!advancedMotion.withPaletteHair().sampleHair()&&!advancedMotion.toggle().hairPhysics());
         var crown=new int[64*64];for(int y=0;y<8;y++)for(int x=8;x<16;x++)crown[y*64+x]=0xff2458a8;
         require(new StudioMaterial.Atlas(64,crown).hairColor()==0xa85824);
+        var blinkActor=new UUID(18,210);int period=StudioBlinkClock.period(blinkActor),opened=0,halfTicks=0,closedTicks=0;
+        for(int tick=-period;tick<0;tick++)switch(StudioBlinkClock.phase(blinkActor,tick)){
+            case OPEN->opened++;case HALF->halfTicks++;case CLOSED->closedTicks++;
+        }
+        require(opened==period-3&&halfTicks==2&&closedTicks==1);
+        require(StudioBlinkClock.phase(blinkActor,Integer.MIN_VALUE)!=null&&StudioBlinkClock.phase(blinkActor,Integer.MAX_VALUE)!=null);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

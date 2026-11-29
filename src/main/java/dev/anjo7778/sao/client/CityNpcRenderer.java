@@ -23,9 +23,12 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerModel<CityNpc>> {
     private static java.util.UUID watchedCosmetic;
-    private static long watchedFrames;
+    private static long watchedFrames,watchedOpen,watchedHalf,watchedClosed;
+    static long watchedOpen(){return watchedOpen;}
+    static long watchedHalf(){return watchedHalf;}
+    static long watchedClosed(){return watchedClosed;}
     private final PlayerModel<CityNpc> wide,slim;
-    static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;}
+    static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;watchedOpen=watchedHalf=watchedClosed=0;}
     static long watchedFrames(){return watchedFrames;}
     public CityNpcRenderer(EntityRendererProvider.Context c){
         super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
@@ -80,7 +83,15 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
         }
     }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){
-        var custom=NpcSkinCatalog.skin(npc.getUUID());if(custom!=null)return custom;
+        var entry=NpcSkinCatalog.entry(npc.getUUID());
+        if(entry!=null){
+            var selected=NpcFaceTextures.texture(npc,entry);
+            if(watchedCosmetic!=null&&watchedCosmetic.equals(npc.getUUID())){
+                var phase=NpcFaceTextures.observed(npc,selected);
+                if(phase!=null)switch(phase){case OPEN->watchedOpen++;case HALF->watchedHalf++;case CLOSED->watchedClosed++;}
+            }
+            return selected;
+        }
         var texture=DefaultPlayerSkin.get(npc.getUUID()).texture();
         return ResourceLocation.fromNamespaceAndPath(texture.getNamespace(),texture.getPath().replace("/slim/","/wide/"));
     }
