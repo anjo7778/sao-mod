@@ -49,6 +49,7 @@ public final class BoarSpawns {
             if(boar==null)return null;
             boar.moveTo(x+.5,pos.getY(),z+.5,p.getRandom().nextFloat()*360,0);
             if(!level.noCollision(boar))continue;
+            NamedGearRewards.promote(level,boar);
             if(level.addFreshEntity(boar))return boar;
         }
         return null;
