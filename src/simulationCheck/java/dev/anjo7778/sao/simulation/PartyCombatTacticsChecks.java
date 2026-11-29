@@ -19,6 +19,12 @@ public final class PartyCombatTacticsChecks{
                 require(Math.abs(Math.hypot(a.x(),a.z())-1.85)<.0001,"No increased attack reach");
             }
         }
+        for(int n=2;n<=4;n++)for(int i=0;i<n;i++){
+            var offsets=PartyCombatTactics.candidates(i,n,0,-1);
+            require(offsets.size()==15&&offsets.getFirst().equals(PartyCombatTactics.flank(i,n,0,-1)),"Prefer assigned lane");
+            require(offsets.stream().allMatch(o->Math.hypot(o.x(),o.z())<2.8),"Candidate offsets never extend reach");
+            require(offsets.stream().distinct().count()==15,"Explore distinct angular alternatives");
+        }
         require(PartyCombatTactics.needsCover(40)&&!PartyCombatTactics.needsCover(34)
             &&PartyCombatTactics.canCover(75)&&!PartyCombatTactics.canCover(55),"Wounded cover distinct from critical retreat");
         System.out.println("SAO_PARTY_TACTICS_PASS separate lanes, fair openings, bounded timeout and wounded cover");

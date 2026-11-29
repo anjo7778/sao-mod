@@ -251,3 +251,6 @@ v0.2.80 candidate adds real shared quarry melee contracts for fully represented 
 
 
 v0.2.81 candidate improves shared-quarry melee tactics with separate approach lanes, rotating real attack openings, and a wounded-member fallback behind a healthy companion. Existing combat validation and real retreat remain authoritative; physical cooperative combat/retreat are not yet accepted. The earlier v0.2.80 full regression build is green; dedicated combat tests need this retest.
+
+
+v0.2.82 candidate improves group combat on real uneven terrain with reachable, cached approach positions, uninterrupted combat gaze, and a legal in-range fallback. v0.2.81 full integration and wounded-member retreat passed; both-member cooperative damage still needs the dedicated retest. Actual hit and movement checks remain intact.

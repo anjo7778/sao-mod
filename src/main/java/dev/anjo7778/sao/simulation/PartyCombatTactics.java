@@ -3,7 +3,7 @@ package dev.anjo7778.sao.simulation;
 /** Cooperative melee openings and positions. Never applies damage, extends
  * reach, changes invulnerability or refunds costs. */
 public final class PartyCombatTactics {
-    public static final int RECOVER_TICKS=12,TURN_TICKS=60;
+    public static final int RECOVER_TICKS=12,TURN_TICKS=100;
     public static final int COVER_HEALTH=55,PROTECTOR_HEALTH=65;
     public record Turn(int member,long readyAt,long expiresAt){
         public Turn{
@@ -29,6 +29,18 @@ public final class PartyCombatTactics {
     public static boolean needsCover(int health){return health>=35&&health<=COVER_HEALTH;}
     public static boolean canCover(int health){return health>=PROTECTOR_HEALTH;}
     /** Fan out along the approach side, with direction toward town. */
+    public static java.util.List<Offset> candidates(int slot,int count,double dx,double dz){
+        Offset base=flank(slot,count,dx,dz);
+        var out=new java.util.ArrayList<Offset>();
+        // Prefer the assigned sector; small angular variations try other
+        // blocks instead of rounding three radii onto the same column.
+        for(double shift:new double[]{0,-18,18,-36,36})for(double scale:new double[]{1,.8,1.18}){
+            double a=Math.toRadians(shift);
+            out.add(new Offset((base.x()*Math.cos(a)-base.z()*Math.sin(a))*scale,
+                (base.z()*Math.cos(a)+base.x()*Math.sin(a))*scale));
+        }
+        return java.util.List.copyOf(out);
+    }
     public static Offset flank(int slot,int count,double dx,double dz){
         if(count<2||count>NpcPartyBook.CAPACITY||slot<0||slot>=count)throw new IllegalArgumentException("Formation slot");
         double n=Math.hypot(dx,dz);if(!Double.isFinite(n)||n<.001)throw new IllegalArgumentException("Formation direction");

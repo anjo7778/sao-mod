@@ -116,10 +116,22 @@ public final class CityNpc extends PathfinderMob {
         entityData.set(DISPLAY_ROLE,profile.occupation().ordinal());
         entityData.set(DISPLAY_LEVEL,(int)Math.min(Integer.MAX_VALUE,level));
     }
+    private long partyFocusUntil=-1;
+    private boolean partyFocus(){return level().getGameTime()<partyFocusUntil;}
+    public void focusPartyCombat(Mob quarry){
+        partyFocusUntil=level().getGameTime()+4;
+        getLookControl().setLookAt(quarry,45,45);
+    }
     @Override protected void registerGoals(){
         goalSelector.addGoal(0,new FloatGoal(this));
-        goalSelector.addGoal(5,new LookAtPlayerGoal(this,Player.class,8));
-        goalSelector.addGoal(6,new RandomLookAroundGoal(this));
+        goalSelector.addGoal(5,new LookAtPlayerGoal(this,Player.class,8){
+            @Override public boolean canUse(){return !partyFocus()&&super.canUse();}
+            @Override public boolean canContinueToUse(){return !partyFocus()&&super.canContinueToUse();}
+        });
+        goalSelector.addGoal(6,new RandomLookAroundGoal(this){
+            @Override public boolean canUse(){return !partyFocus()&&super.canUse();}
+            @Override public boolean canContinueToUse(){return !partyFocus()&&super.canContinueToUse();}
+        });
     }
     public void bind(State state){
         if(profile!=null)throw new IllegalStateException("Already bound");

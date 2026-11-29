@@ -443,12 +443,12 @@ public final class SwordCombat {
     }
     /** Called by the existing actual NPC quarry controller, not a second source of damage. */
     public static void npcStrike(CityNpc npc,ServerLevel level,Mob victim,HuntStyle style,NpcPopulationData pop){
-        npcStrike(npc,level,victim,style,pop,true,null,false);
+        npcStrike(npc,level,victim,style,pop,true,null,false,false);
     }
     /** Tactics delay new attacks only; already paid actions retain the
      * original clock, hit validation, timing and stamina costs. */
     public static void npcStrike(CityNpc npc,ServerLevel level,Mob victim,HuntStyle style,NpcPopulationData pop,
-                                 boolean mayStart,Vec3 formation,boolean group){
+                                 boolean mayStart,Vec3 formation,boolean group,boolean withdrawing){
         var s=session(npc);advance(s,npc,level);
         long time=now(level);
         if(s.target!=null&&s.clock.claimHit(time)){
@@ -467,7 +467,12 @@ public final class SwordCombat {
                     if(victim.isAlive()&&victim.getTarget()==null)victim.setTarget(npc);
                 }
                 confirm(s,npc,victim,level,before);
-            }else s.clock.confirmHit(time,false);
+            }else{
+                s.clock.confirmHit(time,false);
+                if(group&&Boolean.getBoolean("sao.partyCombatProbe"))com.mojang.logging.LogUtils.getLogger().info(
+                    "SAO_GROUP_STRIKE_MISSED actor={} distance={} facing={} los={} equipment={}",npc.getUUID(),
+                    npc.distanceTo(victim),facing(npc,victim,.20),npc.hasLineOfSight(victim),s.same(npc,level));
+            }
             s.capture(npc,level);
             if(s.clock.phase()!=Phase.WINDUP)s.target=null;
             return;
@@ -475,15 +480,24 @@ public final class SwordCombat {
         if(s.clock.phase()==Phase.WINDUP||s.clock.phase()==Phase.GUARD||s.clock.phase()==Phase.DODGE){
             npc.getNavigation().stop();return;
         }
-        if(group&&formation!=null&&npc.position().distanceToSqr(formation)>1.0){
-            if(npc.tickCount%10==0)npc.getNavigation().moveTo(formation.x,formation.y,formation.z,style.speed);
-            return;
+        boolean inReach=npc.distanceToSqr(victim)<=REACH*REACH&&npc.hasLineOfSight(victim);
+        // A legal live attack point wins over a theoretical formation point.
+        // When waiting for a companion, still move toward the assigned lane.
+        // Wounded members always withdraw, never use this fallback to attack.
+        if(group&&formation!=null&&npc.position().distanceToSqr(formation)>1.0&&(withdrawing||!mayStart||!inReach)){
+            moveGroupApproach(npc,formation,style.speed);return;
+        }
+        if(withdrawing){npc.getNavigation().stop();return;}
+        if(group&&inReach&&!target(npc,victim,level)){
+            // Stop and allow real LookControl to align the head, rather than
+            // issuing a new path toward the target on each facing failure.
+            npc.getNavigation().stop();return;
         }
         if(!target(npc,victim,level)){
             if(!group&&s.clock.phase()==Phase.IDLE&&npc.tickCount%12==0&&s.clock.stamina()>=45
                 &&Skill.SONIC_LEAP.unlocked(mastery(npc,level))&&begin(s,npc,victim,level,Skill.SONIC_LEAP))return;
             if(npc.tickCount%10==0){
-                if(formation!=null)npc.getNavigation().moveTo(formation.x,formation.y,formation.z,style.speed);
+                if(group&&formation!=null)moveGroupApproach(npc,formation,style.speed);
                 else npc.getNavigation().moveTo(victim,style.speed);
             }
             return;
@@ -507,6 +521,14 @@ public final class SwordCombat {
             Skill chosen=choices.isEmpty()?null:choices.get(Math.floorMod(npc.getUUID().hashCode()+npc.tickCount/12,choices.size()));
             if(!skill||chosen==null||!begin(s,npc,victim,level,chosen))begin(s,npc,victim,level,null);
         }
+    }
+    private static void moveGroupApproach(CityNpc npc,Vec3 formation,double speed){
+        if(npc.tickCount%10!=0)return;
+        var nav=npc.getNavigation();var goal=BlockPos.containing(formation);
+        var existing=nav.getPath();
+        if(existing!=null&&!nav.isDone()&&existing.getTarget().equals(goal))return;
+        var path=nav.createPath(goal,0);
+        if(path!=null&&path.canReach())nav.moveTo(path,speed);
     }
     /** Restore stamina during ordinary represented NPC rest, not only while in combat. */
     public static void npcTick(EntityTickEvent.Post event){
