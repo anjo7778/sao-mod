@@ -1,7 +1,7 @@
 name: Stage 2 Physical Party Combat
 on:
   push:
-    branches: ['stage2/party-combat-client']
+    branches: ['stage2/party-combat-client', 'stage2/party-rewards']
   workflow_dispatch:
 permissions:
   contents: read

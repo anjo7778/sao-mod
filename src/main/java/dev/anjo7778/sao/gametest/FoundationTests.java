@@ -18,6 +18,44 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
     @GameTest(template="empty")
+    public static void sharedPartyBountyPersistence(GameTestHelper helper){
+        var data=new dev.anjo7778.sao.world.NpcPopulationData();
+        data.discover(1,42L);
+        var eligible=data.roster(1).stream().filter(s->dev.anjo7778.sao.simulation.HuntContract.melee(s.profile())
+            &&s.profile().personality().sociability()>=60&&s.profile().personality().sociability()+s.profile().personality().loyalty()/3>=65).toList();
+        helper.assertTrue(eligible.size()>=2,"Two willing melee fixtures");
+        var a=eligible.get(0).profile().id();var b=eligible.get(1).profile().id();
+        var needs=new dev.anjo7778.sao.simulation.AdventurerMind.Needs(100,100,100,0,0);
+        data.updateNeeds(1,a,needs);data.updateNeeds(1,b,needs);
+        for(int day=1;day<=16&&data.party(a)==null;day++)data.converse(1,a,b,day);
+        var group=data.party(a);helper.assertTrue(group!=null,"Persistent party formed");
+        var gate=dev.anjo7778.sao.simulation.ScoutingTrip.Gate.SOUTH;
+        data.advancePartyRecon(group,100,gate,true,false,false,true);
+        data.advancePartyRecon(group,101,gate,true,true,false,true);
+        data.advancePartyRecon(group,102,gate,true,true,false,true);
+        var quarry=new java.util.UUID(123,456);
+        helper.assertTrue(data.openPartyHunt(group,quarry,102),"Controlled ledger fixture");
+        helper.assertTrue(data.recordPartyHit(a,quarry),"First actual-contribution ledger entry");
+        helper.assertTrue(!data.recordPartyHit(a,quarry),"Distinct contributions");
+        var before=data.treasury(1);
+        helper.assertTrue(data.finishPartyHunt(b,quarry),"Exactly one closed bounty transaction");
+        helper.assertTrue(!data.finishPartyHunt(b,quarry),"Duplicate closure rejected");
+        helper.assertTrue(data.wallet(data.state(1,a).profile()).partyEarned()==5&&data.wallet(data.state(1,b).profile()).partyEarned()==5,
+            "One 10 Col bounty split 5/5");
+        helper.assertTrue(data.treasury(1).col()==before.col()-10&&data.treasury(1).partyCommissions()==before.partyCommissions()+1,
+            "Conserved finite treasury");
+        helper.assertTrue(data.wallet(data.state(1,a).profile()).huntKills()==0,"No false solo kill credit");
+        var regs=helper.getLevel().registryAccess();var saved=data.save(new CompoundTag(),regs);
+        var restored=dev.anjo7778.sao.world.NpcPopulationData.load(saved,regs);
+        helper.assertTrue(restored.partyHunt(a).paidCol()==10&&restored.wallet(restored.state(1,a).profile()).partyEarned()==5
+            &&!restored.finishPartyHunt(b,quarry),"Paid receipt and replay protection survive load");
+        var bad=saved.copy();var city=bad.getList("capitals",net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+        city.getCompound("treasury").putInt("partyCommissions",0);
+        boolean rejected=false;try{dev.anjo7778.sao.world.NpcPopulationData.load(bad,regs);}catch(IllegalArgumentException expected){rejected=true;}
+        helper.assertTrue(rejected,"Unfunded altered group balance rejected");
+        helper.succeed();
+    }
+    @GameTest(template="empty")
     public static void autonomousPartyPersistence(GameTestHelper helper){
         var data=new dev.anjo7778.sao.world.NpcPopulationData();
         helper.assertTrue(data.discover(1,42L),"Discovered capital");

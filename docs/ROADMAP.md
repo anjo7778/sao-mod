@@ -194,3 +194,6 @@ Stage 1B physical input acceptance decision (owner, 2026-11-29): the actual G502
 ### Stage 1B transition accepted (2026-11-29)
 
 The final integrated run 46229594470 published v0.2.77 from 10a4a76. Physical G502 input manually accepted by owner; actual input-adapter selection/release/paid hit and all other required runtime gates passed. Real captures reviewed. Continue Stage 2 autonomous adventurers rather than reopening every future foundation task. First resumed slice: reciprocal voluntary parties, persistent local membership and leader, social choice and read-only inspection, then actual group planning/rendezvous/expeditions with resource accounting. Keep solo path and continuing regression/visual quality gates. See STAGE_1.md and STAGE_2.md for evidence and remaining limits.
+
+
+Phase 2 priority adjustment (2026-11-29): after the current funded party bounty slice, implement and visually verify a curated actual Minecraft NPC skin library and stable role/identity assignment using local credited assets, not live web/account downloads. Retain the 8K player path and separate bounded NPC texture budget. Continue mixed-class combat and guilds after this appearance slice. See HD_AVATARS.md.

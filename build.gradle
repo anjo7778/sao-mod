@@ -661,3 +661,12 @@ tasks.register('verifyPartyCombatTactics', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.PartyCombatTacticsChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyPartyCombatTactics') }
+
+
+tasks.register('verifyPartyCommissions', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.PartyCommissionChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyPartyCommissions') }

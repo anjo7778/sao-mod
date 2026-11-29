@@ -60,7 +60,21 @@ public final class NpcPopulationData extends SavedData {
         if(!ownsPartyQuarry(actor,quarry))return false;
         var group=party(actor);var old=partyHunt(actor);var next=old.finish(group,actor,quarry);
         if(next==old)return false;
-        partyHunts.put(group.id(),next);partyQuarryClaims.remove(quarry,group.id());setDirty();return true;
+        // Close and settle in the same authoritative SavedData transaction.
+        // Historical kills are never back-paid, nor can replayed death events
+        // get here after the active claim was removed.
+        var participants=new LinkedHashMap<UUID,AdventurerMarket.Wallet>();
+        for(UUID id:next.contributors()){
+            State s=state(group.floor(),id);
+            if(s==null||!group.members().contains(id)||s.profile().occupation()!=Occupation.ADVENTURER)return false;
+            participants.put(id,wallet(s.profile()));
+        }
+        var reward=AdventurerMarket.partyCommission(participants,treasury(group.floor()));
+        var settled=next.withPaidCol(reward.paid());
+        if(reward.paid()>0){
+            wallets.putAll(reward.wallets());treasuries.put(group.floor(),reward.treasury());
+        }
+        partyHunts.put(group.id(),settled);partyQuarryClaims.remove(quarry,group.id());setDirty();return true;
     }
     public boolean closePartyHunt(UUID actor,PartyHunt.Status reason){
         var group=party(actor);var h=partyHunt(actor);
@@ -403,7 +417,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -419,7 +433,7 @@ public final class NpcPopulationData extends SavedData {
             }
             d.floors.put(floor,roster);
             if(schema>=5&&entry.contains("treasury",Tag.TAG_COMPOUND)){
-                var t=entry.getCompound("treasury");d.treasuries.put(floor,new AdventurerMarket.Treasury(t.getInt("supplies"),t.getInt("repairs"),t.getInt("commissions")));
+                var t=entry.getCompound("treasury");d.treasuries.put(floor,new AdventurerMarket.Treasury(t.getInt("supplies"),t.getInt("repairs"),t.getInt("commissions"),schema>=13?t.getInt("partyCommissions"):0));
             }
         }
         if(schema>=3){
@@ -475,7 +489,7 @@ public final class NpcPopulationData extends SavedData {
                     if(listHits.size()>NpcPartyBook.CAPACITY)throw new IllegalArgumentException("Too many group contributors");
                     var contributors=new ArrayList<UUID>();
                     for(int k=0;k<listHits.size();k++){UUID hit=listHits.getCompound(k).getUUID("id");if(!identities.contains(hit))throw new IllegalArgumentException("Unknown group contributor");contributors.add(hit);}
-                    var h=new PartyHunt(floor,q.getLong("since"),q.getUUID("quarry"),PartyHunt.Status.valueOf(q.getString("status")),contributors,q.getInt("completed"),q.getInt("retreated"));
+                    var h=new PartyHunt(floor,q.getLong("since"),q.getUUID("quarry"),PartyHunt.Status.valueOf(q.getString("status")),contributors,q.getInt("completed"),q.getInt("retreated"),schema>=13?q.getInt("paidCol"):0);
                     if(h.active()&&(!h.matches(group,d.partyRecon(group.leader()))||!group.members().containsAll(h.contributors())))throw new IllegalArgumentException("Invalid active party hunt");
                     // No continuous physical encounter survives the absence of its projections on reload.
                     d.partyHunts.put(group.id(),h.close(PartyHunt.Status.EXPIRED));
@@ -485,10 +499,13 @@ public final class NpcPopulationData extends SavedData {
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
         long received=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::materialEarned).sum();
         if(paid!=received)throw new IllegalArgumentException("Unbalanced material trade ledger");
+        long groupPaid=d.treasuries.values().stream().mapToLong(t->(long)t.partyCommissions()*HuntContract.REWARD).sum();
+        long groupReceived=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::partyEarned).sum();
+        if(groupPaid!=groupReceived)throw new IllegalArgumentException("Unbalanced party bounty ledger");
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",12);ListTag capitals=new ListTag();
+        root.putInt("schema",13);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -496,7 +513,7 @@ public final class NpcPopulationData extends SavedData {
             var treasury=treasuries.get(floor);
             if(treasury!=null){
                 var t=new CompoundTag();t.putInt("supplies",treasury.supplyReleased());t.putInt("repairs",treasury.repairReleased());
-                t.putInt("commissions",treasury.commissions());entry.put("treasury",t);
+                t.putInt("commissions",treasury.commissions());t.putInt("partyCommissions",treasury.partyCommissions());entry.put("treasury",t);
             }
             capitals.add(entry);
         });
@@ -525,7 +542,7 @@ public final class NpcPopulationData extends SavedData {
             var hunt=partyHunts.get(party.id());
             if(hunt!=null){
                 var h=new CompoundTag();h.putLong("since",hunt.surveySince());h.putUUID("quarry",hunt.quarry());h.putString("status",hunt.status().name());
-                h.putInt("completed",hunt.completed());h.putInt("retreated",hunt.retreated());
+                h.putInt("completed",hunt.completed());h.putInt("retreated",hunt.retreated());h.putInt("paidCol",hunt.paidCol());
                 var hits=new ListTag();for(UUID id:hunt.contributors()){var q=new CompoundTag();q.putUUID("id",id);hits.add(q);}h.put("contributors",hits);n.put("hunt",h);
             }
             groups.add(n);
@@ -549,7 +566,7 @@ public final class NpcPopulationData extends SavedData {
         var wallet=wallets.get(p.id());
         if(wallet!=null){
             var w=new CompoundTag();w.putInt("supply",wallet.supplyOrders());w.putInt("repair",wallet.repairOrders());
-            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());b.put("wallet",w);
+            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());w.putInt("partyEarned",wallet.partyEarned());b.put("wallet",w);
         }
         var hunt=hunts.get(p.id());
         if(hunt!=null){
@@ -566,7 +583,7 @@ public final class NpcPopulationData extends SavedData {
         if(b.contains("wallet",Tag.TAG_COMPOUND)){
             if(p.occupation()!=Occupation.ADVENTURER)throw new IllegalArgumentException("Wallet role mismatch");
             var w=b.getCompound("wallet");
-            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned")));
+            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned")));
         }
         if(b.contains("blade")){
             var blade=net.minecraft.world.item.ItemStack.parse(registries,b.get("blade")).orElseThrow();

@@ -254,3 +254,6 @@ v0.2.81 candidate improves shared-quarry melee tactics with separate approach la
 
 
 v0.2.82 candidate improves group combat on real uneven terrain with reachable, cached approach positions, uninterrupted combat gaze, and a legal in-range fallback. v0.2.81 full integration and wounded-member retreat passed; both-member cooperative damage still needs the dedicated retest. Actual hit and movement checks remain intact.
+
+
+v0.2.82 accepted cooperative melee and wounded-member retreat in real client tests. v0.2.83 candidate settles one treasury-funded group hunt bounty among confirmed contributors in the existing spendable wallet, with conserved Col and no duplicate solo reward. Party item loot and XP remain pending. Actual community/owner-supplied NPC skin artwork is the next prioritized Phase 2 content slice; local renderer support already exists, but the curated assets and visual verification are still pending.

@@ -6,9 +6,12 @@ import dev.anjo7778.sao.simulation.NpcRoster.State;
 
 /** One real quarry per party survey. Participants are distinct members with
  * confirmed positive damage, not simply nearby members or assumed kills.
- * This contract records combat evidence; it does not create loot or Col. */
+ * This contract records combat evidence and a funded settlement receipt. */
 public record PartyHunt(long floor,long surveySince,UUID quarry,Status status,
-                        List<UUID> contributors,int completed,int retreated){
+                        List<UUID> contributors,int completed,int retreated,int paidCol){
+    public PartyHunt(long floor,long surveySince,UUID quarry,Status status,List<UUID> contributors,int completed,int retreated){
+        this(floor,surveySince,quarry,status,contributors,completed,retreated,0);
+    }
     public enum Status { ACTIVE, KILLED, RETREATED, EXPIRED }
     public static final int WINDOW_EPOCHS=3;
     public PartyHunt{
@@ -18,8 +21,13 @@ public record PartyHunt(long floor,long surveySince,UUID quarry,Status status,
             ||new HashSet<>(contributors).size()!=contributors.size()
             ||completed<0||completed>AdventureProgress.MAX||retreated<0||retreated>AdventureProgress.MAX
             ||status==Status.KILLED&&(contributors.isEmpty()||completed==0)
-            ||status==Status.RETREATED&&retreated==0)
+            ||status==Status.RETREATED&&retreated==0
+            ||(paidCol!=0&&paidCol!=HuntContract.REWARD)||paidCol>0&&status!=Status.KILLED)
             throw new IllegalArgumentException("Invalid group hunt");
+    }
+    public PartyHunt withPaidCol(int paid){
+        if(status!=Status.KILLED||paidCol!=0)throw new IllegalStateException("Cannot settle this hunt");
+        return new PartyHunt(floor,surveySince,quarry,status,contributors,completed,retreated,paid);
     }
     public boolean active(){return status==Status.ACTIVE;}
     public boolean matches(Party p,PartyRecon.Mission m){

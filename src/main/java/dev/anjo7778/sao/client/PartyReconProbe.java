@@ -52,6 +52,7 @@ public final class PartyReconProbe {
     private static final Map<UUID,AdventurerMarket.Wallet> wallets=new HashMap<>();
     private static final Map<UUID,Vec3> originalPositions=new HashMap<>();
     private static long began;
+    private static int priorPartyCommissions;
     private static String capturePending;
     private static Vec3 expectedCamera;
     private static boolean finished;
@@ -163,6 +164,7 @@ public final class PartyReconProbe {
         // deductions and navigation are exclusively production logic.
         require(pop.advancePartyRecon(group,epoch,gate,true,false,false,true),"Initial rendezvous plan");
         p.getAbilities().flying=true;p.onUpdateAbilities();
+        priorPartyCommissions=pop.treasury(1).partyCommissions();
         began=level.getGameTime();
         LOG.info("SAO_PARTY_LIVE_FIXTURE group={} gate={} initial={}",group.id(),gate,originalPositions);
         observe(p);
@@ -207,7 +209,7 @@ public final class PartyReconProbe {
             var pos=npc.position();positions.put(id,pos);x+=pos.x;y+=pos.y;z+=pos.z;
             if(m.active()){
                 var state=pop.state(1,id);
-                require(pop.wallet(state.profile()).equals(wallets.get(id)),"Reconnaissance cannot invent individual rewards");
+                verifyWallet(pop,id);
                 int expected=m.phase()==PartyRecon.Phase.RALLY?100:100-PartyRecon.SUPPLY_COST;
                 require(state.needs().supplies()==expected,"Exact single per-member expedition supply charge");
             }
@@ -248,12 +250,34 @@ public final class PartyReconProbe {
             require(restored.party(group.leader()).equals(group)&&restored.partyRecon(group.leader()).equals(m),"Actual completed mission persistence");
             if(COMBAT){
                 require(Objects.equals(restored.partyHunt(group.leader()),pop.partyHunt(group.leader())),"Real combat outcome survives NBT round trip");
-                for(UUID id:group.members())require(restored.wallet(restored.state(1,id).profile()).equals(wallets.get(id)),"No fabricated individual wallet payout");
+                for(UUID id:group.members())verifyWallet(restored,id);
+                int expected=RETREAT?0:1;
+                require(restored.treasury(1).partyCommissions()==priorPartyCommissions+expected,"Exactly one treasury-funded bounty or zero after retreat");
+                require(restored.partyHunt(group.leader()).paidCol()==expected*HuntContract.REWARD,"Persistent actual hunt receipt");
+                if(!RETREAT){
+                    require(!restored.finishPartyHunt(group.leader(),quarry),"Replay of completed hunt cannot pay again");
+                    for(UUID id:group.members())verifyWallet(restored,id);
+                    LOG.info("SAO_GROUP_BOUNTY_PASS total={} members={}",HuntContract.REWARD,group.members().size());
+                }else LOG.info("SAO_GROUP_NO_RETREAT_REWARD_OK");
                 LOG.info(RETREAT?"SAO_GROUP_RETREAT_PASS":"SAO_GROUP_COMBAT_PASS");
             }
             LOG.info("SAO_PARTY_LIVE_RETURNED positions={} mission={}",positions,m);
             aim(p,center);capturePending="05-returned";finished=true;
         }
+    }
+    private static void verifyWallet(NpcPopulationData pop,UUID id){
+        var original=wallets.get(id);var h=pop.partyHunt(group.leader());
+        int earned=0;
+        if(COMBAT&&!RETREAT&&h!=null&&h.status()==PartyHunt.Status.KILLED){
+            require(h.paidCol()==HuntContract.REWARD,"Fixture's funded treasury pays one bounty");
+            var ids=h.contributors().stream().sorted().toList();int index=ids.indexOf(id);
+            if(index>=0)earned=h.paidCol()/ids.size()+(index<h.paidCol()%ids.size()?1:0);
+        }
+        var actual=pop.wallet(pop.state(1,id).profile());
+        var expected=new AdventurerMarket.Wallet(original.supplyOrders(),original.repairOrders(),original.lastEpoch(),original.observedOrders(),
+            original.earned(),original.claimedThrough(),original.huntKills(),original.paidHunts(),original.goodsOrders(),
+            original.goodsSpent(),original.materialEarned(),original.partyEarned()+earned);
+        require(actual.equals(expected),"Only confirmed bounty shares, no duplicate solo kill credit: "+id+" "+actual);
     }
     /** Controlled hostile fixture; no direct damage, claimed kill, movement or
      * phase advance is injected by the success test. Retreat mode only sets

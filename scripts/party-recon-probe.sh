@@ -19,9 +19,11 @@ while ((SECONDS<deadline)); do
         if [[ "${SAO_GROUP_RETREAT_PROBE:-0}" == 1 ]]; then
             grep -q 'SAO_GROUP_RETREAT_PASS' "$log"
             grep -q 'SAO_GROUP_REAL_WOUND' "$log"
+            grep -q 'SAO_GROUP_NO_RETREAT_REWARD_OK' "$log"
         elif [[ "${SAO_GROUP_COMBAT_PROBE:-0}" == 1 ]]; then
             grep -q 'SAO_GROUP_COMBAT_PASS' "$log"
             grep -q 'SAO_GROUP_HUNT_KILLED' "$log"
+            grep -q 'SAO_GROUP_BOUNTY_PASS' "$log"
             test -s run-party-recon/party-recon-evidence/combat-01.png
         fi
         grep -E 'SAO_PARTY_LIVE_|SAO_GROUP_' "$log"

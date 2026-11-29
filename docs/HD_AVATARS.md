@@ -56,3 +56,8 @@ First-entry RPG creator begins with an explicit avatar PNG import step, with OS 
 
 
 Visual review of run 46223000342 confirmed the 8192 PNG import and its real character-studio rendering, using a deliberately plain fixture texture, not finished skin artwork. Creator footer status overlapped the buttons; the repair reserves two independent text rows above the footer. The onboarding test's NPC capture and final save/reopen had not completed; the new exact-identity render check fixes a test tracking ambiguity without relaxing actual geometry requirements.
+
+
+### Phase 2 appearance priority (2026-11-29)
+
+The owner explicitly asked when actual community Minecraft skin artwork will be used for NPCs. Prioritize a curated real-skin library immediately after the current party-bounty acceptance slice; do not defer it until the end of Phase 2. The existing local resource-pack renderer is already available, with stable UUID override and 32-slot fallback. Next: obtain appropriately licensed or owner-provided local PNG artwork with source/author/license credits, extend stable role/identity assignments without rerolling existing appearances, inspect actual male/female/classic/slim compatibility rather than guess UV layouts, and verify nearby citizens/adventurers/merchants in real screenshots. Avoid live external account/skin requests while playing, preserve fallback when content is absent, bound texture use independently of player 8192 support. No actual curated assets are claimed imported by this roadmap update.
