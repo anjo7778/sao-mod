@@ -46,7 +46,7 @@ public final class NpcEquipmentService {
             .filter(v->NpcDailyPlan.at(v,level.getDayTime()).activity()==NpcDailyPlan.Activity.WORK)
             .sorted(Comparator.<State>comparingLong(v->{long dx=v.profile().workX()-s.profile().homeX(),dz=v.profile().workZ()-s.profile().homeZ();return dx*dx+dz*dz;})
                 .thenComparing(v->v.profile().id())).toList();
-        Offer best=null,bestArmor=null;
+        Offer best=null,bestArmor=null,bestShield=null;
         double bestArmorValue=0;
         for(var smith:choices){
             var fixtures=NpcForgeWorkshop.fixtures(smith.profile());
@@ -57,6 +57,10 @@ public final class NpcEquipmentService {
             var dest=NpcDailyPlan.at(smith,level.getDayTime()).destination();
             for(int i=0;i<stock.getContainerSize();i++){
                 var item=stock.getItem(i);
+                if(considerArmor&&item.getItem() instanceof ShieldItem){
+                    if(bestShield==null&&pop.canBuyShield(s.profile(),item,20))bestShield=new Offer(smith.profile(),i,item.copy(),20,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest),false);
+                    continue;
+                }
                 if(considerArmor&&NpcArmorChoice.slot(item)!=null){
                     int armorPrice=NpcArmorChoice.price(item);
                     if(pop.canBuyArmor(s.profile(),item,armorPrice)){
@@ -75,7 +79,7 @@ public final class NpcEquipmentService {
                 if(best==null||NativeSteelSword.quality(item).ordinal()>NativeSteelSword.quality(best.item()).ordinal())best=candidate;
             }
         }
-        return best!=null?best:bestArmor;
+        return best!=null?best:bestArmor!=null?bestArmor:bestShield;
     }
     private static ResaleOffer resale(ServerLevel level,State s){
         if(s.profile().occupation()!=Occupation.ADVENTURER||s.needs().health()<35||NpcRoutine.resting(s.profile(),level.getDayTime()))return null;
