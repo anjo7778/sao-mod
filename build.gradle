@@ -32,6 +32,11 @@ repositories {
         forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
         filter { includeGroup 'maven.modrinth' }
     }
+    // Exact Avalon 1.21.1 release, isolated from normal runtime/compile.
+    exclusiveContent {
+        forRepository { maven { name = 'CurseMavenAvalon'; url = 'https://www.cursemaven.com' } }
+        filter { includeModule 'curse.maven', 'epic-fight-avalon-1268823' }
+    }
 }
 
 base {
@@ -167,10 +172,23 @@ neoForge {
 // "optional", meaning it will not be pulled by dependents of this mod.
 configurations {
     runtimeClasspath.extendsFrom localRuntime
+    avalonReference {
+        canBeConsumed = false
+        canBeResolved = true
+        transitive = false
+    }
 }
 
 dependencies {
     compileOnly('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
+    avalonReference('curse.maven:epic-fight-avalon-1268823:7420442')
+    // Optional development launch only. Never publish Avalon as a
+    // dependency until compatibility with pinned Epic Fight is accepted.
+    if (providers.gradleProperty('avalonIntegration').map { it.toBoolean() }.getOrElse(false)) {
+        if (!providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false))
+            throw new GradleException('Avalon integration requires -PepicFightIntegration=true')
+        localRuntime('curse.maven:epic-fight-avalon-1268823:7420442') { transitive = false }
+    }
     if (providers.gradleProperty('epicFightIntegration').map { it.toBoolean() }.getOrElse(false)) {
         localRuntime('maven.modrinth:vu3NZ5Ma:8HHhJt6i') { transitive = false }
         localRuntime('maven.modrinth:8BmcQJ2H:RVIo5f6E') { transitive = false }
@@ -481,6 +499,15 @@ tasks.register('verifyEpicSkillLedger', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.EpicSkillLedgerChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyEpicSkillLedger') }
+
+// Resolve and stage the exact original release only on explicit request.
+ // No class initialization and no inclusion in the SAO release jar.
+tasks.register('stageAvalonReference', Sync) {
+    group = 'verification'
+    description = 'Fetch the pinned Avalon release for static API compatibility inspection.'
+    from(configurations.avalonReference)
+    into(layout.buildDirectory.dir('reference/avalon'))
+}
 
 tasks.register('verifyEpicSkillPlan', JavaExec) {
     group = 'verification'
