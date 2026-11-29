@@ -342,8 +342,18 @@ public final class SwordCombat {
     public static boolean validSkillApproach(ServerPlayer p,LivingEntity victim,Skill skill){
         return eligible(p)&&victim!=null&&target(p,victim,p.serverLevel(),skill==Skill.SONIC_LEAP?4.1:REACH);
     }
+    /** Full collision-checked approach displacement for Epic Fight's paid
+     * advancing animation. Native NPC movement retains its existing impulse. */
     public static Vec3 prepareSkillLeap(ServerPlayer p,LivingEntity victim){
-        return validSkillApproach(p,victim,Skill.SONIC_LEAP)?leapMotion(p,victim,p.serverLevel()):null;
+        if(!validSkillApproach(p,victim,Skill.SONIC_LEAP)||!p.onGround()||p.isInWater()
+            ||p.isPassenger()||Math.abs(p.getY()-victim.getY())>.6)return null;
+        var level=p.serverLevel();
+        var delta=victim.position().subtract(p.position());
+        double gap=Math.hypot(delta.x,delta.z),distance=dev.anjo7778.sao.simulation.SonicLeapRules.approachDistance(gap);
+        if(distance<=0)return null;
+        var movement=new Vec3(delta.x/gap*distance,0,delta.z/gap*distance);
+        long floor=FloorTravel.currentFloor(level,p.getBlockX(),p.getBlockZ());
+        return clearLeapCorridor(p,level,movement,floor)?movement:null;
     }
     public static LivingEntity aimedTarget(ServerPlayer p,ServerLevel level,Skill skill){
         double reach=skill==Skill.SONIC_LEAP?4.1:REACH;

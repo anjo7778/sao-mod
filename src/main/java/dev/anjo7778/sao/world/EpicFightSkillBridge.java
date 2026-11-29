@@ -63,11 +63,14 @@ public final class EpicFightSkillBridge {
         final EpicStrikeSequence sequence;
         final double skillDamageMultiplier;
         final Vec3 leapStart,leapDirection;
-        boolean wearVerified;
+        final double leapBudget;
+        final long started;
+        boolean wearVerified,leapDriving;
         Active(ServerPlayer p,LivingEntity victim,Skill skill,long now,Vec3 motion){
             level=p.serverLevel();target=victim.getUUID();this.skill=skill;trace=LocalActionTrace.current();
             main=p.getMainHandItem().copy();off=p.getOffhandItem().copy();
             leapStart=motion==null?null:p.position();leapDirection=motion==null?null:motion.normalize();
+            leapBudget=motion==null?0:motion.horizontalDistance();started=now;
             var plan=EpicSkillPlan.get(skill);
             sequence=new EpicStrikeSequence(plan.strikes().size());
             skillDamageMultiplier=SwordSkillData.damageMultiplier(p,level,skill);
@@ -150,16 +153,11 @@ public final class EpicFightSkillBridge {
         if(s.active!=null){
             var a=s.active;var clip=EpicFightSaoAnimations.get(a.skill,a.strike());
             boolean alive=ready&&a.level==p.serverLevel()&&now(p)<a.deadline&&clip!=null;
-            if(alive&&a.leapStart!=null&&!a.sequence.attempted()){
-                Vec3 moved=p.position().subtract(a.leapStart),velocity=p.getDeltaMovement();
-                double forward=moved.dot(a.leapDirection);
-                if(!leapProgress(p,a,false))alive=false;
-                // Stop an unsafe or over-budget next impulse without refunding a
-                // paid skill. Actual physical movement remains the vanilla path.
-                if(forward>=1.55||Math.hypot(moved.x+velocity.x,moved.z+velocity.z)>2.2
-                    ||!SwordCombat.clearSkillLeapStep(p,velocity)){
-                    p.setDeltaMovement(0,velocity.y,0);p.hurtMarked=true;
-                }
+            if(a.leapStart!=null){
+                if(alive&&!a.sequence.attempted()&&!a.sequence.aborted()&&!a.sequence.complete()
+                    &&patch.getAnimator().getPlayer(clip).isPresent()&&valid(p,a)){
+                    alive=driveLeap(p,a);
+                }else stopLeap(p,a);
             }
             if(!alive||a.sequence.aborted()||a.sequence.complete())finish(p,s,patch,ready);
             else if(a.sequence.readyNext()){
@@ -186,7 +184,19 @@ public final class EpicFightSkillBridge {
     }
     private static void finish(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
         var a=s.active;
-        if(a!=null)LocalActionTrace.done(a.trace,a.sequence.complete()?"completed":"interrupted_or_missed",a.skill,a.sequence.landed(),a.damage);
+        if(a!=null){
+            if(a.leapStart!=null){
+                stopLeap(p,a);
+                if(LocalActionTrace.enabled()||Boolean.getBoolean("sao.epicFightProbe")){
+                    var moved=p.position().subtract(a.leapStart);
+                    var target=a.level.getEntity(a.target);
+                    com.mojang.logging.LogUtils.getLogger().info("SAO_LEAP_RESULT travel={} forward={} target_gap={} attempted={} confirmed={}",
+                        moved.horizontalDistance(),moved.dot(a.leapDirection),target==null?-1:p.distanceTo(target),
+                        a.sequence.attempted(),a.sequence.landed());
+                }
+            }
+            LocalActionTrace.done(a.trace,a.sequence.complete()?"completed":"interrupted_or_missed",a.skill,a.sequence.landed(),a.damage);
+        }
         s.active=null;
         if(s.test!=null&&a!=null)DeveloperSwordTest.finishReport(p,a.skill,a.sequence.complete());
         persist(p,s,patch);sync(p,s,patch,ready);
@@ -261,10 +271,44 @@ public final class EpicFightSkillBridge {
         LocalActionTrace.receipt("accepted_attack",selected);
         LocalActionTrace.visual(s.active.trace,selected);
         LocalActionTrace.note(s.active.trace,"server","strike_dispatched",selected,1,-1);
-        // Native collision-aware ground impulse; animation root translation remains
-        // disabled for all SAO aliases. No teleport, second hit or extended collider.
-        if(leap!=null){p.setDeltaMovement(leap);p.hurtMarked=true;}
+        // Real, bounded ground movement through vanilla velocity. The animated
+        // root stays stationary relative to the entity. No teleport, extra
+        // damage event, artificial contact or expanded sword hitbox.
+        if(leap!=null&&!driveLeap(p,s.active))s.active.sequence.abort();
         sync(p,s,patch,true);
+    }
+    private static void stopLeap(ServerPlayer p,Active a){
+        if(!a.leapDriving)return;
+        a.leapDriving=false;
+        Vec3 velocity=p.getDeltaMovement();
+        p.setDeltaMovement(0,velocity.y,0);p.hurtMarked=true;
+    }
+    /** Refresh a bounded impulse during the early attack, using real measured
+     * progress so ground friction cannot leave the new short blade out of reach.
+     * A newly blocked corridor, invalid approach or overshoot aborts the paid
+     * action; the collider remains the sole source of health loss. */
+    private static boolean driveLeap(ServerPlayer p,Active a){
+        if(a.leapStart==null)return true;
+        if(!leapProgress(p,a,false)||!p.onGround()||p.isInWater()
+            ||!(a.level.getEntity(a.target) instanceof LivingEntity victim)
+            ||!SwordCombat.validSkillApproach(p,victim,a.skill)){
+            stopLeap(p,a);return false;
+        }
+        Vec3 moved=p.position().subtract(a.leapStart);
+        double forward=moved.dot(a.leapDirection);
+        double gap=victim.position().subtract(p.position()).dot(a.leapDirection);
+        double speed=now(p)-a.started>=SonicLeapRules.DRIVE_TICKS?0:
+            SonicLeapRules.approachSpeed(a.leapBudget,forward,gap);
+        if(speed<=0){stopLeap(p,a);return true;}
+        Vec3 step=a.leapDirection.scale(speed);
+        if(Math.hypot(moved.x+step.x,moved.z+step.z)>SonicLeapRules.MAX_TRAVEL
+            ||!SwordCombat.clearSkillLeapStep(p,step)){
+            LocalActionTrace.note(a.trace,"server","leap_step_blocked");
+            stopLeap(p,a);return false;
+        }
+        p.setDeltaMovement(step.x,p.getDeltaMovement().y,step.z);
+        p.hurtMarked=true;a.leapDriving=true;
+        return true;
     }
     private static boolean valid(ServerPlayer p,Active a){
         return a.level==p.serverLevel()&&now(p)<a.deadline&&p.isAlive()&&SwordCombat.supports(p)

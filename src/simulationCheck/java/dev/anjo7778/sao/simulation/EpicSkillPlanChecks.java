@@ -78,6 +78,16 @@ public final class EpicSkillPlanChecks {
         require(!SonicLeapRules.validDisplacement(0,0,2.21,0,1,true),"Reject over-budget movement");
         require(!SonicLeapRules.validDisplacement(0,.7,1,0,1,true),"Reject vertical bypass");
         require(!SonicLeapRules.validDisplacement(Double.NaN,0,1,0,1,true),"Invalid movement rejected");
+        require(Math.abs(SonicLeapRules.approachDistance(3.05)-1.8)<.0001,"Plan toward real blade reach");
+        require(SonicLeapRules.approachDistance(4.1)==SonicLeapRules.MAX_PLANNED_TRAVEL,"Cap maximum planned travel");
+        require(SonicLeapRules.approachDistance(2.39)==0&&SonicLeapRules.approachDistance(4.11)==0,"Keep acquisition bounds");
+        require(SonicLeapRules.approachSpeed(1.8,0,3.05)==.58,"Bound initial velocity");
+        require(SonicLeapRules.approachSpeed(1.8,1.5,1.55)>0,"Continue until actual approach is sufficient");
+        require(SonicLeapRules.approachSpeed(1.8,1.8,1.25)==0,"Stop at planned travel");
+        require(SonicLeapRules.approachSpeed(1.8,.8,1.24)==0,"Stop for approaching target");
+        require(SonicLeapRules.approachSpeed(1.8,2.2,3)==0,"Stop at hard displacement bound");
+        require(SonicLeapRules.approachSpeed(Double.NaN,0,3)==0,"Reject invalid approach plan");
+        require(SonicLeapRules.approachSpeed(1.8,-.5,3)==0,"Reject backward knockback");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }

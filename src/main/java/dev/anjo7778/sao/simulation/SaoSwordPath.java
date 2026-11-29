@@ -18,7 +18,7 @@ public record SaoSwordPath(Plane plane,int direction,float pre,float contact,flo
             case HORIZONTAL->new SaoSwordPath(Plane.HORIZONTAL,1,.19f,.43f,.72f,.28f);
             case SLANT->new SaoSwordPath(Plane.DIAGONAL,1,.18f,.40f,.68f,.22f);
             case VERTICAL->new SaoSwordPath(Plane.VERTICAL,1,.23f,.46f,.77f,.05f);
-            case SONIC_LEAP->new SaoSwordPath(Plane.VERTICAL,1,.15f,.36f,.66f,.04f);
+            case SONIC_LEAP->new SaoSwordPath(Plane.VERTICAL,1,.22f,.44f,.72f,.04f);
             // Forehand, backhand, turn into second backhand, forehand.
             case HORIZONTAL_SQUARE->new SaoSwordPath(Plane.HORIZONTAL,strike==0||strike==3?1:-1,
                 .13f,.34f,strike==3?.68f:.58f,strike==2?.64f:.30f);
