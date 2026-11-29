@@ -120,5 +120,7 @@
   "message.sao.control.test_off": "Creative sword testing is OFF. Run /sao test on in an Aincrad world with cheats.",
   "message.sao.control.test_preview": "[TEST] %s animation only: no valid owned dummy in reach. No damage or cost.",
   "message.sao.control.skill_ground": "This sword skill requires solid ground.",
-  "key.sao.test_capture": "Record local test clip (opt-in)"
+  "key.sao.test_capture": "Record local test clip (opt-in)",
+  "message.sao.control.skill_close_menu": "Close the SAO menu before activating a sword skill.",
+  "message.sao.control.skill_binding": "Your sword skill key is bound to %s. Change it in Controls if desired."
 }

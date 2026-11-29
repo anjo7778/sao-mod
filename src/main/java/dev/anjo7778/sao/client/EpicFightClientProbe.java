@@ -100,7 +100,7 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
+        if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&stage!=34&&stage!=35&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
         require(ticks<240,"Epic Fight integration timed out at stage "+stage);
         switch(stage){
@@ -524,14 +524,34 @@ public final class EpicFightClientProbe {
                 if(ticks<8||profile==null||!profile.swordTest()||snap==null||!snap.available()||!snap.skillUnlocked())return;
                 require(profile.effectiveSwordMastery()==100&&profile.effectiveSwordRank(Skill.HORIZONTAL)==5,"Server-synced temporary mastery and rank");
                 require(profile.mastery(CharacterProgress.Mastery.SWORD)!=100,"Real mastery remains separate");
-                testVisual=false;press(c,GLFW.GLFW_KEY_X);
-                stage=25;ticks=0;
+                // Reproduce a saved non-X binding surviving Studio upgrades.
+                var mapping=java.util.Arrays.stream(c.options.keyMappings).filter(k->k.getName().equals("key.sao.sword_skill")).findFirst().orElseThrow();
+                mapping.setKeyModifierAndCode(net.neoforged.neoforge.client.settings.KeyModifier.NONE,InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_U));
+                KeyMapping.resetMapping();c.options.save();c.options.load();
+                require(mapping.matches(GLFW.GLFW_KEY_U,0),"Saved non-X binding survives options reload");
+                c.setScreen(new AincradMenu());stage=34;ticks=0;
+            }
+            case 34->{
+                if(ticks<24)return;
+                require(c.screen instanceof AincradMenu,"Menu remains open during diagnostic key test");
+                physicalX(c);stage=35;ticks=0;
+            }
+            case 35->{
+                if(ticks<24)return;
+                require(c.screen instanceof AincradMenu&&!Access.skillAction(c,Skill.HORIZONTAL,0),"X while menu open cannot cast");
+                action(c,p->require(DeveloperSwordTest.session(p).hits()==0,"No hit while menu open"));
+                c.setScreen(null);stage=36;ticks=0;
+            }
+            case 36->{
+                if(ticks<12)return;
+                testVisual=false;physicalX(c);stage=25;ticks=0;
             }
             case 25->{
                 if(ticks%2==0&&ticks<=40)sequence(c,"developer-dummy-hit",ticks);
                 if(Access.skillAction(c,Skill.HORIZONTAL,0)&&!testVisual){testVisual=true;capture(c,"developer-creative-hit");}
                 if(ticks<50)return;
-                require(testVisual,"Actual Creative X-key skill animation");
+                require(testVisual,"Actual OS X-key skill animation despite saved non-X binding");
+                LOG.info("SAO_EF_PHYSICAL_X_OK");
                 action(c,p->{
                     var s=DeveloperSwordTest.session(p);
                     require(s!=null&&s.hits()==1&&s.damage()>0&&s.lastSkill()==Skill.HORIZONTAL,"Actual test dummy damage and hit report");
@@ -546,7 +566,7 @@ public final class EpicFightClientProbe {
             }
             case 30->{
                 if(ticks<8)return;
-                testVisual=false;press(c,GLFW.GLFW_KEY_X);stage=31;ticks=0;
+                testVisual=false;physicalX(c);stage=31;ticks=0;
             }
             case 31->{
                 if(ticks%2==0)sequence(c,"developer-no-target-x",ticks);
@@ -679,6 +699,22 @@ public final class EpicFightClientProbe {
         pending=CompletableFuture.runAsync(()->{var p=server.getPlayerList().getPlayer(uuid);require(p!=null,"Player missing");a.accept(p);},server::execute);
     }
     /** Real vanilla keyboard handler, not a prefilled KeyMapping click queue. */
+    /** Linux CI only: actual X11 focused-window keyboard events, not a
+     * direct call into Minecraft's keyboard handler. */
+    private static void physicalX(Minecraft c){
+        try{
+            long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
+            require(xid!=0,"Real X11 test window");
+            var process=new ProcessBuilder("xdotool","windowfocus","--sync",Long.toUnsignedString(xid),
+                "keydown","x","sleep","0.18","keyup","x").redirectErrorStream(true).start();
+            java.util.concurrent.CompletableFuture.runAsync(()->{
+                try{
+                    if(!process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();LOG.error("Physical X driver timed out");}
+                    else if(process.exitValue()!=0)LOG.error("Physical X driver exited {}",process.exitValue());
+                }catch(InterruptedException e){Thread.currentThread().interrupt();}
+            });
+        }catch(java.io.IOException e){throw new IllegalStateException("X11 input driver unavailable",e);}
+    }
     private static void press(Minecraft c,int key){
         long window=c.getWindow().getWindow();
         c.keyboardHandler.keyPress(window,key,0,GLFW.GLFW_PRESS,0);

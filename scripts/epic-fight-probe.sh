@@ -20,7 +20,7 @@ trap 'kill -TERM -- "-$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true
 deadline=$((SECONDS+900))
 while ((SECONDS<deadline)); do
     if grep -q 'SAO_EF_PROBE_PASS' "$log"; then
-        for mark in PARKOUR_STACK_OK HD_SKIN_OK SKIN_RELIEF_OK APPEARANCE_OK OWNER_OK WALK_OK RUN_OK ATTACK_OK SKILL_HORIZONTAL_OK CHOREOGRAPHY_HORIZONTAL_OK SKILL_SLANT_OK CHOREOGRAPHY_SLANT_OK SKILL_VERTICAL_OK CHOREOGRAPHY_VERTICAL_OK SKILL_SONIC_LEAP_OK CHOREOGRAPHY_SONIC_LEAP_OK LEAP_BLOCKED_OK SKILL_PROGRESSION_OK SKILL_HORIZONTAL_SQUARE_OK SKILL_VERTICAL_SQUARE_OK SKILL_TWIN_FANG_OK SKILL_CROSS_SLASH_OK SKILL_TEMPEST_OK SKILL_RISING_ARC_OK SKILL_STARFALL_OK SKILL_ECLIPSE_OK CHAIN_INTERRUPT_OK WEAPON_DAGGER_OK WEAPON_LONGSWORD_OK WEAPON_GREATSWORD_OK WEAPON_SPEAR_OK MENU_OK MENU_GESTURE_OK MODE_TOGGLE_OK DEVELOPER_TEST_OK CREATIVE_NO_TARGET_OK; do grep -q "SAO_EF_$mark" "$log"; done
+        for mark in PARKOUR_STACK_OK HD_SKIN_OK SKIN_RELIEF_OK APPEARANCE_OK OWNER_OK WALK_OK RUN_OK ATTACK_OK SKILL_HORIZONTAL_OK CHOREOGRAPHY_HORIZONTAL_OK SKILL_SLANT_OK CHOREOGRAPHY_SLANT_OK SKILL_VERTICAL_OK CHOREOGRAPHY_VERTICAL_OK SKILL_SONIC_LEAP_OK CHOREOGRAPHY_SONIC_LEAP_OK LEAP_BLOCKED_OK SKILL_PROGRESSION_OK SKILL_HORIZONTAL_SQUARE_OK SKILL_VERTICAL_SQUARE_OK SKILL_TWIN_FANG_OK SKILL_CROSS_SLASH_OK SKILL_TEMPEST_OK SKILL_RISING_ARC_OK SKILL_STARFALL_OK SKILL_ECLIPSE_OK CHAIN_INTERRUPT_OK WEAPON_DAGGER_OK WEAPON_LONGSWORD_OK WEAPON_GREATSWORD_OK WEAPON_SPEAR_OK MENU_OK MENU_GESTURE_OK MODE_TOGGLE_OK DEVELOPER_TEST_OK CREATIVE_NO_TARGET_OK PHYSICAL_X_OK; do grep -q "SAO_EF_$mark" "$log"; done
         grep -q 'SAO_EF_HD_SKIN_OK resolution=1024' "$log"
         grep 'SAO_EF_' "$log"
         # Captured Minecraft frame sequences, not generated/synthetic artwork.
@@ -87,6 +87,9 @@ assert any(v[0]["code"]=="skill" and has(v,"server","preview_accepted") and
 assert any(v[0]["code"]=="menu" and has(v,"client","menu_opened") and
     has(v,"visual","menu_gesture_rendered") and has(v,"visual","menu_rendered") for v in by_id.values()),"Menu trace must include actual gesture and UI rendering"
 assert any(e["stage"]=="capture" and e["code"]=="linked" for e in events),"Captured files must link to an action ID"
+assert any(v[0]["code"]=="skill" and has(v,"client","rejected_menu_open") and not has(v,"server","received") for v in by_id.values()),"Physical X in an open menu must be reported without casting"
+assert any(v[0]["code"]=="skill" and has(v,"client","test_x_shortcut") and has(v,"server","accepted_attack") and has(v,"outcome","completed") and len([e for e in v if e["stage"]=="hit"])==1 for v in by_id.values()),"Physical X with a saved remapped binding must reach real hit exactly once"
+assert any(v[0]["code"]=="skill" and has(v,"client","test_x_shortcut") and has(v,"outcome","preview_completed") for v in by_id.values()),"Physical targetless X shortcut must complete actual preview"
 print("SAO_LOCAL_ACTION_TRACE_OK",len(by_id),len(events))
 PY_CAPTURE
         cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"

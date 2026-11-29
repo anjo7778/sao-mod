@@ -177,3 +177,7 @@ With an automatically collected Studio test session, the client logs mapped SAO 
 
 ## v0.2.71 — basic sword choreography candidate
 Four original anticipation/follow-through profiles wrap the verified Epic Fight contact motion; twelve skills retain their hit counts, costs and unlocks, with differentiated impact colors. Real gameplay capture and full regression verification pending. No Test Studio update required.
+
+
+## v0.2.72 — physical key-input regression candidate
+X remains an additional Creative developer-test shortcut regardless of saved skill binding. Normal play respects remapping, shows the actual key, and diagnoses documented-default mismatch or a blocked menu press. CI now exercises real focused-window keyboard delivery. Existing Studio 0.4.7 reports are compatible.

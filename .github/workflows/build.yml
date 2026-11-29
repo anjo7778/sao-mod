@@ -59,7 +59,7 @@ jobs:
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil fonts-dejavu-core
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil fonts-dejavu-core xdotool
 
       - name: Require real Epic Fight client acceptance before publishing preview
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}

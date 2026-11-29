@@ -230,7 +230,7 @@ public final class AincradMenu extends Screen {
             p.text(!ported?"Port pending":!unlocked?(skill.unlocked(level)?"Prereq.":"Lv. "+skill.mastery):(active?"> ":"")+"Rank "+rank,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
         }
         String detail=hovered!=null?(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(hovered)?"Epic Fight port pending":hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s")
-            :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()?"X: ":"R: ")+label(selected.name());
+            :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":AincradMenuControls.skillHint()+": "+label(selected.name());
         Skill focus=hovered==null?selected:hovered;
         if(focus!=null&&s.effectiveSwordRank(focus)>0){
             int rank=s.effectiveSwordRank(focus);

@@ -29,6 +29,7 @@ public final class AincradMenuControls {
     private static ClientLevel lastLevel;
     private static int ticks,armedAt,lastCombat=-10000;
     private static boolean armed,latched,rawSkill,rawCycle,rawMenu;
+    private static boolean skillDown,fallbackSkill;
     private static double startX,startY;
     private static float startPitch;
     private AincradMenuControls(){}
@@ -62,13 +63,61 @@ public final class AincradMenuControls {
         LocalTestCapture.openedMenu(id);
         ProfileNetwork.request();
     }
-    /** Observe the configured keyboard binding even if another mod owns
-     * vanilla KeyMapping.click for the same key. Coalesce with consumeClick
-     * below, once per press; never trigger while typing in a GUI. */
+    public static String skillKeyLabel(){return SKILL.getTranslatedKeyMessage().getString();}
+    public static String skillHint(){
+        return hasTestShortcut()&&!SKILL.matches(GLFW.GLFW_KEY_X,0)?"X / "+skillKeyLabel():skillKeyLabel();
+    }
+    public static boolean hasTestShortcut(){
+        var c=Minecraft.getInstance();var profile=ProfileNetwork.clientSnapshot();
+        return c.player!=null&&c.player.isCreative()&&CombatBackend.epicFightLoaded()
+            &&profile!=null&&profile.owner().equals(c.player.getUUID())&&profile.swordTest();
+    }
+    private static boolean configuredSkill(int key,int scan){
+        return SKILL.matches(key,scan)&&SKILL.getKeyModifier().isActive(SKILL.getKeyConflictContext());
+    }
+    /** At KeyboardHandler entry, before a screen or another handler may
+     * consume the key. Observe only the skill binding and documented shortcut.
+     * No chat, typed characters, unrelated GUI or desktop keys are recorded. */
+    public static void earlySkillKey(long window,int key,int scan,int action){
+        var c=Minecraft.getInstance();
+        if(c.player==null||c.level==null||c.getWindow().getWindow()!=window||action!=GLFW.GLFW_PRESS)return;
+        if(c.screen!=null&&!(c.screen instanceof AincradMenu))return;
+        boolean configured=configuredSkill(key,scan);
+        boolean documented=key==(CombatBackend.epicFightLoaded()?GLFW.GLFW_KEY_X:GLFW.GLFW_KEY_R);
+        boolean fallback=key==GLFW.GLFW_KEY_X&&hasTestShortcut()&&!configured;
+        if(!configured&&!fallback&&!documented)return;
+        if(c.screen instanceof AincradMenu){
+            skillDown=true;
+            long id=LocalTestCapture.action("skill",SKILL.getName());
+            LocalTestCapture.rejected(id,"menu_open");
+            notice(c,"skill_close_menu");
+            return;
+        }
+        if(configured||fallback){rawSkill=true;fallbackSkill|=fallback;}
+        else{
+            long id=LocalTestCapture.action("skill",SKILL.getName());
+            LocalTestCapture.rejected(id,"binding_mismatch");
+            notice(c,"skill_binding",skillKeyLabel());
+        }
+    }
+    /** Poll only the actual configured key in the focused game window as
+     * fallback if the platform or another mod swallows the callback. */
+    private static boolean configuredDown(Minecraft c){
+        if(!c.isWindowActive())return false;
+        var key=SKILL.getKey();
+        return key.getType()==InputConstants.Type.KEYSYM&&key.getValue()>=GLFW.GLFW_KEY_SPACE
+            &&key.getValue()<=GLFW.GLFW_KEY_LAST&&SKILL.getKeyModifier().isActive(SKILL.getKeyConflictContext())
+            &&GLFW.glfwGetKey(c.getWindow().getWindow(),key.getValue())==GLFW.GLFW_PRESS;
+    }
+    private static boolean testXDown(Minecraft c){
+        return c.isWindowActive()&&hasTestShortcut()
+            &&GLFW.glfwGetKey(c.getWindow().getWindow(),GLFW.GLFW_KEY_X)==GLFW.GLFW_PRESS;
+    }
     @SubscribeEvent public static void rawKey(InputEvent.Key event){
         var c=Minecraft.getInstance();
         if(c.screen!=null||c.player==null||event.getAction()!=GLFW.GLFW_PRESS)return;
-        if(SKILL.matches(event.getKey(),event.getScanCode()))rawSkill=true;
+        if(configuredSkill(event.getKey(),event.getScanCode()))rawSkill=true;
+        if(event.getKey()==GLFW.GLFW_KEY_X&&hasTestShortcut()){rawSkill=true;fallbackSkill|=!configuredSkill(event.getKey(),event.getScanCode());}
         if(CYCLE_SKILL.matches(event.getKey(),event.getScanCode()))rawCycle=true;
         if(MENU.matches(event.getKey(),event.getScanCode()))rawMenu=true;
     }
@@ -85,11 +134,21 @@ public final class AincradMenuControls {
         MenuPreferences.load();var c=Minecraft.getInstance();ticks++;
         if(c.level!=lastLevel){
             lastLevel=c.level;ProfileNetwork.clearClient();CombatNetwork.clear();armed=false;latched=false;
-            ticks=0;lastCombat=-10000;rawSkill=rawCycle=rawMenu=false;
+            ticks=0;lastCombat=-10000;rawSkill=rawCycle=rawMenu=false;skillDown=false;fallbackSkill=false;
         }
-        boolean guard=consume(GUARD),dodge=consume(DODGE),skill=consume(SKILL)|rawSkill,cycle=consume(CYCLE_SKILL)|rawCycle;
+        boolean guard=consume(GUARD),dodge=consume(DODGE),queuedSkill=consume(SKILL),cycle=consume(CYCLE_SKILL)|rawCycle;
+        boolean configured=c.player!=null&&configuredDown(c),testX=c.player!=null&&testXDown(c);
+        boolean down=configured||testX;
+        boolean skill=rawSkill||down&&!skillDown||queuedSkill&&SKILL.getKey().getType()==InputConstants.Type.MOUSE;
+        boolean fallback=fallbackSkill||testX&&!configured;
+        skillDown=down;fallbackSkill=false;
         boolean menuKey=rawMenu;rawSkill=rawCycle=rawMenu=false;
         if(c.player==null||c.level==null||c.getConnection()==null)return;
+        if(skill&&c.screen instanceof AincradMenu){
+            long id=LocalTestCapture.action("skill",SKILL.getName());
+            LocalTestCapture.rejected(id,"menu_open");
+            notice(c,"skill_close_menu");skill=false;
+        }
         if(c.player.hurtTime>0)lastCombat=ticks;
         if(ticks%80==0||ticks==1||ProfileNetwork.clientSnapshot()==null&&ticks%20==0)ProfileNetwork.request();
         boolean pressed=consume(MENU)|menuKey;
@@ -112,7 +171,10 @@ public final class AincradMenuControls {
             else if(dodge){
                 int direction=c.options.keyLeft.isDown()?1:c.options.keyRight.isDown()?2:c.options.keyUp.isDown()?3:0;
                 CombatNetwork.intent(1,direction,id);lastCombat=ticks;
-            }else if(skill){CombatNetwork.intent(4,0,id);lastCombat=ticks;}
+            }else if(skill){
+                LocalActionTrace.note(id,"client",fallback?"test_x_shortcut":"skill_key_detected");
+                CombatNetwork.intent(4,0,id);lastCombat=ticks;
+            }
         }
         boolean both=chord(c);
         if(!both){armed=false;latched=false;}

@@ -14,7 +14,8 @@
     "AvatarBodyScaleMixin",
     "EpicAvatarGeometryMixin",
     "EpicMenuGestureMixin",
-    "EpicFirstPersonGestureMixin"
+    "EpicFirstPersonGestureMixin",
+    "EarlySkillKeyMixin"
   ],
   "injectors": {
     "defaultRequire": 1
