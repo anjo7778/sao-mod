@@ -223,8 +223,31 @@ public final class EpicSkillPlanChecks {
             require(Math.abs(progress-planned)<.00001,"Nominal native displacement completes in windup "+skill);
             require(SaoSwordMotion.nativeSpeed(skill,planned,0,0,windup)==0,"No movement in contact phase");
         }
-        require(!SaoSwordMotion.hasNativeClip(SONIC_LEAP)&&SaoSwordMotion.nativeWindup(SONIC_LEAP)==0,
-            "Do not replace the separate Sonic Leap rush yet");
+        require(SaoSwordMotion.hasNativeClip(SONIC_LEAP)&&!SaoSwordMotion.usesNativeStep(SONIC_LEAP)
+            &&SaoSwordMotion.nativeWindup(SONIC_LEAP)==0,
+            "Native Sonic Leap visual clip preserves separate physical rush");
+        var nativeAssets=new HashSet<String>();
+        for(var skill:SwordActions.Skill.values()){
+            if(!SaoSwordMotion.hasNativeClip(skill))continue;
+            for(int strike=0;strike<skill.move.hits;strike++){
+                require(nativeAssets.add(SaoSwordMotion.nativeAssetPath(skill,strike)),
+                    "Independent native asset for every authored strike");
+                if(!SaoSwordMotion.usesNativeStep(skill))continue;
+                var path=SaoSwordPath.get(skill,strike);
+                double windup=SaoSwordMotion.nativeWindup(skill,strike);
+                require(Math.abs(windup-path.pre())<.00001,"Native step uses actual strike marker");
+                var step=SaoSwordMotion.plan(SaoSwordMotion.profile(skill,strike),1.25);
+                double budget=Math.hypot(step.forward(),step.lateral()),advanced=0;
+                for(int tick=0;tick*.045<windup;tick++){
+                    double speed=SaoSwordMotion.nativeSpeed(skill,strike,budget,advanced,0,tick*.045);
+                    require(speed>=0&&speed<=SaoSwordMotion.MAX_SPEED,"Native combo speed bounded");
+                    advanced+=speed;
+                }
+                require(advanced>=budget-.00001&&advanced<=budget+.00001,"Nominal step completes before contact");
+                require(SaoSwordMotion.nativeSpeed(skill,strike,budget,0,0,windup)==0,"No post-windup driving");
+            }
+        }
+        require(nativeAssets.size()==12,"Six techniques use twelve independent native strike clips");
         require(SaoSwordMotion.profile(SLANT,0).lateral()<0&&SaoSwordMotion.profile(VERTICAL,0).lateral()>0,
             "Basic attacks have distinct lateral movement");
         int frameStrikes=0;
