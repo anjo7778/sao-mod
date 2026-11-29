@@ -15,7 +15,7 @@ public final class LocalActionTrace {
     private static final long MAX_BYTES=2L*1024*1024;
     private static final Set<String> ACTIONS=Set.of("menu","skill","cycle","select","guard","dodge","avatar","manual");
     private static final Map<Long,String> REQUESTS=new HashMap<>();
-    private static final Set<Long> RECEIPTS=new HashSet<>();
+    private static final Set<Long> RECEIPTS=new HashSet<>(), QUEUED=new HashSet<>();
     private static final Map<Long,Skill> VISUALS=new LinkedHashMap<>();
     private static final ThreadLocal<Long> CURRENT=ThreadLocal.withInitial(()->0L);
     private static Path file;
@@ -74,6 +74,7 @@ public final class LocalActionTrace {
     public static synchronized void receipt(String code,Skill skill){
         long id=current();if(id==0||!REQUESTS.containsKey(id))return;
         if(!RECEIPTS.add(id))return;
+        if("queued_skill_connect".equals(code))QUEUED.add(id);
         note(id,"server",code,skill,-1,-1);
     }
     public static void notice(String reason){
@@ -88,7 +89,26 @@ public final class LocalActionTrace {
     }
     public static synchronized Map<Long,Skill> visualRequests(){return Map.copyOf(VISUALS);}
     public static synchronized void done(long id,String code,Skill skill,int hits,double damage){
-        note(id,"outcome",code,skill,hits,damage);VISUALS.remove(id);
+        note(id,"outcome",code,skill,hits,damage);VISUALS.remove(id);QUEUED.remove(id);
+    }
+    private static synchronized boolean claimQueued(long id){
+        return file!=null&&REQUESTS.containsKey(id)&&QUEUED.remove(id)&&RECEIPTS.remove(id);
+    }
+    /** Called only by the server-owned queue, not a network packet. Reuse the
+     * original trace for dispatch, paid animation, confirmed hit and outcome. */
+    public static void resumeQueued(ServerPlayer player,long id,Runnable actual){
+        var server=player.serverLevel().getServer();
+        if(id<=0||server.isDedicatedServer()||!server.isSingleplayerOwner(player.getGameProfile())
+            ||server.getPlayerList().getPlayerCount()!=1||!claimQueued(id)){actual.run();return;}
+        long before=CURRENT.get();CURRENT.set(id);
+        note(id,"server","connect_dispatched");
+        try{actual.run();}
+        finally{
+            synchronized(LocalActionTrace.class){
+                if(!RECEIPTS.contains(id))receipt("returned_without_explicit_result",null);
+            }
+            CURRENT.set(before);
+        }
     }
     private static synchronized boolean matches(long id,int action){
         if(file==null||id<=0)return false;

@@ -90,6 +90,11 @@ public final class EpicFightClientProbe {
     private static boolean testVisual;
     private static float skillLoss,interruptHealth;
     private static int interruptWear;
+    private static volatile int defenseTrial,defenseResult;
+    private static int defenseHeldAt=-1;
+    private static boolean defenseCaptured,connectVisual;
+    private static int slantUsesBefore;
+    private static dev.anjo7778.sao.simulation.SkillFavorites beforeConnectFavorites;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
     private static final java.util.Set<String> sampledSwordPoses=new java.util.HashSet<>();
     private static final java.util.Set<String> sampledStances=new java.util.HashSet<>();
@@ -98,8 +103,16 @@ public final class EpicFightClientProbe {
     /** Capture once per newly rendered frame, at most once per game
      * tick. Short moves need enough samples even with software rendering. */
     @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
-        if(!ENABLED||stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
+        if(!ENABLED)return;
         var c=Minecraft.getInstance();
+        if((stage==43||stage==46)&&defenseResult>0&&!defenseCaptured&&c.player!=null
+            &&c.screen==null&&(Access.guardHeld(c)||Access.action(c))){
+            capture(c,stage==43?"defense-timed-parry":"defense-held-block");defenseCaptured=true;
+        }
+        if(stage==51&&!connectVisual&&c.player!=null&&c.screen==null&&Access.skillAction(c,Skill.SLANT,0)){
+            capture(c,"skill-connect-slant");connectVisual=true;
+        }
+        if(stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
         if(c.player==null||c.level==null||c.screen!=null)return;
         if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
         if(ticks-motionTick<1)return;
@@ -699,7 +712,90 @@ public final class EpicFightClientProbe {
                 stage=27;ticks=0;
             }
             case 27->{
-                if(ticks<30||c.player.isCreative())return;
+                if(ticks<30||c.player.isCreative()||!captureDrained())return;
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                action(c,p->{
+                    p.setItemInHand(InteractionHand.MAIN_HAND,new ItemStack(SaoItems.STEEL_SWORD.get()));
+                    p.setItemInHand(InteractionHand.OFF_HAND,ItemStack.EMPTY);
+                    prepareTarget(p);Access.armDefense(p,1);
+                });stage=42;ticks=0;
+            }
+            case 42->{
+                if(ticks<15||!Access.defenseReady(c))return;
+                defenseCaptured=false;physicalGuard(c,true);stage=43;ticks=0;
+            }
+            case 43->{
+                if(defenseResult!=1||!defenseCaptured)return;
+                physicalGuard(c,false);stage=44;ticks=0;
+            }
+            case 44->{
+                if(ticks<30||Access.guardHeld(c))return;
+                action(c,p->{Access.requireGuardReleased(p);Access.armDefense(p,2);});
+                stage=45;ticks=0;
+            }
+            case 45->{
+                if(ticks<15||!Access.defenseReady(c))return;
+                defenseCaptured=false;physicalGuard(c,true);stage=46;ticks=0;
+            }
+            case 46->{
+                if(defenseResult!=2||!defenseCaptured)return;
+                physicalGuard(c,false);stage=47;ticks=0;
+            }
+            case 47->{
+                if(ticks<30||Access.guardHeld(c))return;
+                action(c,p->{
+                    Access.requireGuardReleased(p);
+                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"Real defense attacker remains");
+                    mob.moveTo(p.getX(),p.getY(),p.getZ()+1.6,180,0);
+                    float before=p.getHealth();mob.doHurtTarget(p);
+                    require(p.getHealth()<before,"Released guard no longer prevents real health loss");
+                    LOG.info("SAO_EF_GUARD_RELEASE_OK");
+                    mob.discard();
+                });stage=48;ticks=0;
+            }
+            case 48->{
+                if(ticks<45||Access.action(c)||!captureDrained())return;
+                beforeConnectFavorites=SkillFavoritesStore.current();
+                try{SkillFavoritesStore.save(c,dev.anjo7778.sao.simulation.SkillFavorites.DEFAULT.with(1,Skill.SLANT));}
+                catch(java.io.IOException ex){throw new IllegalStateException("Test favorites setup",ex);}
+                action(c,p->{prepareSkill(p,Skill.HORIZONTAL);slantUsesBefore=skillUses(p,Skill.SLANT);});
+                stage=49;ticks=0;
+            }
+            case 49->{
+                var snap=CombatNetwork.snapshot();
+                if(ticks<12||snap==null||!snap.available()||!snap.skillUnlocked()||snap.skillCooldown()!=0
+                    ||snap.selectedSkill()!=Skill.HORIZONTAL.ordinal())return;
+                chord(c,1);stage=50;ticks=0;
+            }
+            case 50->{
+                var snap=CombatNetwork.snapshot();
+                if(snap==null||snap.selectedSkill()!=Skill.HORIZONTAL.ordinal()||snap.skillCooldown()<=0)return;
+                int elapsed=Skill.HORIZONTAL.cooldown-snap.skillCooldown();
+                // The next skill must be requested before global recovery
+                // expires, after the first real hit has already landed.
+                if(elapsed<19||snap.phase()!=SwordActions.Phase.RECOVERY.ordinal())return;
+                require(elapsed<=27,"Follow-up must arrive during late recovery, not as an ordinary idle cast");
+                connectVisual=false;chord(c,2);stage=51;ticks=0;
+            }
+            case 51->{
+                if(ticks<55)return;
+                require(connectVisual,"Queued Slant real animation reached the client");
+                action(c,p->{
+                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
+                    require(mob!=null&&mob.getHealth()<targetHealth&&other!=null&&other.getHealth()==100,"Actual chain target only");
+                    require(p.getMainHandItem().getDamageValue()==durability+2,"Exactly two real weapon wear transactions");
+                    require(skillUses(p,Skill.HORIZONTAL)==skillUsesBefore+1&&skillUses(p,Skill.SLANT)==slantUsesBefore+1,
+                        "One confirmed proficiency use for each connected skill");
+                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+                    require(paid!=null&&paid.selected()==Skill.SLANT&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0
+                        &&paid.clock().cooldowns().get(Skill.SLANT.ordinal())>0,"Both paid cooldowns retained");
+                    mob.discard();other.discard();LOG.info("SAO_EF_SKILL_CONNECT_OK");
+                });
+                try{SkillFavoritesStore.save(c,beforeConnectFavorites);}
+                catch(java.io.IOException ex){throw new IllegalStateException("Restore disposable favorites",ex);}
+                stage=52;ticks=0;
+            }
+            case 52->{
                 if(!captureWriter.isShutdown())captureWriter.shutdown();
                 checkCapture();
                 if(!captureWriter.isTerminated())return;
@@ -708,6 +804,31 @@ public final class EpicFightClientProbe {
             }
             default->{}
         }
+    }
+    @SubscribeEvent public static void actualDefenseTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event){
+        if(ENABLED&&defenseTrial!=0&&event.getEntity() instanceof ServerPlayer p)Access.defenseTick(p);
+    }
+    private static void chord(Minecraft c,int slot){
+        long w=c.getWindow().getWindow();int key=GLFW.GLFW_KEY_1+slot-1,hotbar=c.player.getInventory().selected;
+        c.keyboardHandler.keyPress(w,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_PRESS,0);
+        require(SkillWheelControls.held(),"Real F10 modifier callback");
+        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_PRESS,0);
+        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_REPEAT,0);
+        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_RELEASE,0);
+        c.keyboardHandler.keyPress(w,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_RELEASE,0);
+        require(!SkillWheelControls.held()&&c.player.getInventory().selected==hotbar,"No hotbar switch or duplicate release cast");
+    }
+    private static void physicalGuard(Minecraft c,boolean down){
+        long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
+        require(xid!=0,"Actual focused X11 mouse input");
+        pending=CompletableFuture.runAsync(()->{
+            try{
+                var process=new ProcessBuilder("xdotool","windowfocus","--sync",Long.toUnsignedString(xid),down?"mousedown":"mouseup","3")
+                    .redirectErrorStream(true).start();
+                if(!process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new IllegalStateException("Mouse input timed out");}
+                require(process.exitValue()==0,"Mouse 2 input driver");
+            }catch(java.io.IOException|InterruptedException ex){throw new IllegalStateException("Physical Mouse 2",ex);}
+        });
     }
     private static void setup(ServerPlayer p){
         var level=p.serverLevel();level.setDayTime(4000);
@@ -868,6 +989,52 @@ public final class EpicFightClientProbe {
 
     /** Separate optional API linkage, loaded only by the explicitly enabled probe. */
     private static final class Access {
+        static boolean guardHeld(Minecraft c){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            if(patch==null)return false;
+            var slot=patch.getSkill(yesman.epicfight.skill.SkillSlots.GUARD);
+            return slot!=null&&slot.isActivated();
+        }
+        static boolean defenseReady(Minecraft c){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            return patch!=null&&patch.isEpicFightMode()&&sword(c)&&!patch.isHoldingAny()&&!patch.getEntityState().inaction();
+        }
+        static void requireGuardReleased(ServerPlayer p){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null&&!patch.isHoldingAny()&&!patch.getSkill(yesman.epicfight.skill.SkillSlots.GUARD).isActivated(),
+                "Physical release cleared the real server guard container");
+        }
+        static void armDefense(ServerPlayer p,int trial){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            require(patch!=null&&patch.getSkill(yesman.epicfight.skill.SkillSlots.GUARD).getSkill()
+                instanceof yesman.epicfight.skill.guard.ParryingSkill,"Real starter Parrying is equipped");
+            requireGuardReleased(p);
+            p.stopUsingItem();p.setHealth(p.getMaxHealth());patch.setStamina(patch.getMaxStamina());
+            var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"Defense attacker");
+            mob.moveTo(p.getX(),p.getY(),p.getZ()+1.6,180,0);
+            require(!CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ()),"Outdoor defense");
+            defenseResult=0;defenseHeldAt=-1;defenseTrial=trial;
+        }
+        static void defenseTick(ServerPlayer p){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
+            if(patch==null)return;
+            var slot=patch.getSkill(yesman.epicfight.skill.SkillSlots.GUARD);
+            if(slot==null||!slot.isActivated()||!patch.isHoldingAny())return;
+            int trial=defenseTrial;
+            if(defenseHeldAt<0)defenseHeldAt=p.tickCount;
+            if(trial==2&&p.tickCount-defenseHeldAt<14)return;
+            var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null,"Live hostile defense fixture");
+            // Position stays within the real front-facing melee envelope.
+            mob.moveTo(p.getX(),p.getY(),p.getZ()+1.6,180,0);
+            int parries=slot.getDataManager().getDataValue(yesman.epicfight.registry.entries.EpicFightSkillDataKeys.PARRY_MOTION_COUNTER);
+            float hp=p.getHealth(),stamina=patch.getStamina();
+            mob.doHurtTarget(p);
+            int after=slot.getDataManager().getDataValue(yesman.epicfight.registry.entries.EpicFightSkillDataKeys.PARRY_MOTION_COUNTER);
+            require(Math.abs(p.getHealth()-hp)<.0001f&&patch.getStamina()<stamina,"Real guard blocks health loss and spends stamina");
+            require(trial==1?after==parries+1:after==parries,"Precise parry distinguished from held block");
+            LOG.info(trial==1?"SAO_EF_GUARD_PARRY_OK":"SAO_EF_HELD_GUARD_OK");
+            defenseTrial=0;defenseResult=trial;
+        }
         static void warmSwordClips(){
             int count=0;
             for(var skill:PORTED)for(int strike=0;strike<skill.move.hits;strike++){

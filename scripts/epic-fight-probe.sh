@@ -22,6 +22,8 @@ while ((SECONDS<deadline)); do
     if grep -q 'SAO_EF_PROBE_PASS' "$log"; then
         for mark in PARKOUR_STACK_OK HD_SKIN_OK SKIN_RELIEF_OK APPEARANCE_OK OWNER_OK WALK_OK RUN_OK ATTACK_OK SKILL_HORIZONTAL_OK CHOREOGRAPHY_HORIZONTAL_OK STANCE_HORIZONTAL_OK SKILL_SLANT_OK CHOREOGRAPHY_SLANT_OK STANCE_SLANT_OK SKILL_VERTICAL_OK CHOREOGRAPHY_VERTICAL_OK STANCE_VERTICAL_OK SKILL_SONIC_LEAP_OK CHOREOGRAPHY_SONIC_LEAP_OK STANCE_SONIC_LEAP_OK LEAP_BLOCKED_OK SKILL_PROGRESSION_OK SKILL_HORIZONTAL_SQUARE_OK CHOREOGRAPHY_HORIZONTAL_SQUARE_OK STANCE_HORIZONTAL_SQUARE_OK SKILL_VERTICAL_SQUARE_OK CHOREOGRAPHY_VERTICAL_SQUARE_OK STANCE_VERTICAL_SQUARE_OK SKILL_TWIN_FANG_OK CHOREOGRAPHY_TWIN_FANG_OK STANCE_TWIN_FANG_OK SKILL_CROSS_SLASH_OK CHOREOGRAPHY_CROSS_SLASH_OK STANCE_CROSS_SLASH_OK SKILL_TEMPEST_OK CHOREOGRAPHY_TEMPEST_OK STANCE_TEMPEST_OK SKILL_RISING_ARC_OK CHOREOGRAPHY_RISING_ARC_OK STANCE_RISING_ARC_OK SKILL_STARFALL_OK CHOREOGRAPHY_STARFALL_OK STANCE_STARFALL_OK SKILL_ECLIPSE_OK CHOREOGRAPHY_ECLIPSE_OK STANCE_ECLIPSE_OK CHAIN_INTERRUPT_OK WEAPON_DAGGER_OK WEAPON_LONGSWORD_OK WEAPON_GREATSWORD_OK WEAPON_SPEAR_OK MENU_OK MENU_GESTURE_OK MODE_TOGGLE_OK DEVELOPER_TEST_OK CREATIVE_NO_TARGET_OK PHYSICAL_X_OK; do grep -q "SAO_EF_$mark" "$log"; done
         grep -q 'SAO_EF_CAPTURE_DRAINED_OK' "$log"
+        for mark in GUARD_PARRY_OK HELD_GUARD_OK GUARD_RELEASE_OK CONNECT_QUEUED SKILL_CONNECT_OK; do grep -q "SAO_EF_$mark" "$log"; done
+        for frame in defense-timed-parry defense-held-block skill-connect-slant; do test -s "run-epic-fight/epic-fight-probe/$frame.png"; done
         grep -q 'SAO_EF_HD_SKIN_OK resolution=1024' "$log"
         grep -q 'SAO_EF_CLIP_PRELOAD_OK count=34' "$log"
         grep 'SAO_EF_' "$log"
@@ -105,6 +107,11 @@ assert any(e["stage"]=="capture" and e["code"]=="linked" for e in events),"Captu
 assert any(v[0]["code"]=="skill" and has(v,"client","rejected_menu_open") and not has(v,"server","received") for v in by_id.values()),"Physical X in an open menu must be reported without casting"
 assert any(v[0]["code"]=="skill" and has(v,"client","test_x_shortcut") and has(v,"server","accepted_attack") and has(v,"outcome","completed") and len([e for e in v if e["stage"]=="hit"])==1 for v in by_id.values()),"Physical X with a saved remapped binding must reach real hit exactly once"
 assert any(v[0]["code"]=="skill" and has(v,"client","test_x_shortcut") and has(v,"outcome","preview_completed") for v in by_id.values()),"Physical targetless X shortcut must complete actual preview"
+assert any(v[0]["code"]=="skill" and has(v,"server","queued_skill_connect") and
+    has(v,"server","connect_dispatched") and has(v,"server","accepted_attack") and
+    has(v,"visual","client_animation_observed") and has(v,"outcome","completed") and
+    len([e for e in v if e["stage"]=="hit" and e["code"]=="confirmed"])==1
+    for v in by_id.values()),"Skill Connect must link the actual queued input to its paid animation and single confirmed hit"
 print("SAO_LOCAL_ACTION_TRACE_OK",len(by_id),len(events))
 PY_CAPTURE
         cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"

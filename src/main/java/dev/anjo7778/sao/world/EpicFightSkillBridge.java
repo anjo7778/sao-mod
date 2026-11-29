@@ -200,7 +200,13 @@ public final class EpicFightSkillBridge {
             }
             LocalActionTrace.done(a.trace,a.sequence.complete()?"completed":"interrupted_or_missed",a.skill,a.sequence.landed(),a.damage);
         }
-        if(a!=null){if(a.sequence.complete())s.lastComplete=now(p);else s.connect=null;}
+        if(a!=null){
+            if(a.sequence.complete())s.lastComplete=now(p);
+            else{
+                s.lastComplete=-100;
+                if(s.connect!=null){LocalActionTrace.done(s.connect.trace(),"connect_interrupted",s.connect.skill(),0,0);s.connect=null;}
+            }
+        }
         s.active=null;
         if(s.test!=null&&a!=null)DeveloperSwordTest.finishReport(p,a.skill,a.sequence.complete());
         persist(p,s,patch);sync(p,s,patch,ready);
@@ -215,10 +221,11 @@ public final class EpicFightSkillBridge {
         if(s.test!=null||s.preview!=null||skill==null||!EpicSkillLedger.supported(skill)
             ||!SwordSkillData.learned(p,p.serverLevel(),skill)
             ||!dev.anjo7778.sao.simulation.SkillConnectRules.canQueue(confirmed,s.connect!=null,s.ledger.recoveryTicks(time),cooldown(s,skill,time))
-            ||p.isUsingItem()||!p.onGround()||p.isInWater())return false;
+            ||p.isUsingItem()||patch.isHoldingAny()||patch.getEntityState().hurt()||!p.onGround()||p.isInWater())return false;
         var target=connectTarget(p,patch,skill);if(!SwordCombat.validSkillApproach(p,target,skill))return false;
         s.connect=new PendingConnect(skill,time,LocalActionTrace.current(),p.serverLevel(),target.getUUID(),p.getMainHandItem().copy(),p.getOffhandItem().copy());
         LocalActionTrace.receipt("queued_skill_connect",skill);
+        if(Boolean.getBoolean("sao.epicFightProbe"))com.mojang.logging.LogUtils.getLogger().info("SAO_EF_CONNECT_QUEUED {}",skill);
         notice(p,"skill_connect",SwordSkillData.skillName(skill));return true;
     }
     private static void tickConnect(ServerPlayer p,Session s,ServerPlayerPatch patch,boolean ready){
@@ -226,7 +233,7 @@ public final class EpicFightSkillBridge {
         long time=now(p);
         if(!ready||s.test!=null||s.preview!=null||q.level()!=p.serverLevel()
             ||!dev.anjo7778.sao.simulation.SkillConnectRules.live(q.requested(),time)
-            ||p.isUsingItem()||!p.onGround()||p.isInWater()
+            ||p.isUsingItem()||patch.isHoldingAny()||patch.getEntityState().hurt()||!p.onGround()||p.isInWater()
             ||!ItemStack.matches(q.main(),p.getMainHandItem())||!ItemStack.matches(q.off(),p.getOffhandItem())){
             s.connect=null;LocalActionTrace.done(q.trace(),"connect_cancelled",q.skill(),0,0);return;
         }
@@ -237,7 +244,7 @@ public final class EpicFightSkillBridge {
         if(target==null||!target.getUUID().equals(q.target())){
             LocalActionTrace.done(q.trace(),"connect_target_changed",q.skill(),0,0);return;
         }
-        LocalActionTrace.server(p,q.trace(),dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL,
+        LocalActionTrace.resumeQueued(p,q.trace(),
             ()->intent(p,dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL,q.skill().ordinal()));
     }
     public static void intent(ServerPlayer p,int action,int direction){
@@ -249,11 +256,12 @@ public final class EpicFightSkillBridge {
         if(!available(p,patch)){notice(p,"epicfight_equip");return;}
         Session s=session(p);long time=now(p);
         if(time-s.lastIntent<2){notice(p,"recovering");return;}s.lastIntent=time;
+        if(patch.isHoldingAny()){notice(p,"using");return;}
+        if(s.connect!=null){notice(p,"skill_connect_pending");return;}
         if(s.active!=null||s.preview!=null||s.ledger.recovering(time)||patch.getEntityState().inaction()||!patch.getEntityState().canUseSkill()){
             if(direct&&offerConnect(p,s,patch,Skill.fromIndex(direction),time))return;
             notice(p,"recovering");sync(p,s,patch,true);return;
         }
-        if(s.connect!=null){s.connect=null;}
         long mastery=mastery(p);
         if(action==3||action==5){
             Skill chosen=action==3?s.ledger.next(mastery,k->SwordSkillData.learned(p,p.serverLevel(),k)):Skill.fromIndex(direction);
