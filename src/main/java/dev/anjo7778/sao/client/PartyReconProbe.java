@@ -67,6 +67,8 @@ public final class PartyReconProbe {
     private static final EnumSet<PartyRecon.Phase> seen=EnumSet.noneOf(PartyRecon.Phase.class);
     private static final Map<UUID,AdventurerMarket.Wallet> wallets=new HashMap<>();
     private static final Map<UUID,Vec3> originalPositions=new HashMap<>();
+    private static final Map<UUID,CityNpc> originalActors=new HashMap<>();
+    private static long observerPreparedAt;
     private static long began;
     private static int priorPartyCommissions;
     private static String capturePending;
@@ -104,7 +106,15 @@ public final class PartyReconProbe {
         ticks++;
         if(stage==1&&ticks>=80){
             c.options.setCameraType(CameraType.FIRST_PERSON);c.options.hideGui=true;
-            action(c,REOPEN_DUNGEON?PartyReconProbe::reopenDungeon:PartyReconProbe::setup);stage=2;ticks=0;return;
+            action(c,REOPEN_DUNGEON?PartyReconProbe::reopenDungeon:PartyReconProbe::prepareObserver);
+            stage=REOPEN_DUNGEON?2:4;ticks=0;return;
+        }
+        if(stage==4){
+            require(ticks<600,"Initial observer gate chunks did not become entity-ticking");
+            if(ticks%10==0)action(c,p->{
+                if(observerReady(p)){setup(p);stage=2;ticks=0;}
+            });
+            return;
         }
         if(stage!=2)return;
         if(capturePending!=null){
@@ -284,9 +294,41 @@ public final class PartyReconProbe {
         capturePending="06-reopened-shrine";finished=true;
         LOG.info("SAO_DUNGEON_REOPEN_STATE_OK id={} cache_empty=true exact_gear=true replay_rejected=true",reopenedSite.id());
     }
+    /** Establish real player chunk tickets before creating any test actors.
+     * A synchronous terrain read alone does not make a remote chunk entity-ticking. */
+    private static void prepareObserver(ServerPlayer p){
+        var level=p.serverLevel();
+        require(CityRules.hasRegionalSettlements(level),"Generated Aincrad capital required");
+        level.setDayTime(4000);gate=selectGate(level);
+        require(gate!=null,"No safe natural gate route for both members");
+        var point=ScoutingTrip.gatePoint(1,gate,-27);
+        var at=ExpeditionGround.walkable(level,1,point.x(),point.z());require(at!=null,"Observer starting gate ground");
+        p.getAbilities().flying=true;p.onUpdateAbilities();
+        aim(p,new Vec3(at.getX()+.5,at.getY(),at.getZ()+.5));observerPreparedAt=level.getGameTime();
+        LOG.info("SAO_PARTY_OBSERVER_PREPARE gate={} camera={} gameTime={}",gate,p.position(),observerPreparedAt);
+    }
+    private static boolean observerReady(ServerPlayer p){
+        var level=p.serverLevel();
+        if(level.getGameTime()-observerPreparedAt<40||p.position().distanceTo(expectedCamera)>3)return false;
+        for(int slot=0;slot<2;slot++){
+            var point=lane(gate,-27,slot);var at=ExpeditionGround.walkable(level,1,point.x(),point.z());
+            if(at==null||!level.isPositionEntityTicking(at)||!level.areEntitiesLoaded(new ChunkPos(at).toLong()))return false;
+        }
+        return true;
+    }
+    private static String representation(ServerLevel level){
+        return group.members().stream().map(id->{
+            var current=level.getEntity(id);var original=originalActors.get(id);
+            return id+"{current="+(current==null?"missing":current.position())+",same="+(current==original)
+                +",initialRemoval="+(original==null?"none":original.getRemovalReason())
+                +",initialTicks="+(original==null?-1:original.tickCount)
+                +",entityTicking="+(original!=null&&level.isPositionEntityTicking(original.blockPosition()))+"}";
+        }).toList().toString();
+    }
     private static void setup(ServerPlayer p){
         var level=p.serverLevel();var server=level.getServer();
         require(CityRules.hasRegionalSettlements(level),"Generated Aincrad capital required");
+        require(observerReady(p),"Observer must load actual entity-ticking gate chunks before actor placement");
         level.setDayTime(4000);
         var pop=NpcPopulationData.get(server);pop.discover(1,server.overworld().getSeed());
         var sim=AdventureSimulationData.get(server);
@@ -311,8 +353,6 @@ public final class PartyReconProbe {
         for(int i=1;i<=8&&pop.party(x)==null;i++)pop.converse(1,x,y,day+i);
         group=pop.party(x);
         require(group!=null&&group.equals(pop.party(y))&&group.members().size()==2,"Real reciprocal membership");
-        gate=selectGate(level);
-        require(gate!=null,"No safe natural gate route for both members");
         if(DUNGEON)prepareDungeonTerrain(level);
         long epoch=Math.max(1,server.overworld().getGameTime()/AdventureProgress.EPOCH_TICKS);
         for(int i=0;i<group.members().size();i++){
@@ -323,6 +363,7 @@ public final class PartyReconProbe {
             var npc=SaoEntities.CITY_NPC.get().create(level);require(npc!=null,"Real NPC fixture");
             npc.bind(state);npc.moveTo(at.getX()+.5,at.getY(),at.getZ()+.5,0,0);
             require(level.noCollision(npc)&&level.addFreshEntity(npc),"Live collision-free NPC placement");
+            originalActors.put(id,npc);
             originalPositions.put(id,npc.position());wallets.put(id,pop.wallet(state.profile()));
         }
         // Seed only the rally invitation. All subsequent phase transitions,
@@ -394,13 +435,14 @@ public final class PartyReconProbe {
         var level=p.serverLevel();var pop=NpcPopulationData.get(level.getServer());
         var m=pop.partyRecon(group.leader());
         require(level.getGameTime()-began<12000,"Actual group route timed out phase="+m.phase()+" evidence="+seen);
-        require(!m.abstractLeg(),"A real-client group leg lost its physical representation");
+        require(!m.abstractLeg(),"A real-client group leg lost its physical representation: gameTime="+level.getGameTime()+" mission="+m+" members="+representation(level));
         require(group.equals(pop.party(group.leader())),"Membership remained stable during active journey");
         double x=0,y=0,z=0;
         var positions=new LinkedHashMap<UUID,Vec3>();
         for(UUID id:group.members()){
             require(level.getEntity(id) instanceof CityNpc,"Real group member vanished "+id);
             var npc=(CityNpc)level.getEntity(id);
+            require(npc==originalActors.get(id),"Original adventurer was replaced during observed journey: "+representation(level));
             require(npc.isAlive(),"Live adventurer");
             var pos=npc.position();positions.put(id,pos);x+=pos.x;y+=pos.y;z+=pos.z;
             if(m.active()){
