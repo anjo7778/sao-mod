@@ -42,7 +42,7 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
         var camera=mc.getCameraEntity();
         if(generation!=NpcSkinCatalog.generation()){CACHE.clear();generation=NpcSkinCatalog.generation();lastBuild=Long.MIN_VALUE;}
         if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>12*12||actor.appearance().relief().pixels<=0)return;
-        var texture=NpcSkinCatalog.skin(actor.getUUID(),actor.displayOccupation());
+        var texture=NpcSkinCatalog.skin(actor.getUUID());
         if(texture==null)return;
         var model=getParentModel();
         var mesh=CACHE.get(texture);
