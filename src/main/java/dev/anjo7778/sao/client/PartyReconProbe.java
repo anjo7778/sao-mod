@@ -37,7 +37,7 @@ import java.util.function.Consumer;
 public final class PartyReconProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.partyReconProbe");
-    private static final boolean COMBAT=Boolean.getBoolean("sao.partyCombatProbe"),RETREAT=Boolean.getBoolean("sao.partyRetreatProbe");
+    private static final boolean COMBAT=Boolean.getBoolean("sao.partyCombatProbe"),RETREAT=Boolean.getBoolean("sao.partyRetreatProbe"),DUNGEON=Boolean.getBoolean("sao.partyDungeonProbe");
     private static UUID quarry;
     private static boolean actualHit,combatClosed,retaliated;
     private static long nextRetaliate;
@@ -149,6 +149,7 @@ public final class PartyReconProbe {
         require(group!=null&&group.equals(pop.party(y))&&group.members().size()==2,"Real reciprocal membership");
         gate=selectGate(level);
         require(gate!=null,"No safe natural gate route for both members");
+        if(DUNGEON)prepareDungeonTerrain(level);
         long epoch=Math.max(1,server.overworld().getGameTime()/AdventureProgress.EPOCH_TICKS);
         for(int i=0;i<group.members().size();i++){
             UUID id=group.members().get(i);var state=pop.state(1,id);
@@ -194,6 +195,37 @@ public final class PartyReconProbe {
         }
         return null;
     }
+    /** Disposable graphical test only: supply one natural-material flat footprint.
+     * Production placement, mob creation, NPC movement, damage, treasure and return are not injected. */
+    private static void prepareDungeonTerrain(ServerLevel level){
+        var anchor=ScoutingTrip.gatePoint(1,gate,24);
+        var lane=ExpeditionGround.walkable(level,1,anchor.x(),anchor.z());
+        require(lane!=null,"Dungeon fixture gate surface");
+        int dx=gate==ScoutingTrip.Gate.EAST?1:gate==ScoutingTrip.Gate.WEST?-1:0;
+        int dz=gate==ScoutingTrip.Gate.SOUTH?1:gate==ScoutingTrip.Gate.NORTH?-1:0;
+        // Opposite the observer camera: no overlap with the center gate lane.
+        int side=gate==ScoutingTrip.Gate.EAST||gate==ScoutingTrip.Gate.NORTH?-6:6;
+        int cx=anchor.x()+5*dx-dz*side,cz=anchor.z()+5*dz+dx*side;
+        var center=new BlockPos(cx,lane.getY(),cz);
+        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
+            var pos=center.offset(x,0,z);
+            level.getChunk(pos.getX()>>4,pos.getZ()>>4);
+            require(!CityRules.isSafeZone(level,pos.getX(),pos.getZ()),"Test terrain outside capital");
+            level.setBlockAndUpdate(pos.below(),net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState());
+            for(int y=0;y<4;y++)level.setBlockAndUpdate(pos.above(y),net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        }
+        LOG.info("SAO_DUNGEON_TEST_TERRAIN {}",center);
+    }
+    private static boolean ownsDungeonReward(NpcPopulationData pop,UUID actor,UUID site){
+        for(var slot:List.of(net.minecraft.world.entity.EquipmentSlot.HEAD,net.minecraft.world.entity.EquipmentSlot.CHEST,
+            net.minecraft.world.entity.EquipmentSlot.LEGS,net.minecraft.world.entity.EquipmentSlot.FEET)){
+            var item=pop.armor(actor,slot);
+            var tag=item.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY)
+                .copyTag().getCompound("sao_dungeon_reward");
+            if(tag.hasUUID("dungeon")&&tag.hasUUID("actor")&&tag.getUUID("dungeon").equals(site)&&tag.getUUID("actor").equals(actor))return true;
+        }
+        return false;
+    }
     private static void observe(ServerPlayer p){
         var level=p.serverLevel();var pop=NpcPopulationData.get(level.getServer());
         var m=pop.partyRecon(group.leader());
@@ -216,8 +248,17 @@ public final class PartyReconProbe {
         }
         Vec3 center=new Vec3(x/2,y/2,z/2);
         if(COMBAT&&m.phase()==PartyRecon.Phase.SURVEY){
-            if(quarry==null)spawnQuarry(p,m);
-            observeCombat(p,pop,m);
+            if(quarry==null){
+                if(DUNGEON){
+                    var site=NpcFieldDungeon.site(level,1,gate);
+                    var h=pop.partyHunt(group.leader());
+                    if(site!=null&&h!=null&&h.matches(group,m)){
+                        require(site.guardian().equals(h.quarry()),"Actual generated dungeon guardian selected");
+                        quarry=site.guardian();
+                    }
+                }else spawnQuarry(p,m);
+            }
+            if(quarry!=null)observeCombat(p,pop,m);
         }else if(COMBAT&&m.phase()==PartyRecon.Phase.RETURN&&!combatClosed){
             var h=pop.partyHunt(group.leader());var target=quarry==null?null:level.getEntity(quarry);
             require(actualHit&&h!=null&&h.quarry().equals(quarry),"Real shared hunt before return");
@@ -260,6 +301,12 @@ public final class PartyReconProbe {
                     LOG.info("SAO_GROUP_BOUNTY_PASS total={} members={}",HuntContract.REWARD,group.members().size());
                 }else LOG.info("SAO_GROUP_NO_RETREAT_REWARD_OK");
                 LOG.info(RETREAT?"SAO_GROUP_RETREAT_PASS":"SAO_GROUP_COMBAT_PASS");
+                if(DUNGEON){
+                    var site=NpcFieldDungeon.site(level,1,gate);
+                    require(site!=null&&site.status()==DungeonEncounter.Status.CLEARED&&site.guardian().equals(quarry),"Actual cleared shrine ledger");
+                    for(UUID id:group.members())require(site.permits(id)&&ownsDungeonReward(restored,id,site.id()),"Exact contributor treasure persists after return: "+id);
+                    LOG.info("SAO_DUNGEON_LIVE_PROBE_PASS id={} contributors={}",site.id(),site.contributors());
+                }
             }
             LOG.info("SAO_PARTY_LIVE_RETURNED positions={} mission={}",positions,m);
             aim(p,center);capturePending="05-returned";finished=true;
@@ -276,7 +323,7 @@ public final class PartyReconProbe {
         var actual=pop.wallet(pop.state(1,id).profile());
         var expected=new AdventurerMarket.Wallet(original.supplyOrders(),original.repairOrders(),original.lastEpoch(),original.observedOrders(),
             original.earned(),original.claimedThrough(),original.huntKills(),original.paidHunts(),original.goodsOrders(),
-            original.goodsSpent(),original.materialEarned(),original.partyEarned()+earned);
+            original.goodsSpent(),original.materialEarned(),original.partyEarned()+earned,original.resaleEarned());
         require(actual.equals(expected),"Only confirmed bounty shares, no duplicate solo kill credit: "+id+" "+actual);
     }
     /** Controlled hostile fixture; no direct damage, claimed kill, movement or
