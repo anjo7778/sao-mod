@@ -43,6 +43,12 @@ public final class EpicSkillPlanChecks {
                 }
             }
         }
+        for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
+            var plan=EpicSkillPlan.get(skill);
+            var path=SaoSwordPath.get(skill,0);
+            require(plan.reserveTicks()==30,"Basic skill recovery retains verified 30-tick contract");
+            require(Math.ceil((path.duration()+.10)/.90*20)+2<=plan.reserveTicks(),"Authored clip and link fit original recovery");
+        }
         require(SaoSwordPath.get(HORIZONTAL_SQUARE,0).direction()==1&&SaoSwordPath.get(HORIZONTAL_SQUARE,1).direction()==-1
             &&SaoSwordPath.get(HORIZONTAL_SQUARE,2).direction()==-1&&SaoSwordPath.get(HORIZONTAL_SQUARE,3).direction()==1,
             "Horizontal square forehand/backhand/turn-backhand/forehand");
