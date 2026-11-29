@@ -5,6 +5,7 @@ import com.google.gson.stream.JsonToken;
 import dev.anjo7778.sao.simulation.AvatarAppearance.Relief;
 import dev.anjo7778.sao.simulation.AvatarAppearance.Hair;
 import dev.anjo7778.sao.simulation.StudioStyle;
+import dev.anjo7778.sao.simulation.StudioMaterial;
 import dev.anjo7778.sao.simulation.StudioStyle.*;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,7 +21,7 @@ import java.util.Set;
  * Only supported fields are read; no URLs, arbitrary files, models, or code
  * are loaded. Explicitly NOT a converter for browser shaders or geometry.
  * The existing PNG-only path retains its separate 8K/272 MiB bounds. */
-record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle studio,Hair hair) {
+record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle studio,Hair hair,StudioMaps.Asset maps) {
     private static final long MAX_PROJECT=48L*1024*1024;
     private static final int MAX_PNG=24*1024*1024;
     private static final String PREFIX="data:image/png;base64,";
@@ -28,7 +29,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
     private static final Set<String> SETTINGS=Set.of("body","layers","relief","connectedLayers","depth","bodyContour",
         "chestProjection","chestWidth","chestHeight","waistContour","hipWidth","shoulderWidth","limbTaper",
         "faceOn","blink","eyeMode","eyeLayer","gradeOn","contrast","saturation","warmth",
-        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape","armorFit","hairPhysics");
+        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape","armorFit","hairPhysics","pbr","normalStrength","detail","rough","metal");
     static StudioAppearanceProject read(Path path)throws IOException{
         if(!Files.isRegularFile(path)||Files.size(path)>MAX_PROJECT)throw new IOException("Studio project limit is 48 MiB; use PNG import for larger skins");
         // Bound actual bytes too, even if the file changes after the size check.
@@ -41,7 +42,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
         int version=-1;
         boolean layers=true,relief=true,connected=true,hasSettings=false;
         float depth=.35f;
-        byte[] png=null;
+        byte[] png=null,normal=null,material=null;
         Map<String,String> extra=new HashMap<>();
         Box[] boxes=new Box[2];Sample[] tones=new Sample[2];
         try(var reader=new JsonReader(new InputStreamReader(new ByteArrayInputStream(json),StandardCharsets.UTF_8))){
@@ -63,6 +64,8 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
                         SkinPngRules.validateLength(png.length,MAX_PNG);
                         SkinPngRules.dimension(png);
                     }
+                    case "normalPNG"->normal=map(reader);
+                    case "materialMapPNG"->material=map(reader);
                     case "eyeCalibration"->{
                         if(reader.peek()==JsonToken.NULL){reader.nextNull();break;}
                         reader.beginObject();Set<String> calibration=new HashSet<>();
@@ -132,8 +135,15 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
             Motion motion=new Motion(enhanced,num(extra,"hairLength",1),num(extra,"hairVolume",1),num(extra,"wind",.25f),
                 flag(extra,"hairAuto",true)?-1:color(extra,"hairColor"),color(extra,"outfitColor"),color(extra,"trimColor"),enhanced?flags:0);
             Hair hair=switch(extra.getOrDefault("hairStyle","none")){case "short"->Hair.BOB;case "long"->Hair.LONG;case "pony"->Hair.PONYTAIL;default->Hair.SKIN;};
-            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false)),hair);
+            var surface=new StudioMaterial.Settings(enhanced&&flag(extra,"pbr",false),num(extra,"normalStrength",.65f),num(extra,"detail",.35f),num(extra,"rough",0),num(extra,"metal",.75f));
+            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false),surface),hair,new StudioMaps.Asset(normal,material));
         }catch(IllegalArgumentException e){throw new IOException("Invalid appearance settings",e);}
+    }
+    private static byte[] map(JsonReader r)throws IOException{
+        if(r.peek()==JsonToken.NULL){r.nextNull();return null;}
+        String data=string(r,PREFIX.length()+((StudioMaps.MAX_BYTES+2)/3)*4);
+        if(!data.startsWith(PREFIX))throw new IOException("Surface map must be embedded PNG data");
+        byte[] bytes=Base64.getDecoder().decode(data.substring(PREFIX.length()));StudioMaps.validate(bytes);return bytes;
     }
     private static float[] vector(JsonReader r,int n)throws IOException{
         if(r.peek()==JsonToken.NULL){r.nextNull();return null;}

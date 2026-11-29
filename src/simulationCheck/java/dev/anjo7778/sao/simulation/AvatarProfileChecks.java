@@ -94,6 +94,17 @@ public final class AvatarProfileChecks {
         require(StudioArmorTopology.classify(leggings,new int[]{0,1,2,3,4,5,6,7,8},false).getLast()==StudioArmorTopology.Region.TORSO);
         boolean topologyRejected=false;try{StudioArmorTopology.classify(bootPositions,new int[]{0,1,2,2,3,4,3,4,5},true);}catch(IllegalArgumentException e){topologyRejected=true;}
         require(topologyRejected);
+        var surface=new StudioMaterial.Settings(true,1,.5f,-.1f,.7f);
+        var surfaceStyle=style.withSurface(surface);var surfaceProps=new Properties();surfaceStyle.write(surfaceProps);
+        require(StudioStyle.read(surfaceProps).equals(surfaceStyle));
+        var rect=StudioMaterial.faceAt(false,22/64f,25/64f);require(rect!=null&&!rect.face());
+        require(StudioMaterial.faceAt(true,12/64f,12/64f).face());
+        int[] source=new int[64*64],normal=new int[64*64];Arrays.fill(source,0xff707070);Arrays.fill(normal,0xffff8080);
+        var map=new StudioMaterial.Maps(new StudioMaterial.Atlas(64,source),new StudioMaterial.Atlas(64,normal),null);
+        require(map.at(surface,rect,22/64f,25/64f).flat());
+        Arrays.fill(normal,0xffeb80b8);map=new StudioMaterial.Maps(new StudioMaterial.Atlas(64,source),new StudioMaterial.Atlas(64,normal),null);
+        var norm=map.at(surface,rect,22/64f,25/64f);require(norm.x()>.2f&&norm.z()>.5f&&!norm.flat());
+        require(map.at(surface.toggle(),rect,22/64f,25/64f).flat());
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

@@ -1,0 +1,72 @@
+package dev.anjo7778.sao.simulation;
+import java.util.*;
+
+/** Studio map channels: roughness, metalness, microdetail; normal RGB is
+ * tangent-space XYZ. The CPU fallback changes vertex normals, not the BRDF. */
+public final class StudioMaterial {
+    public record Settings(boolean enabled,float strength,float detail,float roughBias,float metal){
+        public static final Settings DEFAULT=new Settings(false,.65f,.35f,0,.75f);
+        public Settings{bound(strength,0,2);bound(detail,0,1);bound(roughBias,-.35f,.35f);bound(metal,0,1);}
+        public Settings toggle(){return new Settings(!enabled,strength,detail,roughBias,metal);}
+        private static void bound(float x,float lo,float hi){if(!Float.isFinite(x)||x<lo||x>hi)throw new IllegalArgumentException("Invalid surface parameter");}
+    }
+    public record Normal(float x,float y,float z){public boolean flat(){return Math.abs(x)<1e-5f&&Math.abs(y)<1e-5f;}}
+    public static final Normal FLAT=new Normal(0,0,1);
+    public record Rect(float u0,float v0,float u1,float v1,boolean face){
+        boolean contains(float u,float v){return u>=u0&&u<u1&&v>=v0&&v<v1;}
+    }
+    public static final class Atlas{
+        private final int size;private final int[] pixels;
+        public Atlas(int size,int[] pixels){
+            if(size<64||size>512||size%64!=0||pixels.length!=size*size)throw new IllegalArgumentException("Surface sample budget");
+            this.size=size;this.pixels=pixels.clone();
+        }
+        private int coord(float t,float lo,float hi){
+            int first=Math.max(0,Math.round(lo*size)),last=Math.min(size-1,Math.round(hi*size)-1);
+            return Math.max(first,Math.min(last,(int)(t*size)));
+        }
+        public int sample(Rect r,float u,float v){return pixels[coord(v,r.v0,r.v1)*size+coord(u,r.u0,r.u1)];}
+    }
+    public record Maps(Atlas source,Atlas normal,Atlas material){
+        public Maps{Objects.requireNonNull(source);}
+        public boolean authored(){return normal!=null||material!=null;}
+        public Normal at(Settings s,Rect face,float u,float v){
+            if(!s.enabled||s.strength==0||face==null)return FLAT;
+            if(normal!=null){
+                int c=normal.sample(face,u,v);if(alpha(c)<128)return FLAT;
+                return unit(s.strength*signed(red(c)),s.strength*signed(green(c)),Math.max(.15f,signed(blue(c))));
+            }
+            if(s.detail==0)return FLAT;
+            int center=source.sample(face,u,v);if(alpha(center)<128)return FLAT;
+            float step=1f/source.size;
+            int a=source.sample(face,u-step,v),b=source.sample(face,u+step,v),c=source.sample(face,u,v-step),d=source.sample(face,u,v+step);
+            float mid=lum(center),dx=(alpha(b)>=128?lum(b):mid)-(alpha(a)>=128?lum(a):mid),dy=(alpha(d)>=128?lum(d):mid)-(alpha(c)>=128?lum(c):mid);
+            float micro=material==null?.5f:blue(material.sample(face,u,v))/255f;
+            float k=s.strength*s.detail*1.25f*(.25f+micro);
+            return unit(-k*dx,-k*dy,1);
+        }
+    }
+    private static final List<Rect> WIDE=atlas(false),SLIM=atlas(true);
+    private StudioMaterial(){}
+    private static int red(int c){return c&255;}private static int green(int c){return c>>>8&255;}
+    private static int blue(int c){return c>>>16&255;}private static int alpha(int c){return c>>>24;}
+    private static float lum(int c){return (.299f*red(c)+.587f*green(c)+.114f*blue(c))/255;}
+    private static float signed(int c){return Math.max(-1,(c-128)/127f);}
+    private static Normal unit(float x,float y,float z){float len=(float)Math.sqrt(x*x+y*y+z*z);return len<1e-6f?FLAT:new Normal(x/len,y/len,z/len);}
+    public static Rect faceAt(boolean slim,float u,float v){for(Rect r:slim?SLIM:WIDE)if(r.contains(u,v))return r;return null;}
+    private static void rect(List<Rect> out,int x,int y,int w,int h,boolean face){out.add(new Rect(x/64f,y/64f,(x+w)/64f,(y+h)/64f,face));}
+    private static void cube(List<Rect> out,int x,int y,int w,int h,int d,boolean head){
+        rect(out,x+d,y,w,d,false);rect(out,x+d+w,y,w,d,false);rect(out,x,y+d,d,h,false);
+        rect(out,x+d,y+d,w,h,head);rect(out,x+d+w,y+d,d,h,false);rect(out,x+2*d+w,y+d,w,h,false);
+    }
+    private static List<Rect> atlas(boolean slim){
+        List<Rect> out=new ArrayList<>(72);int w=slim?3:4;
+        cube(out,0,0,8,8,8,true);cube(out,32,0,8,8,8,true);
+        cube(out,16,16,8,12,4,false);cube(out,16,32,8,12,4,false);
+        cube(out,40,16,w,12,4,false);cube(out,40,32,w,12,4,false);
+        cube(out,32,48,w,12,4,false);cube(out,48,48,w,12,4,false);
+        cube(out,0,16,4,12,4,false);cube(out,0,32,4,12,4,false);
+        cube(out,16,48,4,12,4,false);cube(out,0,48,4,12,4,false);
+        return List.copyOf(out);
+    }
+}

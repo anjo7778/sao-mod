@@ -5,19 +5,21 @@ import java.util.Properties;
 
 /** Bounded, local appearance data. No hitbox, attribute or animation changes.
  * Browser lighting, normal maps and material shaders are NOT executable assets. */
-public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolean armorFit) {
+public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolean armorFit,StudioMaterial.Settings surface) {
     public static final Shape DEFAULT_SHAPE=new Shape(false,.85f,1,7.8f,.06f,1.08f,1.02f,.12f);
     public static final Eyes DEFAULT_EYES=new Eyes(false,EyeLayer.BASE,null,null,null,null);
     public static final Grade DEFAULT_GRADE=new Grade(false,1,1,0);
     public static final Motion DEFAULT_MOTION=new Motion(false,1,1,.25f,-1,-1,-1,0);
     public static final StudioStyle DEFAULT=new StudioStyle(DEFAULT_SHAPE,DEFAULT_EYES,DEFAULT_GRADE,DEFAULT_MOTION);
     public StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion){this(shape,eyes,grade,motion,false);}
-    public StudioStyle{Objects.requireNonNull(shape);Objects.requireNonNull(eyes);Objects.requireNonNull(grade);Objects.requireNonNull(motion);}
-    public StudioStyle withShape(Shape v){return new StudioStyle(v,eyes,grade,motion,armorFit);}
-    public StudioStyle withEyes(Eyes v){return new StudioStyle(shape,v,grade,motion,armorFit);}
-    public StudioStyle withGrade(Grade v){return new StudioStyle(shape,eyes,v,motion,armorFit);}
-    public StudioStyle withMotion(Motion v){return new StudioStyle(shape,eyes,grade,v,armorFit);}
-    public StudioStyle withArmorFit(boolean v){return new StudioStyle(shape,eyes,grade,motion,v);}
+    public StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolean armorFit){this(shape,eyes,grade,motion,armorFit,StudioMaterial.Settings.DEFAULT);}
+    public StudioStyle{Objects.requireNonNull(shape);Objects.requireNonNull(eyes);Objects.requireNonNull(grade);Objects.requireNonNull(motion);Objects.requireNonNull(surface);}
+    public StudioStyle withShape(Shape v){return new StudioStyle(v,eyes,grade,motion,armorFit,surface);}
+    public StudioStyle withEyes(Eyes v){return new StudioStyle(shape,v,grade,motion,armorFit,surface);}
+    public StudioStyle withGrade(Grade v){return new StudioStyle(shape,eyes,v,motion,armorFit,surface);}
+    public StudioStyle withMotion(Motion v){return new StudioStyle(shape,eyes,grade,v,armorFit,surface);}
+    public StudioStyle withArmorFit(boolean v){return new StudioStyle(shape,eyes,grade,motion,v,surface);}
+    public StudioStyle withSurface(StudioMaterial.Settings v){return new StudioStyle(shape,eyes,grade,motion,armorFit,v);}
     public enum EyeLayer {BASE,OUTER,BOTH}
     public record Shape(boolean enabled,float chest,float width,float height,float waist,float hips,float shoulders,float taper){
         public Shape{bound(chest,0,1.8f);bound(width,.75f,1.25f);bound(height,6.75f,8.75f);bound(waist,0,.18f);bound(hips,.85f,1.35f);bound(shoulders,.85f,1.35f);bound(taper,0,.35f);}
@@ -66,6 +68,7 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
         if(equals(DEFAULT))return;
         p.setProperty("studioVersion","1");
         p.setProperty("studioArmorFit",String.valueOf(armorFit));
+        p.setProperty("studioSurface",csv(surface.enabled(),surface.strength(),surface.detail(),surface.roughBias(),surface.metal()));
         p.setProperty("studioShape",csv(shape.enabled,shape.chest,shape.width,shape.height,shape.waist,shape.hips,shape.shoulders,shape.taper));
         p.setProperty("studioEyes",csv(eyes.enabled,eyes.layer));p.setProperty("studioLeft",box(eyes.left));p.setProperty("studioRight",box(eyes.right));
         p.setProperty("studioLeftTone",point(eyes.leftTone));p.setProperty("studioRightTone",point(eyes.rightTone));
@@ -77,8 +80,9 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
         if(!"1".equals(p.getProperty("studioVersion")))throw new IllegalArgumentException("Unknown studio profile");
         var s=fields(p.getProperty("studioShape",""),8);var e=fields(p.getProperty("studioEyes",""),2);
         var g=fields(p.getProperty("studioGrade",""),4);var m=fields(p.getProperty("studioMotion",""),8);
+        var sf=fields(p.getProperty("studioSurface","false,0.65,0.35,0,0.75"),5);
         return new StudioStyle(new Shape(b(s[0]),f(s,1),f(s,2),f(s,3),f(s,4),f(s,5),f(s,6),f(s,7)),
             new Eyes(b(e[0]),EyeLayer.valueOf(e[1]),box(p.getProperty("studioLeft","")),box(p.getProperty("studioRight","")),point(p.getProperty("studioLeftTone","")),point(p.getProperty("studioRightTone",""))),
-            new Grade(b(g[0]),f(g,1),f(g,2),f(g,3)),new Motion(b(m[0]),f(m,1),f(m,2),f(m,3),Integer.parseInt(m[4]),Integer.parseInt(m[5]),Integer.parseInt(m[6]),Integer.parseInt(m[7])),b(p.getProperty("studioArmorFit","false")));
+            new Grade(b(g[0]),f(g,1),f(g,2),f(g,3)),new Motion(b(m[0]),f(m,1),f(m,2),f(m,3),Integer.parseInt(m[4]),Integer.parseInt(m[5]),Integer.parseInt(m[6]),Integer.parseInt(m[7])),b(p.getProperty("studioArmorFit","false")),new StudioMaterial.Settings(b(sf[0]),f(sf,1),f(sf,2),f(sf,3),f(sf,4)));
     }
 }

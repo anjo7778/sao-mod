@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.SkinPngRules;
+import dev.anjo7778.sao.simulation.StudioMaterial;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -20,12 +21,15 @@ import org.slf4j.Logger;
  * One active full-resolution RGBA texture (at most 256 MiB decoded) plus a bounded import candidate. */
 public final class HdAvatarSkins {
     private static final Logger LOG=LogUtils.getLogger();
-    private static final int MAGIC=0x53414f01;
+    private static final int MAGIC=0x53414f01,MAGIC_MAPS=0x53414f02;
     private static Path activePath;
     private static ResourceLocation texture;
     private static PlayerSkin.Model model=PlayerSkin.Model.WIDE;
     private static int size;
     private static byte[] current;
+    private static StudioMaps.Asset mapAsset=StudioMaps.Asset.EMPTY;
+    private static StudioMaterial.Maps surfaceMaps;
+    static StudioMaterial.Maps surfaceMaps(){return surfaceMaps;}
     private static long serial;
     private HdAvatarSkins(){}
     public static boolean allowed(Minecraft c){
@@ -59,13 +63,14 @@ public final class HdAvatarSkins {
         release(c);activePath=next;
         if(!Files.isRegularFile(next))return;
         try(var in=new DataInputStream(Files.newInputStream(next))){
-            if(in.readInt()!=MAGIC)throw new IOException("Invalid avatar format");
+            int magic=in.readInt();if(magic!=MAGIC&&magic!=MAGIC_MAPS)throw new IOException("Invalid avatar format");
             boolean slim=in.readBoolean();
             int len=in.readInt();
             if(len<33||len>SkinPngRules.MAX_BYTES)throw new IOException("Invalid saved skin size");
             byte[] bytes=new byte[len];in.readFully(bytes);
+            var maps=magic==MAGIC_MAPS?StudioMaps.read(in):StudioMaps.Asset.EMPTY;
             if(in.read()!=-1)throw new IOException("Oversized avatar");
-            install(c,bytes,slim?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
+            install(c,bytes,slim?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false,maps);
         }catch(Exception ex){LOG.warn("Invalid saved SAO avatar; retaining normal skin",ex);}
     }
     public static void importSkin(Minecraft c,Path file,PlayerSkin.Model selected)throws IOException{
@@ -85,7 +90,7 @@ public final class HdAvatarSkins {
     static void previewProject(Minecraft c,StudioAppearanceProject project)throws IOException{
         if(!allowed(c))throw new IOException("Open an Aincrad singleplayer world first");
         sync(c);
-        install(c,project.png(),project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false);
+        install(c,project.png(),project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE,false,project.maps());
     }
     static void previewModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active avatar");
@@ -97,7 +102,7 @@ public final class HdAvatarSkins {
     }
     static void commitPreview(Minecraft c)throws IOException{
         if(!allowed(c))throw new IOException("No active avatar");
-        sync(c);if(current==null)Files.deleteIfExists(path(c));else persist(path(c),current,model);
+        sync(c);if(current==null)Files.deleteIfExists(path(c));else persist(path(c),current,model,mapAsset);
     }
     public static void changeModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
@@ -120,10 +125,13 @@ public final class HdAvatarSkins {
         // Classic/slim changes reuse the original GPU/CPU image; do not decode
         // or upload a second 8K allocation just to change the UV mesh.
         var relief=SkinReliefRenderer.prepare(dynamic.getPixels(),selected==PlayerSkin.Model.SLIM);
-        if(save)persist(path(c),current,selected);
+        if(save)persist(path(c),current,selected,mapAsset);
         model=selected;SkinReliefRenderer.activate(relief);
     }
     private static void install(Minecraft c,byte[] bytes,PlayerSkin.Model selected,boolean save)throws IOException{
+        install(c,bytes,selected,save,StudioMaps.Asset.EMPTY);
+    }
+    private static void install(Minecraft c,byte[] bytes,PlayerSkin.Model selected,boolean save,StudioMaps.Asset maps)throws IOException{
         int n=SkinPngRules.dimension(bytes);
         int gpuLimit=com.mojang.blaze3d.systems.RenderSystem.maxSupportedTextureSize();
         if(n>gpuLimit)throw new IOException("GPU texture limit is "+gpuLimit+" pixels; choose a smaller skin");
@@ -142,11 +150,12 @@ public final class HdAvatarSkins {
                 if((image.getPixelRGBA(x,y)>>>24)!=0){body=true;break torsoScan;}
             if(!face||!body)throw new IOException("Missing base face or torso; use a correctly UV-mapped Minecraft skin");
             var relief=SkinReliefRenderer.prepare(image,selected==PlayerSkin.Model.SLIM);
+            var preparedMaps=StudioMaps.prepare(image,maps);
             candidate=new DynamicTexture(image);
             image=null; // owned by DynamicTexture
             c.getTextureManager().register(id,candidate);registered=true;
-            if(save)persist(path(c),bytes,selected);
-            release(c);texture=id;model=selected;size=n;current=bytes;SkinReliefRenderer.activate(relief);
+            if(save)persist(path(c),bytes,selected,maps);
+            release(c);texture=id;model=selected;size=n;current=bytes;mapAsset=maps;surfaceMaps=preparedMaps;SkinReliefRenderer.activate(relief);
             registered=false;candidate=null;
         }finally{
             if(registered)c.getTextureManager().release(id);
@@ -154,12 +163,13 @@ public final class HdAvatarSkins {
             if(image!=null)image.close();
         }
     }
-    private static void persist(Path target,byte[] bytes,PlayerSkin.Model model)throws IOException{
+    private static void persist(Path target,byte[] bytes,PlayerSkin.Model model,StudioMaps.Asset maps)throws IOException{
         Files.createDirectories(target.getParent());
         Path tmp=Files.createTempFile(target.getParent(),"avatar-",".tmp");
         try{
             try(var out=new DataOutputStream(Files.newOutputStream(tmp))){
-                out.writeInt(MAGIC);out.writeBoolean(model==PlayerSkin.Model.SLIM);out.writeInt(bytes.length);out.write(bytes);
+                out.writeInt(maps.present()?MAGIC_MAPS:MAGIC);out.writeBoolean(model==PlayerSkin.Model.SLIM);out.writeInt(bytes.length);out.write(bytes);
+                if(maps.present())StudioMaps.write(out,maps);
             }
             try{Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             catch(AtomicMoveNotSupportedException ex){Files.move(tmp,target,StandardCopyOption.REPLACE_EXISTING);}
@@ -168,7 +178,7 @@ public final class HdAvatarSkins {
     private static void release(Minecraft c){
         StudioTextures.clear(c);
         if(texture!=null)c.getTextureManager().release(texture);
-        texture=null;current=null;size=0;model=PlayerSkin.Model.WIDE;SkinReliefRenderer.activate(null);
+        texture=null;current=null;mapAsset=StudioMaps.Asset.EMPTY;surfaceMaps=null;size=0;model=PlayerSkin.Model.WIDE;SkinReliefRenderer.activate(null);
     }
     /** Reload test and explicit recovery; no per-frame texture loading. */
     static void reload(Minecraft c){release(c);activePath=null;sync(c);}

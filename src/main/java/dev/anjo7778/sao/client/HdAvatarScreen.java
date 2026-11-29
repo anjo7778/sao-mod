@@ -146,9 +146,9 @@ public final class HdAvatarScreen extends Screen {
             }
             case 6->{
                 var style=draft.studio();
-                y=grid(y,cols,5,i->switch(i){case 0->"Contours";case 1->"Blink";case 2->"Color grade";case 3->"Motion";default->"Fit armor";},
-                    i->switch(i){case 0->style.shape().enabled();case 1->style.eyes().enabled();case 2->style.grade().enabled();case 3->style.motion().enabled();default->style.armorFit();},
-                    i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());case 3->style.withMotion(style.motion().toggle());default->style.withArmorFit(!style.armorFit());})));
+                y=grid(y,cols,6,i->switch(i){case 0->"Contours";case 1->"Blink";case 2->"Color grade";case 3->"Motion";case 4->"Fit armor";default->"Surface detail";},
+                    i->switch(i){case 0->style.shape().enabled();case 1->style.eyes().enabled();case 2->style.grade().enabled();case 3->style.motion().enabled();case 4->style.armorFit();default->style.surface().enabled();},
+                    i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());case 3->style.withMotion(style.motion().toggle());case 4->style.withArmorFit(!style.armorFit());default->style.withSurface(style.surface().toggle());})));
                 y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
                     i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
                 button("Reset effects",x,y+5,w/2-2,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
@@ -212,7 +212,7 @@ public final class HdAvatarScreen extends Screen {
                 chosen=project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE;
                 draft=draft.withRelief(project.relief()).withStudio(project.studio()).withHair(project.hair());
                 skinDirty=true;skinReady=true;
-                status="Studio appearance staged. Unsupported shader/scene effects excluded.";
+                status="Studio appearance staged. Surface maps retained; shader pack PBR pending.";
             }else{
                 HdAvatarSkins.previewImport(minecraft,file,chosen);
                 draft=draft.withStudio(draft.studio().withEyes(draft.studio().eyes().withoutCalibration()));
