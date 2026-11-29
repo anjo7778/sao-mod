@@ -24,9 +24,19 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
     private static long watchedFrames;
     static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;}
     static long watchedFrames(){return watchedFrames;}
+    private final PlayerModel<CityNpc> classicModel;
+    private final PlayerModel<CityNpc> slimModel;
     public CityNpcRenderer(EntityRendererProvider.Context c){
         super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
+        classicModel=this.model;
+        slimModel=new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER_SLIM),true);
         addLayer(new CosmeticLayer(this));
+    }
+    @Override public void render(CityNpc npc,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
+        var previous=this.model;
+        this.model=NpcSkinCatalog.slim(getTextureLocation(npc))?slimModel:classicModel;
+        try{super.render(npc,yaw,partial,pose,buffers,light);}
+        finally{this.model=previous;}
     }
     /** Same authored head/body attachments as the player, following actual NPC poses. */
     private static final class CosmeticLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
