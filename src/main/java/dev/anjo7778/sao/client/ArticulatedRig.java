@@ -107,13 +107,14 @@ public final class ArticulatedRig {
             var transform=pose.last();
             var transforms=new LimbMesh.Transform[a.mesh.heights().length];
             for(int i=0;i<transforms.length;i++)transforms[i]=LimbMesh.transform(a.mesh.heights()[i],a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist);
-            for(int i=0;i<a.mesh.vertices().size();i++){
-                var v=transforms[a.mesh.ring()[i]].apply(ContourRig.vertex(part,a.mesh.vertices().get(i)));
+            var source=ContourRig.articulatedSkin(part,a.mesh.vertices());
+            for(int i=0;i<source.size();i++){
+                var v=transforms[a.mesh.ring()[i]].apply(source.get(i));
                 out.addVertex(transform,v.x()/16f,v.y()/16f,v.z()/16f).setColor(color).setUv(v.u(),v.v())
                     .setOverlay(overlay).setLight(light).setNormal(transform,v.nx(),v.ny(),v.nz());
             }
         }finally{pose.popPose();}
-        a.drawn=true;return true;
+        a.drawn=true;ContourRig.noteSkin(part);return true;
     }
     /** Same exact distal transform as mesh deformation. Applied after native shoulder transform. */
     public static void hand(PlayerModel<?> model,HumanoidArm hand,PoseStack pose){

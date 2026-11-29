@@ -43,8 +43,9 @@ public final class SkinReliefRenderer {
         for(Part part:Part.values())if(high.get(part).size()>2048)high.put(part,medium.get(part));
         return new Prepared(high,SkinReliefMesh.build(image.getWidth(),slim,1,alpha));
     }
-    public static Prepared prepareNpc(NativeImage image){
-        var low=SkinReliefMesh.build(image.getWidth(),false,1,(x,y)->image.getPixelRGBA(x,y)>>>24);
+    public static Prepared prepareNpc(NativeImage image){return prepareNpc(image,false);}
+    public static Prepared prepareNpc(NativeImage image,boolean slim){
+        var low=SkinReliefMesh.build(image.getWidth(),slim,1,(x,y)->image.getPixelRGBA(x,y)>>>24);
         for(Part part:Part.values())if(low.get(part).size()>1024)low.put(part,List.of());
         return new Prepared(low,low);
     }

@@ -370,8 +370,9 @@ public final class AvatarGeometry {
         }:null;
         int color=settings.hairColor();
         var mc=net.minecraft.client.Minecraft.getInstance();
-        if(settings.sampleHair()&&actor==mc.player&&HdAvatarSkins.surfaceMaps()!=null){
-            int sampled=HdAvatarSkins.surfaceMaps().source().hairColor();if(sampled>=0)color=sampled;
+        if(settings.sampleHair()){
+            var maps=actor==mc.player?HdAvatarSkins.surfaceMaps():actor instanceof dev.anjo7778.sao.entity.CityNpc?NpcSkinCatalog.entry(actor.getUUID())==null?null:NpcSkinCatalog.entry(actor.getUUID()).maps():null;
+            if(maps!=null){int sampled=maps.source().hairColor();if(sampled>=0)color=sampled;}
         }
         boolean hair=draw(HAIR.get(a.hair()),pose,buffers,light,tint(color,a.hairTone().color),
             tint(settings.trimColor(),a.accessoryTone().color),hairTransform);

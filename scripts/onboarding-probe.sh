@@ -5,12 +5,14 @@ client=run-onboarding
 out=build/onboarding-probe
 test ! -e "$client/saves/sao-onboarding-test"
 mkdir -p "$client" "$out"
-printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:6' 'simulationDistance:5' 'maxFps:30' 'tutorialStep:none' > "$client/options.txt"
+python3 scripts/studio-npc-fixture.py "$client/resourcepacks/sao-studio-npc-probe.zip"
+printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:6' 'simulationDistance:5' 'maxFps:30' 'tutorialStep:none' 'resourcePacks:["file/sao-studio-npc-probe.zip"]' > "$client/options.txt"
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
 timeout 280s bash ./gradlew --no-daemon --no-configuration-cache -PonboardingPhase=write runOnboardingProbe 2>&1 | tee "$out/write.log"
 grep -q 'SAO_ONBOARDING_WRITE_PASS' "$out/write.log"
 grep -q 'SAO_AVATAR_8K_IMPORT_OK' "$out/write.log"
 grep -q 'SAO_ONBOARDING_GUIDE_AND_NPC_OK' "$out/write.log"
+grep -q 'SAO_STUDIO_NPC_PROFILE_OK' "$out/write.log"
 grep -q 'SAO_ONBOARDING_GUIDE_COMPLETE_OK' "$out/write.log"
 test -s "$client/saves/sao-onboarding-test/level.dat"
 test -s "$client/saves/sao-onboarding-test/data/sao_character_identity.dat"

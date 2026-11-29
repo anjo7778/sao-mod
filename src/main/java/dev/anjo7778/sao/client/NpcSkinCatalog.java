@@ -4,6 +4,11 @@ import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.simulation.NpcAvatarDefaults;
 import dev.anjo7778.sao.simulation.SkinPngRules;
+import dev.anjo7778.sao.simulation.StudioMaterial;
+import dev.anjo7778.sao.simulation.AvatarAppearance;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.neoforged.api.distmarker.Dist;
@@ -17,7 +22,9 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief){}
+    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief,StudioAppearanceProject profile,StudioMaterial.Maps maps){
+        boolean slim(){return profile!=null&&profile.slim();}
+    }
     private record Catalog(Map<UUID,Entry> exact,Map<Integer,Entry> pool){}
     private static volatile Catalog valid=new Catalog(Map.of(),Map.of());
     private static volatile long generation;
@@ -27,7 +34,7 @@ public final class NpcSkinCatalog {
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
             var exact=new HashMap<UUID,Entry>();var pool=new HashMap<Integer,Entry>();
             var entries=resources.listResources("textures/npc",id->id.getNamespace().equals("sao")&&id.getPath().endsWith(".png"));
-            int inspected=0;
+            int inspected=0,advanced=0;
             for(var e:new TreeMap<ResourceLocation,net.minecraft.server.packs.resources.Resource>(entries).entrySet()){
                 String key=e.getKey().getPath().substring("textures/npc/".length(),e.getKey().getPath().length()-4);
                 if(!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
@@ -39,14 +46,49 @@ public final class NpcSkinCatalog {
                         int scale=size/64;boolean face=false,torso=false;
                         for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)face|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)torso|=(img.getPixelRGBA(x,y)>>>24)>=128;
-                        if(face&&torso){var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img));
+                        if(face&&torso){
+                            StudioAppearanceProject profile=null;StudioMaterial.Maps maps=null;
+                            if(advanced<32){
+                                try{
+                                    var loaded=readProfile(resources,e.getKey(),bytes);
+                                    if(loaded!=null){
+                                        maps=StudioMaps.prepare(img,loaded.maps(),128);
+                                        // Retain only bounded parsed settings, not duplicate encoded image/map data.
+                                        profile=new StudioAppearanceProject(new byte[0],loaded.slim(),loaded.relief(),loaded.studio(),loaded.hair(),StudioMaps.Asset.EMPTY);
+                                        advanced++;
+                                    }
+                                }catch(Exception ex){LogUtils.getLogger().warn("Invalid NPC Studio companion {}; keeping the PNG",e.getKey(),ex);}
+                            }
+                            var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img,profile!=null&&profile.slim()),profile,maps);
                             if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),entry);
-                            else exact.put(UUID.fromString(key),entry);}
+                            else exact.put(UUID.fromString(key),entry);
+                        }
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
             }
             valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool));generation++;
         });
+    }
+    private static StudioAppearanceProject readProfile(ResourceManager resources,ResourceLocation png,byte[] bytes)throws IOException{
+        var path=png.getPath();var id=ResourceLocation.fromNamespaceAndPath(png.getNamespace(),path.substring(0,path.length()-4)+".appearance.json");
+        var resource=resources.getResource(id);if(resource.isEmpty())return null;
+        try(var in=resource.get().open()){
+            var profile=StudioAppearanceProject.read(in,16*1024*1024);
+            if(!Arrays.equals(profile.png(),bytes))throw new IOException("NPC companion sourcePNG differs from the matching PNG");
+            return profile;
+        }
+    }
+    static boolean near(LivingEntity actor){
+        var c=Minecraft.getInstance();var camera=c.getCameraEntity();
+        return camera!=null&&actor.distanceToSqr(camera)<=9*9;
+    }
+    static AvatarAppearance appearance(dev.anjo7778.sao.entity.CityNpc npc){
+        var original=npc.appearance();var e=entry(npc.getUUID());
+        if(e==null||e.profile==null||!near(npc))return original;
+        // Visual only; keep authoritative race, body, outfit, and palette
+        // from the NPC. The imported hairstyle and advanced local effects
+        // replace only their explicitly authored appearance choices.
+        return original.withHair(e.profile.hair()).withRelief(e.profile.relief()).withStudio(e.profile.studio());
     }
     static Entry entry(UUID id){
         var current=valid;var exact=current.exact().get(id);if(exact!=null)return exact;

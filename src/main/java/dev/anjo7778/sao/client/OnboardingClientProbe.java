@@ -44,7 +44,7 @@ public final class OnboardingClientProbe {
     private static java.util.UUID npcId;
     private static net.minecraft.world.phys.Vec3 returnPosition;
     private static float returnYaw,returnPitch;
-    private static long npcFrames,lastPostNpcFrames;
+    private static long npcFrames,lastPostNpcFrames,npcContourBefore,npcSurfaceBefore;
     private static boolean npcWasNoAi;
     private static net.minecraft.client.CameraType returnCamera;
     @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
@@ -255,6 +255,7 @@ public final class OnboardingClientProbe {
             case 16->{
                 if(ticks==1){
                     CityNpcRenderer.watchCosmetic(npcId);lastPostNpcFrames=0;npcFrames=0;
+                    npcContourBefore=ContourRig.npcFrames();npcSurfaceBefore=ContourRig.surfaceFrames();
                 }
                 var npc=java.util.stream.StreamSupport.stream(c.level.entitiesForRendering().spliterator(),false)
                     .filter(e->e instanceof dev.anjo7778.sao.entity.CityNpc&&e.getUUID().equals(npcId)).findFirst().orElse(null);
@@ -272,7 +273,11 @@ public final class OnboardingClientProbe {
                     if(ticks%40==0)LOG.info("SAO_NPC_CLOSEUP_WAIT target={} appearance={} watchedFrames={}",npcId,((dev.anjo7778.sao.entity.CityNpc)npc).appearance(),CityNpcRenderer.watchedFrames());
                     return;
                 }
+                var local=NpcSkinCatalog.entry(npcId);
+                require(local!=null&&local.profile()!=null&&local.slim(),"Real local NPC companion profile and slim UV loaded");
+                require(ContourRig.npcFrames()>npcContourBefore&&ContourRig.surfaceFrames()>npcSurfaceBefore,"NPC/native surface geometry submitted");
                 if(!captured(c,"08-npc-closeup"))return;
+                LOG.info("SAO_STUDIO_NPC_PROFILE_OK contour={} surface={}",ContourRig.npcFrames(),ContourRig.surfaceFrames());
                 LOG.info("SAO_NPC_CLOSEUP_RENDERED_OK {} frames={}",npcId,CityNpcRenderer.watchedFrames());
                 CityNpcRenderer.watchCosmetic(null);c.options.setCameraType(returnCamera);
                 action(c,p->{

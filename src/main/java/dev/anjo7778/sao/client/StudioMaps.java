@@ -26,16 +26,17 @@ final class StudioMaps {
     }
     static void write(DataOutputStream out,Asset asset)throws IOException{writeMap(out,asset.normal);writeMap(out,asset.material);}
     private static void writeMap(DataOutputStream out,byte[] data)throws IOException{out.writeInt(data==null?0:data.length);if(data!=null)out.write(data);}
-    static StudioMaterial.Maps prepare(NativeImage source,Asset asset)throws IOException{return new StudioMaterial.Maps(sample(source),decode(asset.normal),decode(asset.material));}
-    private static StudioMaterial.Atlas decode(byte[] bytes)throws IOException{
+    static StudioMaterial.Maps prepare(NativeImage source,Asset asset)throws IOException{return prepare(source,asset,512);}
+    static StudioMaterial.Maps prepare(NativeImage source,Asset asset,int budget)throws IOException{return new StudioMaterial.Maps(sample(source,budget),decode(asset.normal,budget),decode(asset.material,budget));}
+    private static StudioMaterial.Atlas decode(byte[] bytes,int budget)throws IOException{
         if(bytes==null)return null;validate(bytes);int size=SkinPngRules.dimension(bytes);
         try(var image=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes))){
             if(image.getWidth()!=size||image.getHeight()!=size)throw new IOException("Surface map dimensions changed");
-            return sample(image);
+            return sample(image,budget);
         }
     }
-    private static StudioMaterial.Atlas sample(NativeImage image){
-        int original=image.getWidth(),n=Math.min(original,512);int[] p=new int[n*n];
+    private static StudioMaterial.Atlas sample(NativeImage image,int budget){
+        int original=image.getWidth(),n=Math.min(original,budget);int[] p=new int[n*n];
         for(int y=0;y<n;y++)for(int x=0;x<n;x++)p[y*n+x]=image.getPixelRGBA(Math.min(original-1,(int)((x+.5)*original/n)),Math.min(original-1,(int)((y+.5)*original/n)));
         return new StudioMaterial.Atlas(n,p);
     }

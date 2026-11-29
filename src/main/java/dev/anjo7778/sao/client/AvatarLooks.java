@@ -40,6 +40,7 @@ public final class AvatarLooks {
         try{render.run();}finally{preview=prior;}
     }
     public static AvatarAppearance forActor(LivingEntity actor){
+        if(actor instanceof dev.anjo7778.sao.entity.CityNpc npc)return NpcSkinCatalog.appearance(npc);
         var c=Minecraft.getInstance();
         return actor==c.player&&active!=null&&HdAvatarSkins.allowed(c)&&!actor.isSpectator()&&!actor.isInvisible()
             ?current():AvatarAppearance.DEFAULT;

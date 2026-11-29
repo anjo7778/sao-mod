@@ -24,11 +24,19 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerModel<CityNpc>> {
     private static java.util.UUID watchedCosmetic;
     private static long watchedFrames;
+    private final PlayerModel<CityNpc> wide,slim;
     static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;}
     static long watchedFrames(){return watchedFrames;}
     public CityNpcRenderer(EntityRendererProvider.Context c){
         super(c,new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER),false),.5f);
+        wide=getModel();slim=new PlayerModel<>(c.bakeLayer(ModelLayers.PLAYER_SLIM),true);
         addLayer(new CosmeticLayer(this));
+    }
+    @Override public void render(CityNpc npc,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
+        var entry=NpcSkinCatalog.entry(npc.getUUID());var previous=model;
+        // The arm UV layout must remain correct even when distant detail is off.
+        model=entry!=null&&entry.slim()?slim:wide;
+        try{super.render(npc,yaw,partial,pose,buffers,light);}finally{model=previous;}
     }
     /** Same authored head/body attachments as the player, following actual NPC poses. */
     private static final class CosmeticLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
@@ -37,7 +45,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             float swing,float amount,float partial,float age,float yaw,float pitch){
             var camera=Minecraft.getInstance().getCameraEntity();
             if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>24*24)return;
-            var a=actor.appearance();var model=getParentModel();
+            var a=NpcSkinCatalog.appearance(actor);var model=getParentModel();
             if(actor.distanceToSqr(camera)<=9*9){
                 var entry=NpcSkinCatalog.entry(actor.getUUID());
                 if(entry!=null){
@@ -63,6 +71,11 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             pose.pushPose();
             try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
             finally{pose.popPose();}
+            boolean narrow=NpcSkinCatalog.entry(actor.getUUID())!=null&&NpcSkinCatalog.entry(actor.getUUID()).slim();
+            drawn|=AvatarGeometry.renderLimb(actor,a,model.rightArm,true,true,narrow,pose,buffers,light);
+            drawn|=AvatarGeometry.renderLimb(actor,a,model.leftArm,true,false,narrow,pose,buffers,light);
+            drawn|=AvatarGeometry.renderLimb(actor,a,model.rightLeg,false,true,narrow,pose,buffers,light);
+            drawn|=AvatarGeometry.renderLimb(actor,a,model.leftLeg,false,false,narrow,pose,buffers,light);
             if(drawn&&watchedCosmetic!=null&&watchedCosmetic.equals(actor.getUUID()))watchedFrames++;
         }
     }

@@ -33,11 +33,12 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
     static StudioAppearanceProject read(Path path)throws IOException{
         if(!Files.isRegularFile(path)||Files.size(path)>MAX_PROJECT)throw new IOException("Studio project limit is 48 MiB; use PNG import for larger skins");
         // Bound actual bytes too, even if the file changes after the size check.
-        byte[] json;
-        try(var in=Files.newInputStream(path)){
-            json=in.readNBytes((int)MAX_PROJECT+1);
-            if(json.length>MAX_PROJECT)throw new IOException("Studio project exceeds 48 MiB");
-        }
+        try(var in=Files.newInputStream(path)){return read(in,(int)MAX_PROJECT);}
+    }
+    static StudioAppearanceProject read(InputStream in,int limit)throws IOException{
+        if(limit<1||limit>MAX_PROJECT)throw new IOException("Invalid project limit");
+        byte[] json=in.readNBytes(limit+1);
+        if(json.length>limit)throw new IOException("Studio project exceeds import budget");
         String schema=null,mode=null,body=null;
         int version=-1;
         boolean layers=true,relief=true,connected=true,hasSettings=false;
