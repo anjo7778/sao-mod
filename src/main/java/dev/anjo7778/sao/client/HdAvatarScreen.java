@@ -373,8 +373,12 @@ public final class HdAvatarScreen extends Screen {
                     Math.max(8,Math.min(w*.72f,available*.42f))*zoom;
                 float focal=head?p.getBbHeight()*.83f:p.getBbHeight()*.5f;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                AvatarLooks.preview(draft,()->StudioTextures.preview(blinkPreview,()->InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,
-                    new Vector3f(0,focal,0),rotation,null,p)));
+                AvatarLooks.preview(draft,()->StudioTextures.preview(blinkPreview,()->{
+                    InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,new Vector3f(0,focal,0),rotation,null,p);
+                    // Flush buffered GUI entity draws while the scoped texture
+                    // and appearance state still belong to this portrait.
+                    g.flush();
+                }));
             }finally{
                 p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;g.disableScissor();
             }

@@ -69,6 +69,9 @@ public final class EpicFightClientProbe {
     private static EpicCameraBridge.Live cameraBefore;
     private static String previousPose;
     private static int avatarPhase,avatarUiAge,avatarFramesBefore,avatarEpicBefore,avatarScaleBefore;
+    private static StudioTextures.Preview requestedPortrait;
+    private static long portraitReadsBefore;
+    private static boolean portraitCaptured;
     private static UUID target;
     private static float targetHealth;
     private static int durability;
@@ -98,8 +101,16 @@ public final class EpicFightClientProbe {
     /** Capture once per newly rendered frame, at most once per game
      * tick. Short moves need enough samples even with software rendering. */
     @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
-        if(!ENABLED||stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
+        if(!ENABLED)return;
         var c=Minecraft.getInstance();
+        if(stage==2&&avatarPhase==1&&requestedPortrait!=null&&!portraitCaptured
+            &&c.screen instanceof HdAvatarScreen screen&&screen.blinkPreview()==requestedPortrait
+            &&StudioTextures.previewReads(requestedPortrait)>portraitReadsBefore){
+            capture(c,"avatar-studio-face-"+requestedPortrait.name().toLowerCase(java.util.Locale.ROOT));
+            portraitCaptured=true;
+            LOG.info("SAO_STUDIO_PORTRAIT_FRAME {} reads={}",requestedPortrait,StudioTextures.previewReads(requestedPortrait)-portraitReadsBefore);
+        }
+        if(stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
         if(c.player==null||c.level==null||c.screen!=null)return;
         if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
         if(ticks-motionTick<1)return;
@@ -133,7 +144,7 @@ public final class EpicFightClientProbe {
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
         if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&stage!=34&&stage!=35&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
-        require(ticks<((stage==7||stage==15||stage==19||stage==27||stage==52)?600:240),"Epic Fight integration timed out at stage "+stage);
+        require(ticks<((stage==7||stage==15||stage==19||stage==27||stage==52||stage==2&&avatarPhase==1)?600:240),"Epic Fight integration timed out at stage "+stage+" avatar="+avatarPhase+" portrait="+requestedPortrait+" textureStatus="+StudioTextures.status());
         switch(stage){
             case 1->{
                 var profile=ProfileNetwork.clientSnapshot();
@@ -169,25 +180,17 @@ public final class EpicFightClientProbe {
                             "Invalid Studio project preserves valid preview");
                     }
                     if(avatarUiAge<12)return;
-                    if(avatarUiAge==12){
-                        require(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()>avatarFramesBefore,"Actual preview geometry submitted");
+                    if(requestedPortrait==null){
+                        if(AvatarGeometry.nativeFrames()+AvatarGeometry.epicFrames()<=avatarFramesBefore||!StudioTextures.canPreviewBlink())return;
                         capture(c,"avatar-creator-rotated");
-                        for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.getMessage().getString().equals("Face")){b.onPress();break;}
-                        screen.mouseClicked(screen.previewCenterX(),screen.previewCenterY(),1);
-                        screen.previewBlink(StudioTextures.Preview.OPEN);
-                        return;
+                        requestPortrait(screen,StudioTextures.Preview.OPEN);return;
                     }
-                    if(avatarUiAge==17){
-                        require(StudioTextures.previewReads(StudioTextures.Preview.OPEN)>0,"Portrait renderer requested original eye texture");
-                        capture(c,"avatar-studio-face-open");screen.previewBlink(StudioTextures.Preview.HALF);return;
-                    }
-                    if(avatarUiAge==22){
-                        require(StudioTextures.previewReads(StudioTextures.Preview.HALF)>0,"Portrait renderer requested half-closed texture");
-                        capture(c,"avatar-studio-face-half");screen.previewBlink(StudioTextures.Preview.CLOSED);return;
-                    }
-                    if(avatarUiAge<27)return;
-                    require(StudioTextures.previewReads(StudioTextures.Preview.CLOSED)>0,"Portrait renderer requested closed eyelid texture");
-                    capture(c,"avatar-studio-face-closed");
+                    // RenderFrameEvent.Post owns screenshot evidence. A
+                    // stalled frame or a catch-up tick cannot fake a success.
+                    if(!portraitCaptured)return;
+                    if(requestedPortrait==StudioTextures.Preview.OPEN){requestPortrait(screen,StudioTextures.Preview.HALF);return;}
+                    if(requestedPortrait==StudioTextures.Preview.HALF){requestPortrait(screen,StudioTextures.Preview.CLOSED);return;}
+                    requestedPortrait=null;portraitCaptured=false;
                     avatarEpicBefore=AvatarGeometry.epicFrames();avatarScaleBefore=AvatarGeometry.scaleFrames();
                     c.setScreen(null);avatarPhase=2;ticks=0;return;
                 }
@@ -981,6 +984,10 @@ public final class EpicFightClientProbe {
                 img.setPixelRGBA(q[0]*16+i,q[1]*16+j,color);
             }
         }
+    }
+    private static void requestPortrait(HdAvatarScreen screen,StudioTextures.Preview mode){
+        portraitReadsBefore=StudioTextures.previewReads(mode);portraitCaptured=false;
+        requestedPortrait=mode;screen.previewBlink(mode);
     }
     private static void capture(Minecraft c,String name){
         writeFramebuffer(c,c.gameDirectory.toPath().resolve("epic-fight-probe").resolve(name+".png"));
