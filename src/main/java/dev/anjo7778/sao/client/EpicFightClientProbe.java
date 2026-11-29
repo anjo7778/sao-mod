@@ -54,11 +54,14 @@ public final class EpicFightClientProbe {
     private static int motionSkill=-1,motionTick=-100;
     private static final java.util.concurrent.atomic.AtomicReference<Throwable> captureFailure=new java.util.concurrent.atomic.AtomicReference<>();
     private static final java.util.concurrent.ThreadPoolExecutor captureWriter=new java.util.concurrent.ThreadPoolExecutor(
-        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(32),
+        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(224),
         r->{var t=new Thread(r,"SAO gameplay evidence PNG writer");t.setDaemon(true);return t;});
     private static void checkCapture(){
         Throwable failure=captureFailure.get();
         if(failure!=null)throw new IllegalStateException("Actual framebuffer evidence write failed",failure);
+    }
+    private static boolean captureDrained(){
+        checkCapture();return captureWriter.getCompletedTaskCount()>=captureWriter.getTaskCount();
     }
     private static CompletableFuture<Void> pending;
     private static Vec3 origin,centerCamera;
@@ -130,7 +133,7 @@ public final class EpicFightClientProbe {
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
         if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&stage!=34&&stage!=35&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
-        require(ticks<240,"Epic Fight integration timed out at stage "+stage);
+        require(ticks<((stage==7||stage==15||stage==19||stage==27||stage==52)?600:240),"Epic Fight integration timed out at stage "+stage);
         switch(stage){
             case 1->{
                 var profile=ProfileNetwork.clientSnapshot();
@@ -334,7 +337,7 @@ public final class EpicFightClientProbe {
                 stage=7;ticks=0;
             }
             case 7->{
-                if(ticks<12)return;
+                if(ticks<12||!captureDrained())return;
                 skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();sampledSwordPoses.clear();sampledStances.clear();
                 action(c,p->prepareSkill(p,PORTED[skillIndex]));
                 stage=8;ticks=0;
@@ -451,7 +454,7 @@ public final class EpicFightClientProbe {
                 stage=skillIndex<PORTED.length?7:15;ticks=0;
             }
             case 15->{
-                if(ticks<12)return;
+                if(ticks<12||!captureDrained())return;
                 action(c,p->{prepareSkill(p,Skill.HORIZONTAL_SQUARE);interruptUsesBefore=skillUses(p,Skill.HORIZONTAL_SQUARE);});
                 stage=16;ticks=0;
             }
@@ -489,7 +492,7 @@ public final class EpicFightClientProbe {
                 stage=19;ticks=0;
             }
             case 19->{
-                if(ticks<12)return;
+                if(ticks<12||!captureDrained())return;
                 weaponActionRendered=false;
                 action(c,p->{
                     SteelWeaponSpec spec=WEAPONS[weaponIndex];
@@ -835,16 +838,29 @@ public final class EpicFightClientProbe {
      * never silently lose evidence on a saturated queue. */
     private static void writeFramebuffer(Minecraft c,java.nio.file.Path path){
         checkCapture();
-        var image=Screenshot.takeScreenshot(c.getMainRenderTarget());
+        var original=Screenshot.takeScreenshot(c.getMainRenderTarget());
+        // The 224-entry bound is also a memory bound: max 960 x 540 RGBA,
+        // below 450 MiB queued even on a very large desktop framebuffer.
+        com.mojang.blaze3d.platform.NativeImage image=original;
+        if(original.getWidth()>960||original.getHeight()>540){
+            float scale=Math.min(960f/original.getWidth(),540f/original.getHeight());
+            try(original){
+                image=new com.mojang.blaze3d.platform.NativeImage(
+                    Math.max(1,(int)(original.getWidth()*scale)),Math.max(1,(int)(original.getHeight()*scale)),true);
+                try{original.resizeSubRectTo(0,0,original.getWidth(),original.getHeight(),image);}
+                catch(Throwable ex){image.close();throw ex;}
+            }
+        }
+        var frame=image;
         try{
             captureWriter.execute(()->{
-                try(image){
+                try(frame){
                     Files.createDirectories(path.getParent());
-                    image.writeToFile(path);
+                    frame.writeToFile(path);
                 }catch(Throwable ex){captureFailure.compareAndSet(null,ex);}
             });
         }catch(RuntimeException ex){
-            image.close();throw new IllegalStateException("Framebuffer evidence queue saturated",ex);
+            frame.close();throw new IllegalStateException("Bounded framebuffer evidence queue saturated",ex);
         }
     }
 

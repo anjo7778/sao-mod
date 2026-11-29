@@ -104,7 +104,7 @@ public final class OnboardingClientProbe {
                 action(c,OnboardingClientProbe::verifyKit);next();
             }else if(stage==3&&ticks>=20){
                 if(!captured(c,"reopened"))return;
-                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,"Guide action progress survives save reopen");
+                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE,"Completed guide survives save reopen");
                 finish(c,"SAO_ONBOARDING_REOPEN_PASS");
             }
             return;
@@ -286,11 +286,62 @@ public final class OnboardingClientProbe {
             case 17->{
                 if(ticks<20)return;
                 require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,"Tutorial completed movement, equipment, menu and favorites objectives");
+                // Start on a real, walkable approach to a city gate. Do not
+                // change terrain or the guide state. The player must actually
+                // cross the existing safe-zone boundary using movement input.
+                action(c,OnboardingClientProbe::prepareGuideExit);next();
+            }
+            case 18->{
+                if(ticks<12)return;
+                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,
+                    "Guide cannot complete while player remains inside capital");
+                guideStart=c.player.position();c.options.keyUp.setDown(true);next();
+            }
+            case 19->{
+                if(AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE)return;
+                c.options.keyUp.setDown(false);
+                require(c.player.position().subtract(guideStart).horizontalDistance()>=3,"Actual walk across gate");
+                if(!captured(c,"09-guide-complete"))return;
+                action(c,p->{
+                    require(!CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ()),"Actual outdoor server location");
+                    verifyKit(p);
+                    require(p.teleportTo(p.serverLevel(),returnPosition.x,returnPosition.y,returnPosition.z,java.util.Set.of(),returnYaw,returnPitch),"Return to town after guide fixture");
+                });next();
+            }
+            case 20->{
+                if(ticks<20)return;
+                require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE,"All five tutorial objectives observed");
                 LOG.info("SAO_ONBOARDING_GUIDE_AND_NPC_OK");
+                LOG.info("SAO_ONBOARDING_GUIDE_COMPLETE_OK");
                 finish(c,"SAO_ONBOARDING_WRITE_PASS");
             }
             default->throw new IllegalStateException("Unknown onboarding probe stage");
         }
+    }
+    private static void prepareGuideExit(ServerPlayer p){
+        var level=p.serverLevel();
+        int h=dev.anjo7778.sao.simulation.CityPlan.half(1);
+        for(int[] direction:new int[][]{{0,1},{1,0},{0,-1},{-1,0}}){
+            int dx=direction[0],dz=direction[1];
+            for(int lane:new int[]{0,1,-1,2,-2,3,-3,4,-4}){
+                int x=dx*(h-4)+dz*lane,z=dz*(h-4)+dx*lane;
+                net.minecraft.core.BlockPos start=null;
+                boolean clear=true;
+                for(int i=0;i<=9;i++){
+                    int xx=x+dx*i,zz=z+dz*i;level.getChunk(xx>>4,zz>>4);
+                    var at=ExpeditionGround.walkable(level,1,xx,zz);
+                    if(at==null||start!=null&&at.getY()!=start.getY()){clear=false;break;}
+                    if(i==0)start=at;
+                    var box=new net.minecraft.world.phys.AABB(xx+.16,at.getY(),zz+.16,xx+.84,at.getY()+1.8,zz+.84);
+                    if(!level.noCollision(p,box)){clear=false;break;}
+                }
+                if(!clear||start==null||!CityRules.isSafeZone(level,x,z)||CityRules.isSafeZone(level,x+9*dx,z+9*dz))continue;
+                float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
+                require(p.teleportTo(level,x+.5,start.getY(),z+.5,java.util.Set.of(),yaw,0),"Safe existing gate approach");
+                LOG.info("SAO_GUIDE_EXIT {} {} yaw={}",x,z,yaw);return;
+            }
+        }
+        throw new IllegalStateException("No walkable existing capital gate crossing found");
     }
     private static void pressKey(Minecraft c,int key){
         long window=c.getWindow().getWindow();
