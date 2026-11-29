@@ -41,11 +41,12 @@ public final class HdAvatarSkins {
     }
     public static int size(){return size;}
     public static PlayerSkin.Model model(){return model;}
-    public static ResourceLocation texture(){return texture;}
+    static ResourceLocation baseTexture(){return texture;}
+    public static ResourceLocation texture(){return StudioTextures.visible(texture);}
     public static PlayerSkin override(AbstractClientPlayer entity,PlayerSkin original){
         var c=Minecraft.getInstance();
         if(entity!=c.player||!allowed(c)||texture==null)return original;
-        return new PlayerSkin(texture,null,original.capeTexture(),original.elytraTexture(),model,false);
+        return new PlayerSkin(texture(),null,original.capeTexture(),original.elytraTexture(),model,false);
     }
     /** Called on client ticks, not in render. Reload only on world/profile change. */
     public static void sync(Minecraft c){
@@ -165,6 +166,7 @@ public final class HdAvatarSkins {
         }finally{Files.deleteIfExists(tmp);}
     }
     private static void release(Minecraft c){
+        StudioTextures.clear(c);
         if(texture!=null)c.getTextureManager().release(texture);
         texture=null;current=null;size=0;model=PlayerSkin.Model.WIDE;SkinReliefRenderer.activate(null);
     }

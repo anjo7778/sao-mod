@@ -26,6 +26,7 @@ public final class HdAvatarControls {
         var c=Minecraft.getInstance();
         HdAvatarSkins.sync(c);
         AvatarLooks.sync(c);
+        StudioTextures.sync(c);
         if(c.level!=onboardingLevel){onboardingLevel=c.level;offered=false;poll=0;}
         if(HdAvatarSkins.allowed(c)){
             var snapshot=dev.anjo7778.sao.network.ProfileNetwork.identitySnapshot();

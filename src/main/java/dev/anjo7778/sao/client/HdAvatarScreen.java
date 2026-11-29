@@ -151,7 +151,8 @@ public final class HdAvatarScreen extends Screen {
                     i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());default->style.withMotion(style.motion().toggle());})));
                 y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
                     i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
-                button("Reset Studio effects",x,y+5,w,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
+                button("Reset effects",x,y+5,w/2-2,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
+                button("Test blink",x+w/2,y+5,w-w/2,r,false,()->{StudioTextures.testBlink();status=StudioTextures.status();});
             }
             case 5->{
                 name=new EditBox(font,x,y,w,Math.max(15,r+1),Component.literal("Character name"));
@@ -392,7 +393,7 @@ public final class HdAvatarScreen extends Screen {
         }
         if(tab==6){
             text(g,String.format(java.util.Locale.ROOT,"Chest %.2f / waist %.2f",draft.studio().shape().chest(),draft.studio().shape().waist()),x,l.bottom()-22,w,MUTED);
-            text(g,"Studio values are cosmetic",x,l.bottom()-12,w,MUTED);
+            text(g,StudioTextures.status(),x,l.bottom()-12,w,MUTED);
         }
         if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";

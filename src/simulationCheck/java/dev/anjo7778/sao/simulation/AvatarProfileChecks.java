@@ -34,6 +34,19 @@ public final class AvatarProfileChecks {
         require(studio.withHair(Hair.LONG).studio().equals(style));
         require(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(studio)).studio().equals(StudioStyle.DEFAULT));
         var malformed=AvatarProfileCodec.encode(studio);malformed.setProperty("studioShape","true,NaN,1,7.8,0,1,1,0");rejects(malformed);
+        // HD eye detector: two multicolored eyes, a dark hair band, blank face.
+        int n=64;int[] eyeArt=new int[n*n];Arrays.fill(eyeArt,0xffb7c9e9);
+        for(int y=0;y<20;y++)for(int x=0;x<n;x++)eyeArt[y*n+x]=0xff161616;
+        for(int side:new int[]{12,40})for(int y=31;y<43;y++)for(int x=side;x<side+13;x++)
+            eyeArt[y*n+x]=x<side+3?0xfff8f8f8:x<side+9?0xffb31a20:0xff111111;
+        var detected=StudioEyeArt.detect(eyeArt,n,128);require(detected!=null);
+        require(detected[0].cx()<.5f&&detected[1].cx()>.5f&&detected[0].cy()>.45f);
+        int[] blank=new int[n*n];Arrays.fill(blank,0xffb7c9e9);require(StudioEyeArt.detect(blank,n,128)==null);
+        int eye=0xff111111,tone=0xffb7c9e9;
+        var box=detected[0];require(StudioEyeArt.lid(eye,tone,box,box.cx(),box.cy(),0,n)==eye);
+        require(StudioEyeArt.lid(eye,tone,box,box.cx(),box.y()+box.h()*.3f,1,n)!=eye);
+        require(StudioEyeArt.lid(0,tone,box,box.cx(),box.cy(),1,n)==0);
+        require(StudioEyeArt.a(StudioEyeArt.grade(0x80b7c9e9,style.grade()))==128);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
