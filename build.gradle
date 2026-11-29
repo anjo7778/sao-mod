@@ -123,6 +123,13 @@ neoForge {
             systemProperty 'sao.onboardingPhase', providers.gradleProperty('onboardingPhase').getOrElse('off')
         }
 
+        npcSkinProbe {
+            client()
+            gameDirectory = project.file('run-npc-skins')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.npcSkinPhase', providers.gradleProperty('npcSkinPhase').getOrElse('write')
+        }
+
         expansionTravelProbe {
             client()
             gameDirectory = project.file('run-expansion-travel')
@@ -559,6 +566,7 @@ tasks.named('check') { dependsOn tasks.named('verifyAvatarProfile') }
 
 // Privileged disposable onboarding client fixture never ships.
 tasks.named('jar') { exclude('**/OnboardingClientProbe*.class') }
+tasks.named('jar') { exclude('**/NpcSkinClientProbe*.class') }
 
 
 tasks.register('verifySkillWheelGesture', JavaExec) {

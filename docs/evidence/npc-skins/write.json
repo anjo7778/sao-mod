@@ -1,0 +1,398 @@
+{
+  "phase": "write",
+  "complete": true,
+  "evidence": [
+    {
+      "result": "passed",
+      "check": "automatic_selection",
+      "unique_skins": 23,
+      "sample": 32
+    },
+    {
+      "texture": "sao:textures/npc/shared/1000.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1001.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1002.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1003.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1004.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1005.png",
+      "frames": 267,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1006.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1007.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1008.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1009.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1010.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/slim/shared/1011.png",
+      "frames": 268,
+      "arm_width": 3,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/slim/shared/1012.png",
+      "frames": 269,
+      "arm_width": 3,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/slim/shared/1013.png",
+      "frames": 269,
+      "arm_width": 3,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1014.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1015.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1016.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1017.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1018.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1019.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1020.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1021.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1022.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1023.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1024.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1025.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1026.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1027.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1028.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1029.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1030.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1031.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1032.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1033.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1034.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1035.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1036.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1037.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1038.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1039.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1040.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1041.png",
+      "frames": 269,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/slim/shared/1042.png",
+      "frames": 268,
+      "arm_width": 3,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1043.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/slim/shared/1044.png",
+      "frames": 268,
+      "arm_width": 3,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "texture": "sao:textures/npc/shared/1045.png",
+      "frames": 268,
+      "arm_width": 4,
+      "check": "artwork_render",
+      "result": "observed",
+      "front_and_back_captured": true
+    },
+    {
+      "max_build_ms": 13.7154,
+      "entries": 12,
+      "builds": 46,
+      "check": "relief_cache",
+      "result": "passed",
+      "submitted_frames": 10166
+    },
+    {
+      "check": "reload_and_missing_asset_restore",
+      "result": "passed"
+    },
+    {
+      "size": 1024,
+      "check": "player_custom_skin_isolation",
+      "result": "passed"
+    }
+  ],
+  "scope": "Actual NPC rendering, rig dimensions, reload and local appearance persistence; excludes AI/combat acceptance."
+}

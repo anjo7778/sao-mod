@@ -14,6 +14,18 @@ def main():
     parser.add_argument("input", type=Path)
     parser.add_argument("pack", type=Path)
     args = parser.parse_args()
+    if not args.input.is_dir():
+        parser.error("input must be an existing directory with classic/ or slim/ artwork")
+    attribution = {}
+    local_credits = args.input / "credits.json"
+    if local_credits.exists():
+        for entry in json.loads(local_credits.read_text(encoding="utf-8")):
+            attribution[entry["source_file"]] = entry
+    provider_credits = args.input / "mosaicary-credits.json"
+    if provider_credits.exists():
+        for entry in json.loads(provider_credits.read_text(encoding="utf-8")):
+            for model in ("classic", "slim"):
+                attribution[f"{model}/mosaicary-{entry['id']}.png"] = entry
     root = args.pack / "assets/sao/textures/npc"
     index = args.pack / "skin-import-index.json"
     if index.exists():
@@ -22,6 +34,10 @@ def main():
         records = []
     seen = set()
     occupied = set()
+    bundled = Path(__file__).resolve().parents[1] / "src/main/resources/assets/sao/npc-skins/catalog.json"
+    if bundled.exists():
+        for entry in json.loads(bundled.read_text(encoding="utf-8"))["skins"]:
+            occupied.add(entry["slot"])
     for folder, model in [(root / "shared", "classic"), (root / "slim/shared", "slim")]:
         for p in folder.glob("*.png"):
             if p.stem.isdigit():
@@ -48,7 +64,14 @@ def main():
                     raise ValueError("missing opaque face or torso")
                 digest = hashlib.sha256(rgba.tobytes()).hexdigest()
                 key = (model, rgba.size, digest)
+                source_file = p.relative_to(args.input).as_posix()
+                credit = attribution.get(source_file)
                 if key in seen:
+                    if credit:
+                        for record in records:
+                            if record["model"]==model and record["sha256_rgba"]==digest and not record.get("attribution"):
+                                record["attribution"]=credit
+                                record["license_review_required"]=False
                     skipped += 1
                     continue
                 slot = next((i for i in range(2048) if i not in occupied), None)
@@ -61,7 +84,8 @@ def main():
                     rgba.save(out, format="PNG")
                 occupied.add(slot)
                 seen.add(key)
-                records.append({"slot":slot,"model":model,"source_file":str(p.relative_to(args.input)),"sha256_rgba":digest})
+                records.append({"slot":slot,"model":model,"source_file":source_file,"sha256_rgba":digest,
+                                "attribution":credit,"license_review_required":credit is None})
                 added += 1
             except (OSError, ValueError) as exc:
                 print(f"Skipped {p.name}: {exc}")
@@ -71,7 +95,15 @@ def main():
     if not metadata.exists():
         metadata.write_text(json.dumps({"pack":{"pack_format":34,"description":"SAO local NPC skin library"}},indent=2),encoding="utf-8")
     index.write_text(json.dumps(records,indent=2),encoding="utf-8")
-    print(f"Imported {added}; skipped {skipped}; {len(occupied)} occupied slots.")
+    notices = ["SAO local NPC artwork credits", "Keep the original artwork licenses; importing is not a permission grant.", ""]
+    for record in records:
+        credit = record.get("attribution")
+        if credit:
+            notices.append(f"{record['slot']:04d} {credit.get('name','Untitled')} - {credit.get('author','Unspecified')}; {credit.get('license','review required')}; {credit.get('source','source not supplied')}")
+        else:
+            notices.append(f"{record['slot']:04d} {record['source_file']}: owner must retain permission and credit records before sharing")
+    (args.pack / "NPC_SKIN_CREDITS.txt").write_text("\n".join(notices)+"\n",encoding="utf-8")
+    print(f"Imported {added}; skipped {skipped}; {len(occupied)} occupied or reserved slots.")
 
 if __name__ == "__main__":
     main()

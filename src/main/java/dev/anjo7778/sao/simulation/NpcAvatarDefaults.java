@@ -11,9 +11,20 @@ public final class NpcAvatarDefaults {
     public static final int SKIN_POOL_SIZE=32;
     public static int skinSlot(UUID id){return Math.floorMod(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29),SKIN_POOL_SIZE);}
     public static int sharedSkinSlot(UUID id){return Math.floorMod(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29),2048);}
+    /** Choose among installed entries, not holes in the 2048-slot address space.
+     * The final mix also disperses sequential UUIDs. Saved identities take priority. */
+    public static int sharedSkinIndex(UUID id,int count){
+        if(count<=0)throw new IllegalArgumentException("Empty skin library");
+        long hash=id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29);
+        hash=(hash^(hash>>>30))*0xbf58476d1ce4e5b9L;
+        hash=(hash^(hash>>>27))*0x94d049bb133111ebL;
+        return (int)Long.remainderUnsigned(hash^(hash>>>31),count);
+    }
     public static Integer availableSharedSlot(UUID id,java.util.NavigableSet<Integer> slots){
         if(slots.isEmpty())return null;
-        Integer next=slots.ceiling(sharedSkinSlot(id));return next!=null?next:slots.first();
+        int index=sharedSkinIndex(id,slots.size());
+        for(int slot:slots)if(index--==0)return slot;
+        throw new IllegalStateException("Skin slots changed during selection");
     }
     public static boolean femininePresentation(UUID id){return (id.getMostSignificantBits() & (1L<<35))!=0;}
     public static boolean preferredSlim(UUID id){return (id.getLeastSignificantBits() & (1L<<37))!=0;}

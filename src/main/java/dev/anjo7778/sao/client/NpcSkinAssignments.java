@@ -8,6 +8,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.event.GameShuttingDownEvent;
 import java.nio.file.*;
 import java.io.*;
 import java.util.*;
@@ -25,6 +27,10 @@ final class NpcSkinAssignments {
         if(file==null||!writable||skin==null||assignments.size()>=LIMIT)return;
         if(assignments.putIfAbsent(id,skin)==null)dirty=true;
     }
+    @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event){
+        flush();assignments.clear();file=null;dirty=false;writable=false;ticks=0;
+    }
+    @SubscribeEvent public static void stopping(GameShuttingDownEvent event){flush();}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         var mc=Minecraft.getInstance();
         Path next=mc.getSingleplayerServer()==null?null:mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).resolve("sao-avatar").resolve("npc-skins.properties");

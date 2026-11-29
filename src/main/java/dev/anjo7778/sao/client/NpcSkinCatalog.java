@@ -17,8 +17,8 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool,Map<String,ResourceLocation> slim,NavigableMap<Integer,ResourceLocation> shared,Set<ResourceLocation> admitted){}
-    private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),Collections.emptyNavigableMap(),Set.of());
+    private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool,Map<String,ResourceLocation> slim,List<ResourceLocation> shared,Set<ResourceLocation> admitted){}
+    private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),List.of(),Set.of());
     private static volatile long generation;
     static long generation(){return generation;}
     private static final long MAX_CATALOG_RGBA=128L*1024*1024;
@@ -52,7 +52,8 @@ public final class NpcSkinCatalog {
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
             }
-            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(slim),Collections.unmodifiableNavigableMap(new TreeMap<>(shared)),Set.copyOf(admitted));generation++;
+            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(slim),List.copyOf(shared.values()),Set.copyOf(admitted));generation++;
+            LogUtils.getLogger().info("SAO NPC skin catalog: {} admitted skins, {} shared identities, {} base RGBA bytes",admitted.size(),shared.size(),acceptedBytes);
         });
     }
     static boolean slim(ResourceLocation texture){return texture!=null&&texture.getPath().startsWith("textures/npc/slim/");}
@@ -61,8 +62,10 @@ public final class NpcSkinCatalog {
         var slimExact=current.slim().get(id.toString());if(slimExact!=null)return slimExact;
         var assigned=NpcSkinAssignments.get(id);
         if(assigned!=null)return current.admitted().contains(assigned)?assigned:null;
-        var sharedKey=NpcAvatarDefaults.availableSharedSlot(id,current.shared().navigableKeySet());
-        if(sharedKey!=null){var chosen=current.shared().get(sharedKey);NpcSkinAssignments.remember(id,chosen);return chosen;}
+        if(!current.shared().isEmpty()){
+            var chosen=current.shared().get(NpcAvatarDefaults.sharedSkinIndex(id,current.shared().size()));
+            NpcSkinAssignments.remember(id,chosen);return chosen;
+        }
         int slot=NpcAvatarDefaults.skinSlot(id);
         // Legacy generic pool is used when no shared library is installed.
         var generic=current.pool().get(slot);if(generic!=null){NpcSkinAssignments.remember(id,generic);return generic;}

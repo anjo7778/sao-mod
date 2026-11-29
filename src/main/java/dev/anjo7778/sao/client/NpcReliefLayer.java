@@ -13,14 +13,26 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import java.io.ByteArrayInputStream;
 import java.util.*;
 
+@EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
     private static final int MAX_CACHE=12;
     private static final Map<ResourceLocation,Map<SkinReliefMesh.Part,SkinReliefRenderer.NpcSurface>> CACHE=
         new LinkedHashMap<>(16,.75f,true);
+    private static final Map<ResourceLocation,PlayerModel<CityNpc>> PENDING=new LinkedHashMap<>();
     private static long generation=-1, lastBuild=Long.MIN_VALUE;
+    private static long submittedFrames,builds,maxBuildNanos;
+    static int cacheSize(){return CACHE.size();}
+    static int pendingSize(){return PENDING.size();}
+    static long submittedFrames(){return submittedFrames;}
+    static long builds(){return builds;}
+    static long maxBuildNanos(){return maxBuildNanos;}
     NpcReliefLayer(CityNpcRenderer parent){super(parent);}
     private static ModelPart part(PlayerModel<CityNpc> model,SkinReliefMesh.Part part){
         return switch(part){
@@ -40,20 +52,48 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
             float swing,float amount,float partial,float age,float yaw,float pitch){
         var mc=Minecraft.getInstance();
         var camera=mc.getCameraEntity();
-        if(generation!=NpcSkinCatalog.generation()){CACHE.clear();generation=NpcSkinCatalog.generation();lastBuild=Long.MIN_VALUE;}
+        refreshGeneration();
         if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>12*12||actor.appearance().relief().pixels<=0)return;
         var texture=NpcSkinCatalog.skin(actor.getUUID());
         if(texture==null)return;
         var model=getParentModel();
         var mesh=CACHE.get(texture);
         if(mesh==null){
-            long now=System.nanoTime();
-            if(lastBuild!=Long.MIN_VALUE&&now-lastBuild<100_000_000L)return;
-            lastBuild=now;
+            // Rendering only requests work. PNG I/O and mesh construction run on ticks.
+            if(PENDING.size()<MAX_CACHE)PENDING.putIfAbsent(texture,model);
+            return;
+        }
+        if(mesh.isEmpty())return;
+        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
+        boolean drawn=false;
+        for(var p:SkinReliefMesh.Part.values()){
+            var surface=mesh.get(p);
+            if(surface!=null&&!surface.faces().isEmpty()&&!covered(actor,p)){
+                SkinReliefRenderer.drawNpc(surface,part(model,p),pose,out,light,actor.appearance().relief().pixels/16f);
+                drawn=true;
+            }
+        }
+        if(drawn)submittedFrames++;
+    }
+    private static void refreshGeneration(){
+        if(generation!=NpcSkinCatalog.generation()){
+            CACHE.clear();PENDING.clear();generation=NpcSkinCatalog.generation();lastBuild=Long.MIN_VALUE;
+        }
+    }
+    @SubscribeEvent public static void tick(ClientTickEvent.Post event){
+        refreshGeneration();
+        var mc=Minecraft.getInstance();
+        if(mc.level==null){CACHE.clear();PENDING.clear();return;}
+        long now=System.nanoTime();
+        if(PENDING.isEmpty()||(lastBuild!=Long.MIN_VALUE&&now-lastBuild<100_000_000L))return;
+        var next=PENDING.entrySet().iterator();var request=next.next();
+        var texture=request.getKey();var model=request.getValue();next.remove();lastBuild=now;
+        if(!CACHE.containsKey(texture)){
             var result=new EnumMap<SkinReliefMesh.Part,SkinReliefRenderer.NpcSurface>(SkinReliefMesh.Part.class);
             try(var in=mc.getResourceManager().open(texture)){
                 byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);
                 int size=SkinPngRules.npcDimension(bytes);
+                if(size<=0)throw new java.io.IOException("Invalid NPC relief PNG");
                 try(var image=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes))){
                     if(image.getWidth()==size&&image.getHeight()==size){
                         var patches=SkinReliefMesh.build(size,NpcSkinCatalog.slim(texture),1,(x,y)->image.getPixelRGBA(x,y)>>>24);
@@ -61,14 +101,8 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
                     }
                 }
             }catch(Exception ex){result.clear();}
-            mesh=Map.copyOf(result);CACHE.put(texture,mesh);
+            CACHE.put(texture,Map.copyOf(result));builds++;maxBuildNanos=Math.max(maxBuildNanos,System.nanoTime()-now);
             while(CACHE.size()>MAX_CACHE)CACHE.remove(CACHE.keySet().iterator().next());
-        }
-        if(mesh.isEmpty())return;
-        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
-        for(var p:SkinReliefMesh.Part.values()){
-            var surface=mesh.get(p);
-            if(surface!=null&&!covered(actor,p))SkinReliefRenderer.drawNpc(surface,part(model,p),pose,out,light,actor.appearance().relief().pixels/16f);
         }
     }
 }
