@@ -142,12 +142,15 @@ public final class SkillWheelControls {
         }
         long now=System.nanoTime();if(openedAt==0)openedAt=now;
         float fade=.65f+.35f*Math.min(1,(now-openedAt)/110_000_000f);
-        int cx=g.guiWidth()/2,cy=g.guiHeight()/2-5,r=SkillWheelRenderer.radius(g.guiWidth(),g.guiHeight());
+        int h=g.guiHeight(),cx=g.guiWidth()/2,cy=h/2-7;
+        int r=Math.min(SkillWheelRenderer.radius(g.guiWidth(),h),Math.max(27,h/2-32));
         SkillWheelRenderer.draw(g,cx,cy,r,favorites,GESTURE.selected(),false,fade);
         renderedSlot=GESTURE.selected();renderedFrames++;
         var skill=favorites.skill(GESTURE.selected());
-        String first=skill==null?"Flick toward a slot":label(skill)+"  /  release "+binding()+" to cast";
-        g.drawCenteredString(c.font,AincradType.fit(c.font,first,g.guiWidth()-14),cx,Math.min(g.guiHeight()-20,cy+r+5),0xfff4e3bc);
-        g.drawCenteredString(c.font,AincradType.fit(c.font,"Center cancels  ·  "+binding()+" + 1–8 instant cast",g.guiWidth()-14),cx,Math.min(g.guiHeight()-10,cy+r+15),0xffbfd0da);
+        String first=skill==null?"Flick / "+binding()+" release":"Release "+binding()+" to cast";
+        String hint=first+"  ·  Center cancels";
+        int w=Math.min(g.guiWidth()-14,AincradType.width(c.font,hint)+10),y=Math.min(h-36,cy+r+5);
+        g.fill(cx-w/2,y-2,cx+(w+1)/2,y+10,0xf21b2935);
+        g.drawCenteredString(c.font,AincradType.fit(c.font,hint,w-6),cx,y,0xfff4e3bc);
     }
 }

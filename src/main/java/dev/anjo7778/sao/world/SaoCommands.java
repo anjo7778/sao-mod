@@ -79,6 +79,24 @@ public final class SaoCommands {
                     });
                     return 1;
                 })))
+            .then(Commands.literal("parties")
+                .then(Commands.argument("floor",LongArgumentType.longArg(1)).executes(ctx->{
+                    var server=ctx.getSource().getServer();long floor=LongArgumentType.getLong(ctx,"floor");
+                    if(!CityRules.hasCities(server.overworld())||!SaoWorldData.get(server).isUnlocked(floor)){
+                        ctx.getSource().sendFailure(Component.literal("Discovered, unlocked Aincrad capital required."));return 0;
+                    }
+                    var data=NpcPopulationData.get(server);var roster=data.roster(floor);
+                    if(roster.isEmpty()){ctx.getSource().sendFailure(Component.literal("Visit this capital first."));return 0;}
+                    var groups=data.parties(floor);
+                    long adventurers=roster.stream().filter(s->s.profile().occupation()==dev.anjo7778.sao.simulation.NpcRoster.Occupation.ADVENTURER).count();
+                    int members=groups.stream().mapToInt(p->p.members().size()).sum();
+                    ctx.getSource().sendSuccess(()->Component.literal("Floor "+floor+" | "+groups.size()+" voluntary parties | "+members+" grouped adventurers | "+(adventurers-members)+" independent adventurers"),false);
+                    for(var group:groups.stream().limit(16).toList()){
+                        var names=group.members().stream().map(id->data.state(floor,id).profile().name()).toList();
+                        ctx.getSource().sendSuccess(()->Component.literal("Leader: "+names.get(0)+" | "+String.join(", ",names.subList(1,names.size()))),false);
+                    }
+                    return groups.size();
+                })))
             .then(Commands.literal("recon")
                 .then(Commands.argument("floor",LongArgumentType.longArg(1)).executes(ctx->{
                     var server=ctx.getSource().getServer();

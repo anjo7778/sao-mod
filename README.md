@@ -236,3 +236,6 @@ RPG skill-wheel presentation candidate uses distinct technique icons, fixed radi
 
 
 Physical skill-wheel acceptance: the owner confirmed their G502/F10 mouse-flick control works in game and approved manual hardware acceptance. Automated tests retain physical F10 hold/release and the actual selection, renderer, synchronized attack, damage/cost and save/reopen assertions, but deliver the motion delta through the production adapter in ordinary CI. Set `SAO_PHYSICAL_WHEEL_PROBE=1` to require virtual X11 pointer delivery as well. The prior X11 timeout is documented separately; manual acceptance is not an automated mouse pass.
+
+
+Stage 1B integrated baseline v0.2.77 passed build 508, with physical G502 motion accepted manually by the owner. v0.2.78 starts the Stage 2 voluntary NPC party candidate: mutual trust and independent willingness create persistent local parties of up to four through real reciprocal encounters. /sao parties <floor> lists actual group memberships; no group loot, combat bonuses or forced grouping. New tests and actual long-running client acceptance remain pending. Small radial-footer layout correction carries forward the verified combat controls.

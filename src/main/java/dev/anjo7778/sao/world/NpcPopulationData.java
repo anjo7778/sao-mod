@@ -23,6 +23,9 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
+    private final NpcPartyBook parties=new NpcPartyBook();
+    public NpcPartyBook.Party party(UUID actor){return parties.party(actor);}
+    public List<NpcPartyBook.Party> parties(long floor){return parties.onFloor(floor);}
     /** Saved visual identity survives relocation and temporary entity recreation. */
     public String appearanceCode(Profile profile){
         String saved=appearances.get(profile.id());
@@ -261,6 +264,10 @@ public final class NpcPopulationData extends SavedData {
         long dest=b.values().stream().filter(v->v.profile().occupation()==Occupation.ADVENTURER).count();
         if(source<=FloorMigration.MIN_SOURCE_ADVENTURERS||dest>=FloorMigration.MAX_DEST_ADVENTURERS||b.size()>=512)return false;
         State moved=FloorMigration.relocate(s,to,epoch);
+        // Current groups are local, not an automatic cross-floor travel
+        // contract. Membership ends before a solo migration is committed.
+        var group=parties.party(id);
+        if(group!=null)parties.leave(id,Math.max(group.changedDay(),epoch/(24000/AdventureProgress.EPOCH_TICKS)));
         a.remove(id);b.put(id,moved);setDirty();return true;
     }
     public boolean remember(long floor,UUID npc,Memory event){
@@ -280,6 +287,23 @@ public final class NpcPopulationData extends SavedData {
         State na=a.remember(e.first()),nb=b.remember(e.second());
         if(na==a||nb==b)return Optional.empty();
         r.put(first,na);r.put(second,nb);setDirty();
+        var change=parties.encounter(na,nb,e);
+        // Both invitation and acceptance originate in the committed encounter.
+        // No fake combat memories, supplies, money or experience are added.
+        if(change.kind()==NpcPartyBook.Kind.FORMED||change.kind()==NpcPartyBook.Kind.JOINED){
+            UUID proposer=change.kind()==NpcPartyBook.Kind.FORMED?change.actor():change.counterpart();
+            String invite=change.kind()==NpcPartyBook.Kind.FORMED?"Would you like to form an adventuring party?":"Would you like to join our party?";
+            String accept="Yes. Let's travel together when we're ready.";
+            boolean firstInvites=first.equals(proposer);
+            return Optional.of(new NpcSocial.Encounter(e.first(),e.second(),e.topic(),true,
+                firstInvites?invite:accept,firstInvites?accept:invite));
+        }
+        if(change.kind()==NpcPartyBook.Kind.LEFT||change.kind()==NpcPartyBook.Kind.DISBANDED){
+            boolean firstLeaves=first.equals(change.actor());
+            return Optional.of(new NpcSocial.Encounter(e.first(),e.second(),e.topic(),false,
+                firstLeaves?"I'd rather go my own way.":"I understand.",
+                firstLeaves?"I understand.":"I'd rather go my own way."));
+        }
         return result;
     }
     public boolean updateNeeds(long floor,UUID npc,Needs needs){
@@ -291,7 +315,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -332,13 +356,30 @@ public final class NpcPopulationData extends SavedData {
                 d.regions.put(key,roster);
             }
         }
+        if(schema>=10){
+            var groups=root.getList("parties",Tag.TAG_COMPOUND);
+            if(groups.size()>identities.size()/2)throw new IllegalArgumentException("Party count exceeds population");
+            for(int i=0;i<groups.size();i++){
+                var n=groups.getCompound(i);long floor=n.getLong("floor");
+                var roster=d.floors.get(floor);if(roster==null)throw new IllegalArgumentException("Unknown party capital");
+                var list=n.getList("members",Tag.TAG_COMPOUND);
+                if(list.size()<2||list.size()>NpcPartyBook.CAPACITY)throw new IllegalArgumentException("Party size");
+                var ids=new ArrayList<UUID>();
+                for(int k=0;k<list.size();k++){
+                    UUID id=list.getCompound(k).getUUID("id");State s=roster.get(id);
+                    if(s==null||s.profile().occupation()!=Occupation.ADVENTURER)throw new IllegalArgumentException("Unknown party adventurer");
+                    ids.add(id);
+                }
+                d.parties.restore(new NpcPartyBook.Party(n.getUUID("id"),floor,n.getLong("formed"),n.getLong("changed"),ids));
+            }
+        }
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
         long received=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::materialEarned).sum();
         if(paid!=received)throw new IllegalArgumentException("Unbalanced material trade ledger");
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",9);ListTag capitals=new ListTag();
+        root.putInt("schema",10);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -357,7 +398,15 @@ public final class NpcPopulationData extends SavedData {
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
             entry.put("npcs",npcs);regional.add(entry);
         });
-        root.put("regions",regional);return root;
+        root.put("regions",regional);
+        ListTag groups=new ListTag();
+        for(long floor:floors.keySet())for(var party:parties.onFloor(floor)){
+            var n=new CompoundTag();n.putUUID("id",party.id());n.putLong("floor",party.floor());
+            n.putLong("formed",party.formedDay());n.putLong("changed",party.changedDay());
+            var list=new ListTag();for(UUID id:party.members()){var member=new CompoundTag();member.putUUID("id",id);list.add(member);}
+            n.put("members",list);groups.add(n);
+        }
+        root.put("parties",groups);return root;
     }
     private CompoundTag writeState(State s,HolderLookup.Provider registries){
         var p=s.profile();var n=s.needs();var t=p.personality();

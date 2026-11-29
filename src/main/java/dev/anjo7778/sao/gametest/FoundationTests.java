@@ -18,6 +18,36 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class FoundationTests {
     @GameTest(template="empty")
+    public static void autonomousPartyPersistence(GameTestHelper helper){
+        var data=new dev.anjo7778.sao.world.NpcPopulationData();
+        helper.assertTrue(data.discover(1,42L),"Discovered capital");
+        helper.assertTrue(data.discover(2,42L),"Destination capital");
+        var eligible=data.roster(1).stream().filter(s->s.profile().occupation()==dev.anjo7778.sao.simulation.NpcRoster.Occupation.ADVENTURER
+            &&s.profile().personality().sociability()>=60&&s.profile().personality().sociability()+s.profile().personality().loyalty()/3>=65).toList();
+        helper.assertTrue(eligible.size()>=2,"Two willing adventurer fixtures");
+        var a=eligible.get(0).profile().id();var b=eligible.get(1).profile().id();
+        var needs=new dev.anjo7778.sao.simulation.AdventurerMind.Needs(100,100,100,0,0);
+        data.updateNeeds(1,a,needs);data.updateNeeds(1,b,needs);
+        for(int day=1;day<=12&&data.party(a)==null;day++)data.converse(1,a,b,day);
+        var party=data.party(a);
+        helper.assertTrue(party!=null&&party.equals(data.party(b))&&party.members().size()==2,"Autonomous reciprocal consent creates one shared party");
+        var regs=helper.getLevel().registryAccess();
+        var saved=data.save(new CompoundTag(),regs);
+        var restored=dev.anjo7778.sao.world.NpcPopulationData.load(saved,regs);
+        helper.assertTrue(party.equals(restored.party(a))&&party.equals(restored.party(b))&&restored.parties(1).size()==1,"Persistent shared identity");
+        var legacy=saved.copy();legacy.putInt("schema",9);legacy.remove("parties");
+        var migrated=dev.anjo7778.sao.world.NpcPopulationData.load(legacy,regs);
+        helper.assertTrue(migrated.party(a)==null&&migrated.state(1,a).equals(restored.state(1,a)),"Old save gains no invented parties or changed memories");
+        var bad=saved.copy();var groups=bad.getList("parties",net.minecraft.nbt.Tag.TAG_COMPOUND);
+        groups.add(groups.getCompound(0).copy());boolean rejected=false;
+        try{dev.anjo7778.sao.world.NpcPopulationData.load(bad,regs);}catch(IllegalArgumentException expected){rejected=true;}
+        helper.assertTrue(rejected,"Reject duplicate membership");
+        helper.assertTrue(restored.relocate(1,2,a,1000,2),"Actual solo relocation");
+        helper.assertTrue(restored.party(a)==null&&restored.party(b)==null&&restored.parties(1).isEmpty(),"No ghost party after member migration");
+        helper.assertTrue(restored.state(2,a)!=null&&restored.state(1,b)!=null,"No profile duplication or disappearance");
+        helper.succeed();
+    }
+    @GameTest(template="empty")
     public static void starterKitInventoryPlan(GameTestHelper helper){
         var empty=new java.util.ArrayList<net.minecraft.world.item.ItemStack>();
         for(int i=0;i<36;i++)empty.add(net.minecraft.world.item.ItemStack.EMPTY);

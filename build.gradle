@@ -614,3 +614,12 @@ tasks.register('verifySkillWheelVisuals', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SkillWheelVisualChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySkillWheelVisuals') }
+
+
+tasks.register('verifyNpcParties', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.NpcPartyChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyNpcParties') }

@@ -113,7 +113,7 @@ final class SkillWheelRenderer {
         for(int i=0;i<8;i++){
             Skill skill=favorites.skill(i);State state=state(skill,snap);
             try{
-                tint(g,selected==i?0xffa57e42:state.fill,fade);
+                tint(g,selected==i?0xffa57e42:state.fill,Math.max(.96f,fade));
                 g.blit(RING,cx-radius,cy-radius,radius*2,radius*2,(i%4)*256f,(i/4)*256f,256,256,1024,512);
             }finally{g.setColor(1,1,1,1);}
             double a=i*Math.PI/4;int x=cx+(int)Math.round(Math.sin(a)*radius*.71),y=cy-(int)Math.round(Math.cos(a)*radius*.71);

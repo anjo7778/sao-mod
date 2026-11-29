@@ -189,3 +189,8 @@ Player avatar resolution correction: 8K maximum, every square multiple of 64 (64
 
 
 Stage 1B physical input acceptance decision (owner, 2026-11-29): the actual G502/F10 hold–flick–release behavior is manually accepted on the owner's in-game report. The previous virtual X11 pointer-delivery timeout remains recorded; CI separately exercises the production input adapter, real radial framebuffer/selection, physical F10 release and paid server combat. Strict X11 pointer delivery remains opt-in. All other runtime, graphical and persistence gates remain mandatory; see STAGE_1.md.
+
+
+### Stage 1B transition accepted (2026-11-29)
+
+The final integrated run 46229594470 published v0.2.77 from 10a4a76. Physical G502 input manually accepted by owner; actual input-adapter selection/release/paid hit and all other required runtime gates passed. Real captures reviewed. Continue Stage 2 autonomous adventurers rather than reopening every future foundation task. First resumed slice: reciprocal voluntary parties, persistent local membership and leader, social choice and read-only inspection, then actual group planning/rendezvous/expeditions with resource accounting. Keep solo path and continuing regression/visual quality gates. See STAGE_1.md and STAGE_2.md for evidence and remaining limits.
