@@ -37,13 +37,16 @@ public final class NpcEquipmentService {
         if(s.profile().occupation()!=Occupation.ADVENTURER||s.needs().health()<35||s.needs().supplies()<35
             ||NpcRoutine.resting(s.profile(),level.getDayTime()))return null;
         var pop=NpcPopulationData.get(level.getServer());var want=desired(level,s,pop);
-        if(want==null||pop.wallet(s.profile()).col()<12)return null;
+        var cargo=NpcSupplyData.get(level.getServer()).cargo(s.profile().id());
+        if(cargo!=null&&cargo.size()!=0||pop.wallet(s.profile()).col()<12)return null;
+        boolean considerArmor=want==null||want==SaoItems.STEEL_SWORD.get()&&!pop.blade(s.profile().id()).isEmpty();
         // Scan only loaded actual smith workshops. Never generate chunks or plan fake stock.
         var choices=pop.roster(s.profile().currentFloor()).stream().filter(v->v.profile().occupation()==Occupation.BLACKSMITH)
             .filter(v->NpcDailyPlan.at(v,level.getDayTime()).activity()==NpcDailyPlan.Activity.WORK)
             .sorted(Comparator.<State>comparingLong(v->{long dx=v.profile().workX()-s.profile().homeX(),dz=v.profile().workZ()-s.profile().homeZ();return dx*dx+dz*dz;})
                 .thenComparing(v->v.profile().id())).toList();
-        Offer best=null;
+        Offer best=null,bestArmor=null;
+        double bestArmorValue=0;
         for(var smith:choices){
             var fixtures=NpcForgeWorkshop.fixtures(smith.profile());
             boolean repair=want==SaoItems.STEEL_INGOT.get();
@@ -53,7 +56,16 @@ public final class NpcEquipmentService {
             var dest=NpcDailyPlan.at(smith,level.getDayTime()).destination();
             for(int i=0;i<stock.getContainerSize();i++){
                 var item=stock.getItem(i);
-                if(!item.is(want)||item.isEmpty()||(!repair&&(item.getCount()!=1||item.getDamageValue()!=0)))continue;
+                if(considerArmor&&NpcArmorChoice.slot(item)!=null){
+                    int armorPrice=NpcArmorChoice.price(item);
+                    if(pop.canBuyArmor(s.profile(),item,armorPrice)){
+                        var current=pop.armor(s.profile().id(),NpcArmorChoice.slot(item));
+                        double score=(NpcArmorChoice.value(item)-NpcArmorChoice.value(current))/armorPrice;
+                        if(score>bestArmorValue){bestArmorValue=score;bestArmor=new Offer(smith.profile(),i,item.copy(),armorPrice,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest),false);}
+                    }
+                    continue;
+                }
+                if(want==null||!item.is(want)||item.isEmpty()||(!repair&&(item.getCount()!=1||item.getDamageValue()!=0)))continue;
                 int price=repair?NativeSteelSword.NPC_REPAIR_PRICE:price(item);
                 if(pop.wallet(s.profile()).col()<price+12)continue;
                 if(want==SaoItems.STEEL_SWORD.get()&&!pop.canUpgradeBlade(s.profile(),item,price))continue;
@@ -62,7 +74,7 @@ public final class NpcEquipmentService {
                 if(best==null||NativeSteelSword.quality(item).ordinal()>NativeSteelSword.quality(best.item()).ordinal())best=candidate;
             }
         }
-        return best;
+        return best!=null?best:bestArmor;
     }
     public static NpcDailyPlan.Plan plan(ServerLevel level,State s){
         var offer=offer(level,s);return offer==null?null:offer.destination();
