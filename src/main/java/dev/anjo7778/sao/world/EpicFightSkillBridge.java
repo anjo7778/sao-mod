@@ -186,7 +186,7 @@ public final class EpicFightSkillBridge {
                 }else stopLeap(p,a);
             }else if(a.stepOrigin!=null){
                 if(alive&&!a.sequence.attempted()&&!a.sequence.aborted()&&!a.sequence.complete()&&valid(p,a)){
-                    if(SaoSwordMotion.hasNativeClip(a.skill)){
+                    if(SaoSwordMotion.usesNativeStep(a.skill)){
                         // Wait through the link, then drive from the real
                         // backend clip clock rather than an independent timer.
                         var playing=patch.getAnimator().getPlayerFor(null);
@@ -392,7 +392,7 @@ public final class EpicFightSkillBridge {
             ||!SwordCombat.clearSkillLeapStep(p,travel))return;
         a.stepOrigin=p.position();a.stepDirection=travel.normalize();a.stepBudget=distance;
         a.stepTicks=profile.ticks();a.stepStarted=now(p);
-        if(!SaoSwordMotion.hasNativeClip(a.skill))driveStep(p,a,-1);
+        if(!SaoSwordMotion.usesNativeStep(a.skill))driveStep(p,a,-1);
     }
     private static void driveStep(ServerPlayer p,Active a,double phase){
         if(a.stepOrigin==null)return;
@@ -404,9 +404,9 @@ public final class EpicFightSkillBridge {
         double advanced=moved.dot(a.stepDirection);
         double sideways=moved.x*a.stepDirection.z-moved.z*a.stepDirection.x;
         long elapsed=now(p)-a.stepStarted;
-        if(Math.abs(moved.y)>.12||elapsed<0||elapsed>=(SaoSwordMotion.hasNativeClip(a.skill)?12:a.stepTicks)){stopStep(p,a);return;}
-        double speed=SaoSwordMotion.hasNativeClip(a.skill)?
-            SaoSwordMotion.nativeSpeed(a.skill,a.stepBudget,advanced,sideways,phase):
+        if(Math.abs(moved.y)>.12||elapsed<0||elapsed>=(SaoSwordMotion.usesNativeStep(a.skill)?12:a.stepTicks)){stopStep(p,a);return;}
+        double speed=SaoSwordMotion.usesNativeStep(a.skill)?
+            SaoSwordMotion.nativeSpeed(a.skill,a.strike(),a.stepBudget,advanced,sideways,phase):
             SaoSwordMotion.speed(a.stepBudget,advanced,sideways,(int)elapsed,a.stepTicks);
         if(speed<=0){stopStep(p,a);return;}
         Vec3 step=a.stepDirection.scale(speed);
