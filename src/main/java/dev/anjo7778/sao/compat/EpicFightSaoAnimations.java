@@ -70,7 +70,7 @@ public final class EpicFightSaoAnimations {
                 timeline==null?spec.clip().contact:timeline.contactEndSeconds(),
                 timeline==null?spec.clip().recovery:timeline.recoveryEndSeconds(),
                 InteractionHand.MAIN_HAND,null,Armatures.BIPED.get().toolR,
-                SaoSwordMotion.hasNativeClip(skill)?"sao:biped/combat/"+skill.name().toLowerCase(java.util.Locale.ROOT)+"_authored":"epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
+                SaoSwordMotion.hasNativeClip(skill)?SaoSwordMotion.nativeAssetPath(skill,strike):"epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
             this.accessor=id;
             this.skill=skill;this.strike=strike;this.spec=spec;this.path=path;this.timeline=timeline;
             this.hash=getFileHash(getLocation());
@@ -97,7 +97,7 @@ public final class EpicFightSaoAnimations {
                         }
                     EpicSaoSwordPath.verify(Armatures.BIPED.get(),animationClip,path);
                     nativeAuthored=true;
-                    com.mojang.logging.LogUtils.getLogger().info("SAO_NATIVE_AUTHORED_{}_OK",skill.name());
+                    com.mojang.logging.LogUtils.getLogger().info("SAO_NATIVE_AUTHORED_{}_OK strike={}",skill.name(),strike+1);
                 }else animationClip=EpicSaoSwordPath.build(animationClip,Armatures.BIPED.get(),skill,strike);
                 authoredDuration=animationClip.getClipTime();
             }
