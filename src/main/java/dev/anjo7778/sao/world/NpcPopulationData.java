@@ -229,6 +229,44 @@ public final class NpcPopulationData extends SavedData {
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
     public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id)-resalePayments.getOrDefault(id,0);}
+    record EnchantOrder(int bookIndex,ItemStack book,EquipmentSlot slot,ItemStack original,NpcEnchantChoice.Result result){}
+    EnchantOrder enchantOrder(Profile p){
+        if(p.occupation()!=Occupation.ADVENTURER)return null;
+        var bag=extraGear.get(p.id());if(bag==null)return null;
+        EnchantOrder best=null;
+        var slots=new ArrayList<EquipmentSlot>(NpcArmorChoice.SLOTS);slots.add(EquipmentSlot.MAINHAND);
+        for(int i=0;i<bag.size();i++){
+            var book=bag.get(i);
+            if(!book.is(net.minecraft.world.item.Items.ENCHANTED_BOOK))continue;
+            for(var slot:slots){
+                var original=slot==EquipmentSlot.MAINHAND?blade(p.id()):armor(p.id(),slot);
+                var result=NpcEnchantChoice.apply(original,book);
+                if(result==null||wallet(p).col()-result.price()<NpcEquipmentChoice.reserve(p.ambition()))continue;
+                if(best==null||result.price()<best.result().price())best=new EnchantOrder(i,book.copy(),slot,original,result);
+            }
+        }
+        return best;
+    }
+    boolean settleEnchant(long floor,UUID buyer,UUID smith,EnchantOrder order,long time,long epoch){
+        var b=state(floor,buyer);var s=state(floor,smith);
+        if(order==null||b==null||s==null||buyer.equals(smith)||b.profile().occupation()!=Occupation.ADVENTURER
+            ||s.profile().occupation()!=Occupation.BLACKSMITH||NpcRoutine.resting(b.profile(),time)
+            ||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK||b.needs().health()<35||b.needs().supplies()<35)return false;
+        var bag=extraGear.get(buyer);
+        if(bag==null||order.bookIndex()<0||order.bookIndex()>=bag.size()||!ItemStack.matches(bag.get(order.bookIndex()),order.book()))return false;
+        var actual=order.slot()==EquipmentSlot.MAINHAND?blade(buyer):armor(buyer,order.slot());
+        if(!ItemStack.matches(actual,order.original()))return false;
+        var result=NpcEnchantChoice.apply(actual,order.book());
+        if(result==null||result.price()!=order.result().price()||!ItemStack.matches(result.item(),order.result().item())
+            ||wallet(b.profile()).col()-result.price()<NpcEquipmentChoice.reserve(b.profile().ambition()))return false;
+        var paid=AdventurerMarket.buyGoods(wallet(b.profile()),result.price(),epoch);
+        int received=goodsReceipts(smith);
+        if(paid==null||received>AdventurerMarket.MAX-result.price())return false;
+        bag.remove(order.bookIndex());
+        if(order.slot()==EquipmentSlot.MAINHAND)blades.put(buyer,result.item());
+        else ownedArmor.get(buyer).put(order.slot(),result.item());
+        wallets.put(buyer,paid);goodsReceipts.put(smith,received+result.price());setDirty();return true;
+    }
     record ResaleItem(String bag,int index,ItemStack stack){}
     private List<ItemStack> resaleBag(UUID id,String bag){
         return switch(bag){case "extra"->extraGear.get(id);case "armor"->spareArmor.get(id);case "blade"->spareBlades.get(id);default->null;};
