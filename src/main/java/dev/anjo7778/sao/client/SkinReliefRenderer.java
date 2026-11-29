@@ -31,8 +31,12 @@ public final class SkinReliefRenderer {
     private static final EnumSet<Part> EPIC_PARTS=EnumSet.noneOf(Part.class);
     private SkinReliefRenderer(){}
     public static Prepared prepare(NativeImage image,boolean slim){
-        return new Prepared(SkinReliefMesh.build(image.getWidth(),slim,2,(x,y)->image.getPixelRGBA(x,y)>>>24),
-            SkinReliefMesh.build(image.getWidth(),slim,1,(x,y)->image.getPixelRGBA(x,y)>>>24));
+        SkinReliefMesh.Alpha alpha=(x,y)->image.getPixelRGBA(x,y)>>>24;
+        var medium=SkinReliefMesh.build(image.getWidth(),slim,2,alpha);
+        var high=SkinReliefMesh.build(image.getWidth(),slim,4,alpha);
+        // Per-part complexity fallback, not a global skin-resolution reduction.
+        for(Part part:Part.values())if(high.get(part).size()>2048)high.put(part,medium.get(part));
+        return new Prepared(high,SkinReliefMesh.build(image.getWidth(),slim,1,alpha));
     }
     public static void activate(Prepared p){active=p;generation++;NATIVE.clear();EPIC_PARTS.clear();}
     public static long generation(){return generation;}

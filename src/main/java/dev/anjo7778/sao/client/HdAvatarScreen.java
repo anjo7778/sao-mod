@@ -148,6 +148,7 @@ public final class HdAvatarScreen extends Screen {
     }
     private boolean preview(double x,double y){return x>=px&&x<px+pw&&y>=py&&y<py+ph;}
     @Override public boolean mouseClicked(double x,double y,int button){
+        if(button==1&&preview(x,y)){angle=0;zoom=1;return true;}
         if(button==0&&preview(x,y)){rotating=true;return true;}return super.mouseClicked(x,y,button);
     }
     @Override public boolean mouseDragged(double x,double y,int button,double dx,double dy){
@@ -174,15 +175,16 @@ public final class HdAvatarScreen extends Screen {
             g.enableScissor(px+3,py+3,px+pw-3,py+ph-3);
             try{
                 p.yBodyRot=p.yBodyRotO=p.yHeadRot=p.yHeadRotO=p.yRotO=180;p.setYRot(180);p.xRotO=0;p.setXRot(0);
-                float scale=Math.max(8,Math.min(pw*.50f,ph*.43f))*zoom;
+                // Reserve head/ears, boots, body scaling and the footer at normal zoom.
+                float scale=Math.max(8,Math.min(pw*.42f,(ph-18)*.34f))*zoom;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,px+pw/2f,py+ph/2f,scale,
+                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,px+pw/2f,py+3+(ph-18)/2f,scale,
                     new Vector3f(0,p.getBbHeight()/2,0),rotation,null,p));
             }finally{
                 p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;
                 g.disableScissor();
             }
-            text(g,"Drag: rotate | Scroll: zoom",px+5,py+ph-12,pw-10,INK);
+            text(g,"Drag / scroll / right-click reset",px+5,py+ph-12,pw-10,INK);
         }
         int top=py+7;
         if(tab==0){

@@ -31,7 +31,7 @@ public final class SkinReliefMesh {
             new Rect(x+d+w,y+d,d,h),new Rect(x+2*d+w,y+d,w,h));
     }
     public static EnumMap<Part,List<Patch>> build(int size,boolean slim,int density,Alpha alpha){
-        if(size<64||size>1024||size%64!=0||(density!=1&&density!=2))throw new IllegalArgumentException("Invalid relief resolution");
+        if(size<64||size>1024||size%64!=0||(density!=1&&density!=2&&density!=4))throw new IllegalArgumentException("Invalid relief resolution");
         density=Math.min(density,size/64);
         var result=new EnumMap<Part,List<Patch>>(Part.class);
         for(Part part:Part.values()){
@@ -42,7 +42,14 @@ public final class SkinReliefMesh {
                 float[][] sampleU=new float[h][w],sampleV=new float[h][w];
                 for(int j=0;j<h;j++)for(int i=0;i<w;i++){
                     int px=(face.x*density+i)*step,py=(face.y*density+j)*step;
-                    outer:for(int v=0;v<step;v++)for(int u=0;u<step;u++)if(alpha.at(px+u,py+v)>=128){cells[j][i]=true;sampleU[j][i]=(px+u+.5f)/size;sampleV[j][i]=(py+v+.5f)/size;break outer;}
+                    int coverage=0,best=Integer.MAX_VALUE;float center=(step-1)*.5f;
+                    for(int v=0;v<step;v++)for(int u=0;u<step;u++)if(alpha.at(px+u,py+v)>=128){
+                        coverage++;int distance=(int)(4*((u-center)*(u-center)+(v-center)*(v-center)));
+                        if(distance<best){best=distance;sampleU[j][i]=(px+u+.5f)/size;sampleV[j][i]=(py+v+.5f)/size;}
+                    }
+                    // Tiny alpha flecks remain in the original full-resolution texture,
+                    // but never create a disproportionately thick disconnected relief wall.
+                    cells[j][i]=coverage>=Math.max(1,(step*step+3)/4);
                 }
                 float unit=1f/(64*density),u0=face.x/64f,v0=face.y/64f;
                 // Greedy rectangular fronts preserve all original image UVs.

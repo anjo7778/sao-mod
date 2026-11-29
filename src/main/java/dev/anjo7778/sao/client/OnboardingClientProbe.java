@@ -37,7 +37,19 @@ public final class OnboardingClientProbe {
     private static final String PHASE=System.getProperty("sao.onboardingPhase","off");
     private static final String WORLD="sao-onboarding-test",ALIAS="Aincrad Scout";
     private static int stage,ticks;
-    private static boolean opened,backupConfirmed,done;
+    private static boolean opened,backupConfirmed,done,identityEdited;
+    private static String capturePending,captureDone;
+    private static Screen captureScreen;
+    @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
+        var c=Minecraft.getInstance();if(capturePending!=null&&c.screen==captureScreen){
+            capture(c,capturePending);captureDone=capturePending;capturePending=null;
+        }
+    }
+    private static boolean captured(Minecraft c,String label){
+        if(label.equals(captureDone))return true;
+        if(capturePending==null){capturePending=label;captureScreen=c.screen;}
+        return false;
+    }
     private static CompletableFuture<Void> pending;
     private OnboardingClientProbe(){}
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
@@ -75,19 +87,27 @@ public final class OnboardingClientProbe {
             }else if(stage==1&&ticks>=10){ProfileNetwork.beginAdventure();next();}
             else if(stage==2&&s!=null&&"ALREADY_CLAIMED".equals(s.result())){
                 action(c,OnboardingClientProbe::verifyKit);next();
-            }else if(stage==3&&ticks>=20){capture(c,"reopened");finish(c,"SAO_ONBOARDING_REOPEN_PASS");}
+            }else if(stage==3&&ticks>=20){
+                if(!captured(c,"reopened"))return;
+                require(AdventureGuide.progress()!=null,"Guide survives save reopen");
+                finish(c,"SAO_ONBOARDING_REOPEN_PASS");
+            }
             return;
         }
         switch(stage){
             case 0->{
                 if(ticks<15||!(c.screen instanceof HdAvatarScreen screen))return;
                 require(s!=null&&s.onboarding()&&!s.claimed(),"Automatic onboarding in new preset");
-                capture(c,"01-wardrobe");press(screen,"Continue");next();
+                if(!captured(c,"01-wardrobe"))return;
+                press(screen,"Continue");next();
             }
             case 1->{
                 if(ticks<12||!(c.screen instanceof CharacterIdentityScreen screen))return;
-                for(var child:screen.children())if(child instanceof EditBox edit)edit.setValue(ALIAS);
-                press(screen,"One-handed sword");press(screen,"Axe");capture(c,"02-character-identity");
+                if(!identityEdited){
+                    for(var child:screen.children())if(child instanceof EditBox edit)edit.setValue(ALIAS);
+                    press(screen,"One-handed sword");press(screen,"Axe");identityEdited=true;return;
+                }
+                if(!captured(c,"02-character-identity"))return;
                 press(screen,"Confirm identity");next();
             }
             case 2->{
@@ -120,9 +140,10 @@ public final class OnboardingClientProbe {
                 press(screen,"Link Start");next();
             }
             case 6->{
-                if(!(c.screen instanceof LinkStartScreen)||ticks<12)return;
+                if(!(c.screen instanceof LinkStartScreen)||ticks<28)return;
                 require(s!=null&&s.claimed()&&"GRANTED".equals(s.result()),"Actual grant acknowledged before intro");
-                capture(c,"03-link-start");action(c,OnboardingClientProbe::verifyKit);next();
+                if(!captured(c,"03-link-start"))return;
+                action(c,OnboardingClientProbe::verifyKit);next();
             }
             case 7->{
                 if(ticks<20||c.screen!=null)return;
@@ -132,7 +153,16 @@ public final class OnboardingClientProbe {
                 if(s==null||!"ALREADY_CLAIMED".equals(s.result()))return;
                 action(c,OnboardingClientProbe::verifyKit);next();
             }
-            case 9->{if(ticks>=20){capture(c,"04-started");finish(c,"SAO_ONBOARDING_WRITE_PASS");}}
+            case 9->{
+                if(ticks<20||!captured(c,"04-started"))return;
+                require(AdventureGuide.progress()!=null,"First entry guide started and persisted");
+                next();
+            }
+            case 10->{
+                if(ticks<20)return;
+                if(!captured(c,"05-guide"))return;
+                finish(c,"SAO_ONBOARDING_WRITE_PASS");
+            }
             default->throw new IllegalStateException("Unknown onboarding probe stage");
         }
     }

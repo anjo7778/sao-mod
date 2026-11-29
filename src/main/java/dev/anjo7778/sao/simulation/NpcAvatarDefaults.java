@@ -8,6 +8,8 @@ import dev.anjo7778.sao.simulation.AvatarAppearance.*;
  * Explicit saved choices take precedence; never seed from location, time or projection. */
 public final class NpcAvatarDefaults {
     private NpcAvatarDefaults(){}
+    public static final int SKIN_POOL_SIZE=32;
+    public static int skinSlot(UUID id){return Math.floorMod(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29),SKIN_POOL_SIZE);}
     public static AvatarAppearance v1(UUID id){
         var random=new SplittableRandom(id.getMostSignificantBits()^Long.rotateLeft(id.getLeastSignificantBits(),29)^0x65A61D438DF927B3L);
         // Keep existing base skin hair and body proportions until representative NPC

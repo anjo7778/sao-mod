@@ -38,3 +38,8 @@ NPC projections now read saved cosmetic identity and use the existing player att
 
 
 The opt-in Aincrad Adventure preset now offers the wardrobe and identity flow on first entry. Continue commits the geometry draft; confirmed identity enables Link Start and a real one-time starter kit only in the new preset, subject to the server's eligibility and inventory checks. The original Aincrad preset remains unchanged. The current Link Start is a brief skippable screen, not final cinematic polish. PNG operations remain separate local saves.
+
+
+### HD detail and NPC resource-pack candidate
+
+Close-up alpha relief now samples up to four cells per vanilla pixel. Sparse isolated alpha flecks remain in the original texture but are not extruded into disconnected walls; dense meshes fall back per part to the existing medium detail. No resizing of the PNG. The avatar preview reserves extra head/boot space at normal zoom and right-click resets angle/zoom. Resource pack creators may provide correctly UV-mapped **wide-arm** PNGs under assets/sao/textures/npc/<uuid>.png or assets/sao/textures/npc/pool/00.png through 31.png. The UUID override wins, otherwise a stable UUID slot is used; missing or invalid PNGs use the original NPC base skin. Only local licensed assets are intended; no downloads, arbitrary humanoid meshes or private player artwork. The catalog validates up to 64 matching assets on resource reload. HD NPC textures do not yet get the player-specific relief renderer. Visual acceptance and curated actual skin artwork are still required.

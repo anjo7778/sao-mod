@@ -18,6 +18,10 @@ public final class SkinReliefChecks {
             for(Part p:Part.values())for(Patch q:cut.get(p))if(q.wall())
                 require(((int)(q.sampleU()*size)/(size/64)+(int)(q.sampleV()*size)/(size/64))%2==0,"edge samples opaque texels");
         }
+        var fine=SkinReliefMesh.build(1024,false,4,(x,y)->x>=40*16&&x<40*16+4&&y>=8*16&&y<8*16+4?255:0);
+        require(!fine.get(Part.HAT).isEmpty(),"Quarter-pixel HD detail");
+        var speck=SkinReliefMesh.build(1024,false,4,(x,y)->x==40*16&&y==8*16?255:0);
+        require(speck.get(Part.HAT).isEmpty(),"One-pixel alpha fleck must not create detached walls");
         var p=new Patch(.25f,.25f,.75f,.75f,false,0,0);
         var out=SkinReliefMesh.bind(List.of(p),new Uv(0,0),new Uv(1,0),new Uv(0,1));
         require(!out.isEmpty(),"triangle clipping");

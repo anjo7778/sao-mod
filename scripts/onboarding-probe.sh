@@ -11,7 +11,8 @@ timeout 280s bash ./gradlew --no-daemon --no-configuration-cache -PonboardingPha
 grep -q 'SAO_ONBOARDING_WRITE_PASS' "$out/write.log"
 test -s "$client/saves/sao-onboarding-test/level.dat"
 test -s "$client/saves/sao-onboarding-test/data/sao_character_identity.dat"
+find "$client/saves/sao-onboarding-test/sao-avatar" -name "*.guide" -size +0c | grep -q .
 timeout 280s bash ./gradlew --no-daemon --no-configuration-cache -PonboardingPhase=resume runOnboardingProbe 2>&1 | tee "$out/resume.log"
 grep -q 'SAO_ONBOARDING_REOPEN_PASS' "$out/resume.log"
-for image in 01-wardrobe 02-character-identity 03-link-start 04-started reopened; do test -s "$client/onboarding-evidence/$image.png"; done
+for image in 01-wardrobe 02-character-identity 03-link-start 04-started 05-guide reopened; do test -s "$client/onboarding-evidence/$image.png"; done
 printf '%s\n' 'SAO_ONBOARDING_PASS real client confirmation, inventory rejection, replay, graceful reopen' | tee "$out/result.txt"

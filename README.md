@@ -221,3 +221,6 @@ The Stage 1B skill wheel candidate defaults to **F10** (the G502 sniper button a
 
 
 Camera candidate: open M > Settings > Camera > Configure camera. With Epic Fight, Apply changes its own client TPS settings (centered or shoulder modes) and preserves its existing camera ownership. Without Epic Fight, optional native centered distance uses vanilla collision with smooth outward recovery. F5 still switches view. This is an initial camera slice pending runtime and visual tests.
+
+
+The first-entry candidate now includes an original animated Link Start with a skippable/reduced-motion presentation and optional persistent beginner guide (M > Settings > Guide). The guide observes real game actions and never grants items or experience. NPC skin overrides can be supplied via local resource packs; see docs/HD_AVATARS.md for stable filenames and UV limits. New HD relief and revised captures need graphical verification.

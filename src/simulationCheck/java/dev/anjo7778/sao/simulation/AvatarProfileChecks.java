@@ -37,6 +37,7 @@ public final class AvatarProfileChecks {
         for(int i=0;i<4096;i++){
             var id=new UUID(37,i);var a=NpcAvatarDefaults.v1(id);
             require(a.equals(NpcAvatarDefaults.v1(id))&&a.ancestry()==Ancestry.HUMAN);
+            require(NpcAvatarDefaults.skinSlot(id)>=0&&NpcAvatarDefaults.skinSlot(id)<NpcAvatarDefaults.SKIN_POOL_SIZE);
             require(a.equals(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(a))));outfits.add(a.outfit());
         }
         require(outfits.equals(EnumSet.allOf(Outfit.class)));

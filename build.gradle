@@ -587,3 +587,12 @@ tasks.register('verifySkillConnectRules', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SkillConnectChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySkillConnectRules') }
+
+
+tasks.register('verifyAdventureGuide', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.AdventureGuideChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyAdventureGuide') }
