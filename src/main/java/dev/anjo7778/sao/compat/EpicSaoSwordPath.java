@@ -23,7 +23,8 @@ import java.util.Map;
 final class EpicSaoSwordPath {
     private EpicSaoSwordPath(){}
     private static final String ARM="Arm_R",HAND="Hand_R",TOOL="Tool_R";
-    static AnimationClip build(AnimationClip source,Armature rig,SaoSwordPath path){
+    static synchronized AnimationClip build(AnimationClip source,Armature rig,SaoSwordPath path){
+        verifyRotationConvention();
         var tracks=new LinkedHashMap<String,ArrayList<Keyframe>>();
         for(int i=0;i<rig.getJointNumber();i++){
             var joint=rig.searchJointById(i);
@@ -65,20 +66,50 @@ final class EpicSaoSwordPath {
         if(j==null)throw new IllegalStateException("SAO sword rig lacks "+joint);
         return rig.getBoundTransformFor(pose,j);
     }
+    /** OpenMatrix4f uses column-major multiplication but its quaternion
+     * conversion represents the inverse of a JOML active rotation. Read
+     * the actual matrix axes, not the dependency's stored quaternion.
+     * No dependency-global vector/quaternion scratch storage here. */
     private static Vector3f direction(OpenMatrix4f m,Vector3f local){
-        var a=OpenMatrix4f.transform3v(m,new Vec3f(local.x,local.y,local.z),null);
-        return vec(a).sub(vec(m.toTranslationVector())).normalize();
+        return new Vector3f(
+            m.m00*local.x+m.m10*local.y+m.m20*local.z,
+            m.m01*local.x+m.m11*local.y+m.m21*local.z,
+            m.m02*local.x+m.m12*local.y+m.m22*local.z).normalize();
+    }
+    private static Quaternionf physicalRotation(OpenMatrix4f m){
+        var x=new Vector3f(m.m00,m.m01,m.m02).normalize();
+        var y=new Vector3f(m.m10,m.m11,m.m12);
+        y.fma(-y.dot(x),x).normalize();
+        var z=new Vector3f(x).cross(y).normalize();
+        if(z.dot(m.m20,m.m21,m.m22)<=0)throw new IllegalStateException("Unexpected reflected sword arm basis");
+        return new Quaternionf().setFromNormalized(new Matrix3f().setColumn(0,x).setColumn(1,y).setColumn(2,z)).normalize();
+    }
+    private static JointTransform stored(Quaternionf active){
+        return JointTransform.rotation(new Quaternionf(active).conjugate().normalize());
+    }
+    private static void verifyRotationConvention(){
+        var rotation=new Quaternionf().rotationXYZ(.29f,-.73f,.41f);
+        var matrix=stored(rotation).toMatrix();
+        for(var axis:java.util.List.of(new Vector3f(1,0,0),new Vector3f(0,1,0),new Vector3f(0,0,-1))){
+            var expected=rotation.transform(new Vector3f(axis));
+            if(direction(matrix,axis).dot(expected)<.99999f)
+                throw new IllegalStateException("Epic Fight quaternion storage convention changed");
+        }
+        if(Math.abs(physicalRotation(matrix).dot(rotation))<.99999f)
+            throw new IllegalStateException("Epic Fight matrix basis round trip failed");
     }
     private static Quaternionf basis(Armature rig,Pose pose,String name){
         pose.putJointData(name,JointTransform.empty());
-        return matrix(rig,pose,name).toQuaternion().normalize();
+        return physicalRotation(matrix(rig,pose,name));
     }
     private static void aimBone(Armature rig,Pose pose,String joint,String child,Vector3f desired){
         var q=basis(rig,pose,joint);
         var current=pos(rig,pose,child).sub(pos(rig,pose,joint)).normalize();
         var worldTurn=new Quaternionf().rotationTo(current,desired);
         var local=new Quaternionf(q).conjugate().mul(worldTurn).mul(q).normalize();
-        pose.putJointData(joint,JointTransform.rotation(local));
+        pose.putJointData(joint,stored(local));
+        var actual=pos(rig,pose,child).sub(pos(rig,pose,joint)).normalize();
+        if(actual.dot(desired)<.999f)throw new IllegalStateException("Sword arm aim mismatch "+joint+" expected="+desired+" actual="+actual);
     }
     private static void aimTool(Armature rig,Pose pose,Vector3f blade,Vector3f normal){
         // Weapon geometry and the installed sword collider both extend along -Z.
@@ -87,13 +118,13 @@ final class EpicSaoSwordPath {
         var x=new Vector3f(normal).cross(z).normalize();
         var y=new Vector3f(z).cross(x).normalize();
         var desired=new Quaternionf().setFromNormalized(new Matrix3f().setColumn(0,x).setColumn(1,y).setColumn(2,z)).normalize();
-        pose.putJointData(TOOL,JointTransform.rotation(new Quaternionf(q).conjugate().mul(desired).normalize()));
+        pose.putJointData(TOOL,stored(new Quaternionf(q).conjugate().mul(desired).normalize()));
     }
     private static void frame(Armature rig,Pose pose,SaoSwordPath.Frame f,SaoSwordPath.Plane plane){
         var blade=new Vector3f(f.x(),f.y(),f.z()).normalize();
-        pose.putJointData("Torso",JointTransform.rotation(new Quaternionf().rotationY(f.yaw()*.28f)));
-        pose.putJointData("Chest",JointTransform.rotation(new Quaternionf().rotationY(f.yaw()*.72f)));
-        pose.putJointData("Head",JointTransform.rotation(new Quaternionf().rotationY(-f.yaw()*.9f)));
+        pose.putJointData("Torso",stored(new Quaternionf().rotationY(f.yaw()*.28f)));
+        pose.putJointData("Chest",stored(new Quaternionf().rotationY(f.yaw()*.72f)));
+        pose.putJointData("Head",stored(new Quaternionf().rotationY(-f.yaw()*.9f)));
         pose.putJointData("Shoulder_R",JointTransform.empty());
         pose.putJointData(ARM,JointTransform.empty());
         pose.putJointData(HAND,JointTransform.empty());
@@ -123,7 +154,9 @@ final class EpicSaoSwordPath {
         aimBone(rig,pose,ARM,HAND,new Vector3f(elbow).sub(shoulder).normalize());
         aimBone(rig,pose,HAND,TOOL,new Vector3f(end).sub(elbow).normalize());
         aimTool(rig,pose,blade,new Vector3f(f.planeX(),f.planeY(),0));
-        if(pos(rig,pose,TOOL).distance(end)>.035f)throw new IllegalStateException("Authored wrist escaped arm solve");
+        var actualWrist=pos(rig,pose,TOOL);
+        if(actualWrist.distance(end)>.035f)throw new IllegalStateException("Authored wrist escaped arm solve: "+plane
+            +" expected="+end+" actual="+actualWrist+" distance="+actualWrist.distance(end));
     }
     private static void verify(Armature rig,AnimationClip clip,SaoSwordPath path){
         Vector3f start=null,end=null;

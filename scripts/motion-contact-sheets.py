@@ -56,16 +56,37 @@ def main():
         frames = sorted((evidence/"frames"/name).glob("*.png"))
         if len(frames) < 3 or not (evidence/"videos"/(name+".mp4")).is_file():
             raise RuntimeError(f"Missing verified motion evidence: {name}")
-        # Evenly spaced samples preserve windup, strike and recovery context.
-        indices = sorted({round(i*(len(frames)-1)/5) for i in range(6)})
-        selected = [(frames[i],f"{label(name)} | tick {int(frames[i].stem)}") for i in indices]
+        # For sword skills prefer actual synchronized animation phases, not
+        # idle ticks from the surrounding verification period.
+        records = {}
+        phase_path = evidence/"phase-samples"/(name+".jsonl")
+        if phase_path.is_file():
+            for line in phase_path.read_text(encoding="utf-8").splitlines():
+                rec=json.loads(line)
+                if rec["phase"] in ("link","windup","contact","follow-through"):
+                    records[int(rec["tick"])]=rec
+        active=[i for i,p in enumerate(frames) if int(p.stem) in records]
+        if name.startswith("skill-") and not active:
+            raise RuntimeError(f"Missing actual animation phase samples: {name}")
+        sample_pool=active or list(range(len(frames)))
+        indices=sorted({sample_pool[round(i*(len(sample_pool)-1)/5)] for i in range(6)})
+        def frame_label(i):
+            tick=int(frames[i].stem)
+            r=records.get(tick)
+            return (f"Strike {r['strike']} | {r['phase']} | tick {tick}" if r else f"{label(name)} | tick {tick}")
+        selected=[(frames[i],frame_label(i)) for i in indices]
         sheet(selected,3,out/(name+".jpg"),title+" | "+label(name),subtitle,384)
         # Two different moments per technique, rather than only its first clip frame.
-        for i in sorted({len(frames)//3,2*len(frames)//3}):
-            overview.append((frames[i],f"{label(name)} | tick {int(frames[i].stem)}"))
+        contact=[i for i in active if records[int(frames[i].stem)]["phase"]=="contact"]
+        overview_pool=contact or sample_pool
+        for i in sorted({overview_pool[len(overview_pool)//3],overview_pool[2*len(overview_pool)//3]}):
+            r=records.get(int(frames[i].stem))
+            overview.append((frames[i],f"{label(name)} | S{r['strike']} {r['phase']}" if r else frame_label(i)))
         manifest.append({"sequence":name,"captured_frames":len(frames),"sample_rate_game_fps":10,
                          "contact_sheet":"contact-sheets/"+name+".jpg","video":"videos/"+name+".mp4",
-                         "sample_ticks":[int(frames[i].stem) for i in indices]})
+                         "sample_ticks":[int(frames[i].stem) for i in indices],
+                         "active_phase_samples":len(active),
+                         "contact_phase_samples":len(contact)})
     sheet(overview,2,out/"overview.jpg",title+" | Motion overview",subtitle)
     (out/"manifest.json").write_text(json.dumps({"build":build,"source":"Minecraft client framebuffer",
         "commit":os.environ.get("GITHUB_SHA","local"),"sequences":manifest},indent=2)+"\n",encoding="utf-8")

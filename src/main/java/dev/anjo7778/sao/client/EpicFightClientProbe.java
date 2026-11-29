@@ -295,7 +295,11 @@ public final class EpicFightClientProbe {
             }
             case 9->{
                 Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
-                if(ticks%2==0)sequence(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT),ticks);
+                if(ticks%2==0){
+                    String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
+                    sequence(c,name,ticks);
+                    Access.phaseSample(c,skill,name,ticks);
+                }
                 if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
                     if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
                     if(snap.landedHits()==skill.move.hits)skillConfirmed=true;
@@ -779,6 +783,35 @@ public final class EpicFightClientProbe {
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
             require(patch!=null&&patch.isEpicFightMode()&&!patch.getEntityState().inaction(),"Ready for paid skill");
             patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(null);
+        }
+        /** Link the framebuffer sample with the observed client animation state.
+         * The sample is tick-aligned, not a claim that the pixel buffer and pose
+         * are rendered at precisely the same sub-tick. */
+        static void phaseSample(Minecraft c,Skill skill,String name,int tick){
+            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
+            if(patch==null)return;
+            var player=patch.getAnimator().getPlayerFor(null);
+            if(player==null||player.getAnimation()==null||player.getRealAnimation()==null)return;
+            for(int strike=0;strike<skill.move.hits;strike++){
+                var accessor=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
+                if(accessor==null||!accessor.registryName().equals(player.getRealAnimation().registryName()))continue;
+                float elapsed=player.getElapsedTime();
+                var clip=accessor.get();
+                var phase=clip.phases[0];
+                boolean link=player.getAnimation().get().isLinkAnimation();
+                String segment=link?"link":elapsed<phase.preDelay?"windup":elapsed<=phase.contact?"contact":"follow-through";
+                var j=new com.google.gson.JsonObject();
+                j.addProperty("tick",tick);j.addProperty("strike",strike+1);j.addProperty("phase",segment);
+                j.addProperty("elapsed",elapsed);j.addProperty("contact_start",phase.preDelay);j.addProperty("contact_end",phase.contact);
+                var snapshot=CombatNetwork.snapshot();
+                if(snapshot!=null)j.addProperty("landed_hits",snapshot.landedHits());
+                try{
+                    var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("phase-samples");
+                    Files.createDirectories(dir);
+                    Files.writeString(dir.resolve(name+".jsonl"),j.toString()+"\n",java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
+                }catch(java.io.IOException ex){throw new IllegalStateException("Phase capture metadata",ex);}
+                return;
+            }
         }
         static boolean skillAction(Minecraft c,Skill skill,int strike){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
