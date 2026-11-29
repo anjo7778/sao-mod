@@ -584,7 +584,17 @@ public final class SwordCombat {
         }
         switch(result){
             case PARRY->event.setCanceled(true);
-            case BLOCK->event.setAmount(event.getAmount()*.4f);
+            case BLOCK->{
+                float multiplier=.4f;
+                if(actor instanceof CityNpc npc&&npc.boundAdventurer()){
+                    var shield=npc.getOffhandItem().copy();
+                    var pop=NpcPopulationData.get(level.getServer());
+                    if(pop.wearShield(npc.boundProfile(),shield,Math.max(1,(int)Math.ceil(event.getAmount()/3)))){
+                        multiplier=.25f;npc.refreshOwnedArmor();
+                    }
+                }
+                event.setAmount(event.getAmount()*multiplier);
+            }
             case EVADE->event.setAmount(event.getAmount()*.5f);
             default->{}
         }
