@@ -59,6 +59,10 @@ Preserved the latest HD skin/custom avatar roadmap from commit `fe05e3ab989cf6d2
 Expansion run [46183097133](https://github.com/anjo7778/sao-mod/actions/runs/46183097133) confirmed the dedicated restart, persisted terrain/gear/NPC/mastery, and safe generated landings at 1000, 1001, 10000. The client never entered the save before timeout. Replace Quick Play arguments with explicit WorldOpenFlows.openWorld from the title screen. Retain all previous gates and missing-pack rejection; live travel remains pending.
 
 
+## Stage 1B — approved future compatibility constraints
+
+See [WORLD_DEPTH.md](WORLD_DEPTH.md), Stage 1B. Preserve current acceptance work and dependencies; prepare character identity separate from account/world, item identity/custody, authenticated event contracts, reusable ability definitions, coordinated stamina/movement/animation ownership across Epic Fight and ParCool, lazy bounded map knowledge and world-rule schemas as dependent slices require. Do not implement the entire Stage 2–6 expansion as a new prerequisite to Stage 1B completion. No existing tests or 8K creator, camera/input, onboarding and combat acceptance gates may be weakened. Unified K menu, permanent passives and configurable defeat rules remain planned, not implemented by this entry.
+
 ## Stage 1B — extended foundation candidate
 
 Based on the latest sword-turns-and-capture source, not the old main release. The original Stage 1A verified baseline remains valid for its tested scope. Prior expansion run 46183780590 verified dedicated restart, retained world/gear/NPC/mastery, distant safe landings, and rejection of removed expansion with unchanged saved progression, but failed graphical travel. Latest build 46214876134 passed compilation and foundation GameTests but failed the Epic Fight Sonic Leap confirmed-hit probe, skipping expansion. The workflow now allows the expansion probe to run independently after successful foundation tests and graphical preparation even if Epic Fight fails. Both gates remain mandatory for release artifact publication. The existing travel assertions and backup-prompt handling are unchanged.
