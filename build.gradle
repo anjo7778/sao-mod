@@ -90,6 +90,7 @@ neoForge {
             systemProperty 'sao.partyReconProbe', 'true'
             systemProperty 'sao.partyCombatProbe', providers.gradleProperty('partyCombatProbe').getOrElse('false')
             systemProperty 'sao.partyRetreatProbe', providers.gradleProperty('partyRetreatProbe').getOrElse('false')
+            systemProperty 'sao.partyDungeonProbe', providers.gradleProperty('partyDungeonProbe').getOrElse('false')
         }
 
         swordComboProbe {
@@ -678,3 +679,11 @@ tasks.register('verifyNpcEquipment', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.NpcEquipmentChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyNpcEquipment') }
+
+tasks.register('verifyDungeonEncounter', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.DungeonEncounterChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyDungeonEncounter') }
