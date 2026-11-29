@@ -533,3 +533,12 @@ tasks.register('verifyPostRenderCapture', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.PostRenderCaptureChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyPostRenderCapture') }
+
+// Shared cosmetic identity and legacy .looks migration checks.
+tasks.register('verifyAvatarProfile', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.AvatarProfileChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyAvatarProfile') }

@@ -20,3 +20,8 @@ Imported local classic/slim skin PNGs keep their original resolution and transpa
 ## v0.2.63 — atlas seam isolation
 
 A UV edge can be shared by spatially unrelated surfaces (e.g. pants-side top and boot underside). Earlier relief clipping could bind side walls to both neighboring faces, even when the underside texture was transparent. Relief walls now require source-triangle area on the opaque side of the edge, and zero-area front intersections are rejected before clipping. The deterministic regression uses a small occupied mask cell adjacent to each sole's UV rectangle and requires no sole geometry while retaining the correct side wall. No PNG, skin profile, UV layout or animation changes are required. The user's reported detached pixels still require visual retesting.
+
+
+## Stage 1B — stable cosmetic identity candidate
+
+The current direction retains HD standard Minecraft geometry with improved 3D relief, hair/clothing/ancestry layers rather than mandatory full-body custom models. AvatarLooks now reads through the common AvatarProfileCodec: schema 1 stays readable and schema 2 writes stable race/ancestry IDs on explicit save, keeping all body/hair/ancestry/outfit/tone/relief choices. Files are not rewritten just by opening a world. Existing local skin assets are unchanged. Unsupported or mismatched IDs use the existing safe render fallback; keep original profile intact unless the user saves a new choice. The built-in codec is a prerequisite for future data-driven race catalogs and persistent NPC appearance, not their completion. Verify actual in-game reload, classic/slim, 1024 textures, existing geometry and Epic Fight compatibility before acceptance.

@@ -201,3 +201,8 @@ Add bounded footwork accents and free-arm balance to the authored sword animatio
 
 ## v0.2.77 candidate
 Full-model turn offsets between selected combination strikes, with no added rotation in the actual contact window. Fair local recording quota and skill-length-aware PNG clips preserve Studio compatibility. Build 450 is the prior fully verified release; this candidate still requires full acceptance.
+
+
+## Extended foundation candidate
+
+Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. Full NPC appearance and character creation remain pending. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.

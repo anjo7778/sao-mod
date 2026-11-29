@@ -36,6 +36,7 @@ jobs:
         run: bash ./gradlew --no-daemon build
 
       - name: Run Minecraft foundation GameTests
+        id: foundation_tests
         timeout-minutes: 15
         run: bash ./gradlew --no-daemon --no-configuration-cache runGameTestServer
 
@@ -56,6 +57,7 @@ jobs:
         run: python3 scripts/verify-preview-lock.py
 
       - name: Prepare Epic Fight graphical acceptance
+        id: epic_graphics
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
         run: |
           sudo apt-get update
@@ -80,12 +82,16 @@ jobs:
           retention-days: 14
 
       - name: Prepare expansion graphical acceptance
-        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') == '' }}
+        id: expansion_graphics
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && steps.epic_graphics.outcome != 'success' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri
 
       - name: Require real expansion save, reopen and player travel
+        # Collect independent Stage 1 evidence even when the combat graphical gate fails.
+        # Both remain required; default success() still gates release artifact publication.
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && (steps.epic_graphics.outcome == 'success' || steps.expansion_graphics.outcome == 'success') }}
         timeout-minutes: 20
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/expansion-persistence-probe.sh
 

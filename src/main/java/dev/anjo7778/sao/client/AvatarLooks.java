@@ -2,7 +2,7 @@ package dev.anjo7778.sao.client;
 
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.simulation.AvatarAppearance;
-import dev.anjo7778.sao.simulation.AvatarAppearance.*;
+import dev.anjo7778.sao.simulation.AvatarProfileCodec;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.storage.LevelResource;
@@ -30,11 +30,7 @@ public final class AvatarLooks {
             byte[] bytes=in.readNBytes(4097);
             if(bytes.length>4096)throw new IOException("Cosmetic profile too large");
             var p=new Properties();p.load(new ByteArrayInputStream(bytes));
-            if(!"1".equals(p.getProperty("schema")))throw new IOException("Unknown cosmetic schema");
-            current=new AvatarAppearance(Body.valueOf(p.getProperty("body")),Hair.valueOf(p.getProperty("hair")),
-                Ancestry.valueOf(p.getProperty("ancestry")),Outfit.valueOf(p.getProperty("outfit")),
-                Tone.valueOf(p.getProperty("hairTone")),Tone.valueOf(p.getProperty("accessoryTone")),
-                Relief.valueOf(p.getProperty("relief","NORMAL")));
+            current=AvatarProfileCodec.decode(p);
         }catch(Exception e){LOG.warn("Invalid local cosmetic profile; using default geometry",e);}
     }
     public static AvatarAppearance current(){return current;}
@@ -46,11 +42,7 @@ public final class AvatarLooks {
     public static void save(Minecraft c,AvatarAppearance appearance)throws IOException{
         if(!HdAvatarSkins.allowed(c))throw new IOException("Open an Aincrad singleplayer world first");
         sync(c);Path target=path(c);Files.createDirectories(target.getParent());
-        var p=new Properties();
-        p.setProperty("schema","1");p.setProperty("body",appearance.body().name());p.setProperty("hair",appearance.hair().name());
-        p.setProperty("ancestry",appearance.ancestry().name());p.setProperty("outfit",appearance.outfit().name());
-        p.setProperty("hairTone",appearance.hairTone().name());p.setProperty("accessoryTone",appearance.accessoryTone().name());
-        p.setProperty("relief",appearance.relief().name());
+        var p=AvatarProfileCodec.encode(appearance);
         Path temp=Files.createTempFile(target.getParent(),"looks-",".tmp");
         try{
             try(var out=Files.newOutputStream(temp)){p.store(out,"SAO local cosmetics");}
