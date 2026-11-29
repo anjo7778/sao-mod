@@ -93,6 +93,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(FloorTravel::guard);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,FloorGuardian::death);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,HuntService::death);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.NpcGearLoot::drops);
         NeoForge.EVENT_BUS.addListener(FloorGuardian::tick);
         LOGGER.info("SAO Mod loaded. Floor-one prototype and world progression registered.");
     }
