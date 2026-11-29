@@ -157,7 +157,10 @@ public final class NpcPopulationData extends SavedData {
     public boolean canUpgradeBlade(Profile profile,net.minecraft.world.item.ItemStack candidate,int price){
         if(!HuntContract.melee(profile)||!candidate.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||candidate.getCount()!=1||candidate.getDamageValue()!=0)return false;
         var owned=blade(profile.id());if(owned.isEmpty())return wallet(profile).col()>=price+12;
-        return spareBlades.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_BLADES&&NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition());
+        if(spareBlades.getOrDefault(profile.id(),List.of()).size()>=MAX_SPARE_BLADES)return false;
+        if(NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition()))return true;
+        return wallet(profile).col()-price>=NpcEquipmentChoice.reserve(profile.ambition())
+            &&bladePotential(candidate)>bladePotential(owned)+3;
     }
     public List<net.minecraft.world.item.ItemStack> spareBlades(UUID id){return spareBlades.getOrDefault(id,List.of()).stream().map(net.minecraft.world.item.ItemStack::copy).toList();}
     public ItemStack armor(UUID id,EquipmentSlot slot){
@@ -247,10 +250,13 @@ public final class NpcPopulationData extends SavedData {
         if(bag.size()>=MAX_EXTRA_GEAR)return false;
         bag.add(stack.copy());return creditedLoot(id);
     }
+    private static double bladePotential(ItemStack s){
+        return s.isEmpty()?0:20+4*dev.anjo7778.sao.item.NativeSteelSword.quality(s).ordinal()+NpcGearRules.enchantmentWeight(s)*1.5+dev.anjo7778.sao.item.GearIdentity.rarity(s).ordinal();
+    }
     private static double bladeValue(ItemStack s){
         if(s.isEmpty())return 0;
         double remaining=1.0-(double)s.getDamageValue()/s.getMaxDamage();
-        return (20+4*dev.anjo7778.sao.item.NativeSteelSword.quality(s).ordinal()+NpcGearRules.enchantmentWeight(s)*1.5)*(0.5+0.5*remaining);
+        return bladePotential(s)*(0.5+0.5*remaining);
     }
     private boolean creditedLoot(UUID id){lootedGear.merge(id,1,Integer::sum);setDirty();return true;}
     private long gearAcquisitions(Profile p){return (long)wallet(p).goodsOrders()+lootedGear.getOrDefault(p.id(),0);}
