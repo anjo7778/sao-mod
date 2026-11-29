@@ -212,6 +212,7 @@ public final class PartyHuntService{
         var pop=NpcPopulationData.get(level.getServer());
         if(pop.finishPartyHunt(actor.getUUID(),mob.getUUID())){
             var h=pop.partyHunt(actor.getUUID());
+            NpcGearLoot.mark(mob,actor,h.contributors());
             if(Boolean.getBoolean("sao.partyCombatProbe"))com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_HUNT_KILLED quarry={} contributors={}",mob.getUUID(),h.contributors());
         }
     }
