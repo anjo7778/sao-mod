@@ -281,8 +281,13 @@ public final class SwordCombat {
     private static void endResolve(Session s){s.resolving=false;s.resolvingTarget=null;s.resolvingHitSeen=false;}
     private static void sync(ServerPlayer p,Session s,boolean available){
         int pose=available?s.clock.visualCode(now(p.serverLevel()),p.serverLevel().getGameTime()):0;
+        long time=now(p.serverLevel());
+        var wheel=dev.anjo7778.sao.simulation.SkillWheelStatus.of(skill->s.clock.skillCooldown(skill,time),
+            skill->available&&SwordSkillData.learned(p,p.serverLevel(),skill),
+            skill->s.clock.phase()==Phase.IDLE&&outside(p,p.serverLevel())&&!p.isUsingItem()&&s.clock.stamina()>=skill.move.cost,
+            skill->false,null);
         CombatNetwork.send(p,available,s.clock.stamina(),s.clock.phase(),s.clock.move(),
-            s.clock.combo(),s.clock.skillCooldown(s.selected,now(p.serverLevel())),available&&SwordSkillData.learned(p,p.serverLevel(),s.selected),pose,s.selected.ordinal(),s.clock.landedHits(),reactionCode(s,p.serverLevel()));
+            s.clock.combo(),s.clock.skillCooldown(s.selected,time),available&&SwordSkillData.learned(p,p.serverLevel(),s.selected),pose,s.selected.ordinal(),s.clock.landedHits(),reactionCode(s,p.serverLevel()),wheel);
         s.shown=available;s.lastPose=pose;
     }
     public static void attack(AttackEntityEvent event){

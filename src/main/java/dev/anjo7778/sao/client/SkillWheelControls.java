@@ -127,35 +127,23 @@ public final class SkillWheelControls {
         while(MODIFIER.consumeClick()){}
     }
     static String label(Skill skill){return skill==null?"Empty":Component.translatable("skill.sao."+skill.name().toLowerCase(java.util.Locale.ROOT)).getString();}
-    private static void disk(GuiGraphics g,int x,int y,int r,int color){
-        for(int dy=-r;dy<=r;dy++){
-            int half=(int)Math.sqrt(r*r-dy*dy);g.fill(x-half,y+dy,x+half+1,y+dy+1,color);
-        }
-    }
+    private static long openedAt;
     @SubscribeEvent public static void render(RenderGuiEvent.Post event){
-        var c=Minecraft.getInstance();if(!GESTURE.visible()||!valid(c)||c.options.hideGui)return;
-        var g=event.getGuiGraphics();var font=c.font;int cx=g.guiWidth()/2,cy=g.guiHeight()/2;
-        int radius=Math.max(32,Math.min(68,Math.min(g.guiWidth()/4,g.guiHeight()/2-26)));
-        var f=SkillFavoritesStore.current();
-        disk(g,cx,cy,17,0xd9354651);
-        g.drawCenteredString(font,"SKILL",cx,cy-4,0xffedf8fb);
-        int r=Math.max(12,Math.min(24,(int)(radius*.34)));
-        for(int i=0;i<8;i++){
-            double a=i*Math.PI/4;int x=cx+(int)Math.round(Math.sin(a)*radius),y=cy-(int)Math.round(Math.cos(a)*radius);
-            var skill=f.skill(i);boolean ready=learned(skill);boolean selected=GESTURE.selected()==i;
-            disk(g,x,y,r,selected?0xffe2a126:0xe6a4b8c0);disk(g,x,y,r-1,selected?0xfffce7b4:0xeaf2f8f8);
-            String name=skill==null?"—":switch(skill){
-                case HORIZONTAL_SQUARE->"H. Square";case VERTICAL_SQUARE->"V. Square";
-                default->label(skill);
-            };
-            g.drawCenteredString(font,AincradType.fit(font,(i+1)+" "+name,2*r-4),x,y-8,ready?0xff34454d:0xff77838b);
-            var snap=CombatNetwork.snapshot();
-            String detail=skill==null?"—":!ready?"Lock":snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0
-                ?String.format(java.util.Locale.ROOT,"%.1fs",snap.skillCooldown()/20f):skill.move.cost+" STA";
-            g.drawCenteredString(font,AincradType.fit(font,detail,2*r-4),x,y+2,0xff64747b);
+        var c=Minecraft.getInstance();
+        if(!valid(c)||c.options.hideGui){openedAt=0;return;}
+        var g=event.getGuiGraphics();var favorites=SkillFavoritesStore.current();
+        if(!GESTURE.visible()){
+            openedAt=0;
+            if(MenuPreferences.hud&&MenuPreferences.skillHud&&AincradHud.active()&&!GESTURE.held())SkillWheelRenderer.hud(g,favorites);
+            return;
         }
-        int slot=GESTURE.selected();var skill=f.skill(slot);
-        String text=slot<0?"Flick to select · center cancels":skill==null?"Empty / unavailable":label(skill)+" · release to cast";
-        g.drawCenteredString(font,text,cx,Math.min(g.guiHeight()-12,cy+radius+r+8),0xffeef7fa);
+        long now=System.nanoTime();if(openedAt==0)openedAt=now;
+        float fade=.65f+.35f*Math.min(1,(now-openedAt)/110_000_000f);
+        int cx=g.guiWidth()/2,cy=g.guiHeight()/2-5,r=SkillWheelRenderer.radius(g.guiWidth(),g.guiHeight());
+        SkillWheelRenderer.draw(g,cx,cy,r,favorites,GESTURE.selected(),false,fade);
+        var skill=favorites.skill(GESTURE.selected());
+        String first=skill==null?"Flick toward a slot":label(skill)+"  /  release "+binding()+" to cast";
+        g.drawCenteredString(c.font,AincradType.fit(c.font,first,g.guiWidth()-14),cx,Math.min(g.guiHeight()-20,cy+r+5),0xfff4e3bc);
+        g.drawCenteredString(c.font,AincradType.fit(c.font,"Center cancels  ·  "+binding()+" + 1–8 instant cast",g.guiWidth()-14),cx,Math.min(g.guiHeight()-10,cy+r+15),0xffbfd0da);
     }
 }

@@ -230,3 +230,6 @@ The RPG character studio candidate replaces F8's previous small wardrobe and sep
 
 
 Current player skin import candidate: first-entry creator asks for a local square Minecraft UV PNG, any multiple of 64 up to **8192×8192**. Import via picker or drag/drop; explicit account fallback available. F8 reopens the studio. No scaling or custom mesh import. NPC textures retain their lower separate budget. 8K uses up to 256 MiB for one decoded RGBA image, plus its GPU allocation and temporary import overhead. Actual client verification pending.
+
+
+RPG skill-wheel presentation candidate uses distinct technique icons, fixed radial slots, actual per-skill readiness/cooldowns and Skill Connect indicators. B directly assigns learned skills and toggles the optional favorites HUD. The verified F10 gesture and shortcut controls are retained; new visual acceptance is pending.

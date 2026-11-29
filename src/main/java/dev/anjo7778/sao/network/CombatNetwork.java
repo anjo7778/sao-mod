@@ -1,6 +1,7 @@
 package dev.anjo7778.sao.network;
 
 import dev.anjo7778.sao.simulation.SwordActions;
+import dev.anjo7778.sao.simulation.SkillWheelStatus;
 import dev.anjo7778.sao.world.SwordCombat;
 import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -31,9 +32,9 @@ public final class CombatNetwork {
             (b,p)->{b.writeVarInt(p.action());b.writeVarInt(p.direction());b.writeVarLong(p.trace());},b->new Intent(b.readVarInt(),b.readVarInt(),b.readVarLong()));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
-    public record Snapshot(UUID owner,boolean available,int stamina,int phase,int move,int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction) implements CustomPacketPayload{
+    public record Snapshot(UUID owner,boolean available,int stamina,int phase,int move,int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction,SkillWheelStatus wheel) implements CustomPacketPayload{
         public Snapshot{
-            if(owner==null||stamina<0||stamina>SwordActions.MAX_STAMINA||phase<0||phase>=SwordActions.Phase.values().length
+            if(wheel==null||owner==null||stamina<0||stamina>SwordActions.MAX_STAMINA||phase<0||phase>=SwordActions.Phase.values().length
                 ||move<0||move>=SwordActions.Move.values().length||combo<0||combo>2||skillCooldown<0||skillCooldown>SwordActions.MAX_SKILL_COOLDOWN
                 ||SwordActions.Skill.fromIndex(selectedSkill)==null||landedHits<0||landedHits>SwordActions.Move.values()[move].hits)
                 throw new IllegalArgumentException("Invalid combat snapshot");
@@ -41,16 +42,24 @@ public final class CombatNetwork {
         public static final Type<Snapshot> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("sao","combat_snapshot"));
         public static final StreamCodec<RegistryFriendlyByteBuf,Snapshot> CODEC=StreamCodec.of(
             (b,p)->{b.writeUUID(p.owner());b.writeBoolean(p.available());b.writeVarInt(p.stamina());b.writeVarInt(p.phase());
-                b.writeVarInt(p.move());b.writeVarInt(p.combo());b.writeVarInt(p.skillCooldown());b.writeBoolean(p.skillUnlocked());b.writeInt(p.pose());b.writeVarInt(p.selectedSkill());b.writeVarInt(p.landedHits());b.writeInt(p.reaction());},
-            b->new Snapshot(b.readUUID(),b.readBoolean(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readInt(),b.readVarInt(),b.readVarInt(),b.readInt()));
+                b.writeVarInt(p.move());b.writeVarInt(p.combo());b.writeVarInt(p.skillCooldown());b.writeBoolean(p.skillUnlocked());b.writeInt(p.pose());b.writeVarInt(p.selectedSkill());b.writeVarInt(p.landedHits());b.writeInt(p.reaction());writeWheel(b,p.wheel());},
+            b->new Snapshot(b.readUUID(),b.readBoolean(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readInt(),b.readVarInt(),b.readVarInt(),b.readInt(),readWheel(b)));
         @Override public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
+    private static void writeWheel(RegistryFriendlyByteBuf b,SkillWheelStatus wheel){
+        for(int n:wheel.cooldowns())b.writeVarInt(n);
+        b.writeVarInt(wheel.learnedMask());b.writeVarInt(wheel.readyMask());b.writeVarInt(wheel.connectMask());b.writeVarInt(wheel.queued());
+    }
+    private static SkillWheelStatus readWheel(RegistryFriendlyByteBuf b){
+        var cooldowns=new java.util.ArrayList<Integer>();for(var skill:SwordActions.Skill.values())cooldowns.add(b.readVarInt());
+        return new SkillWheelStatus(cooldowns,b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt());
+    }
     public static void send(ServerPlayer p,boolean available,int stamina,SwordActions.Phase phase,SwordActions.Move move,
-            int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction){
-        PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,stamina,phase.ordinal(),move.ordinal(),combo,skillCooldown,skillUnlocked,pose,selectedSkill,landedHits,reaction));
+            int combo,int skillCooldown,boolean skillUnlocked,int pose,int selectedSkill,int landedHits,int reaction,SkillWheelStatus wheel){
+        PacketDistributor.sendToPlayer(p,new Snapshot(p.getUUID(),available,stamina,phase.ordinal(),move.ordinal(),combo,skillCooldown,skillUnlocked,pose,selectedSkill,landedHits,reaction,wheel));
     }
     public static void register(RegisterPayloadHandlersEvent event){
-        var r=event.registrar("5");
+        var r=event.registrar("6");
         r.playToServer(Intent.TYPE,Intent.CODEC,(payload,context)->context.enqueueWork(()->{
             boolean valid=switch(payload.action()){
                 case 0,3,4->payload.direction()==0;

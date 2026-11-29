@@ -133,8 +133,24 @@ public final class EpicFightSkillBridge {
         Skill active=s.active==null?selected:s.active.skill;
         var phase=s.active!=null&&!s.active.sequence.aborted()&&s.active.sequence.landed()<active.move.hits?SwordActions.Phase.WINDUP:
             s.active!=null||s.preview!=null||s.ledger.recovering(now(p))?SwordActions.Phase.RECOVERY:SwordActions.Phase.IDLE;
-        CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,cooldown(s,selected,now(p)),
-            available&&EpicSkillLedger.supported(selected)&&SwordSkillData.learned(p,p.serverLevel(),selected),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0);
+        long time=now(p);
+        boolean context=available&&!patch.isHoldingAny()&&!patch.getEntityState().hurt()&&!p.isUsingItem()
+            &&p.onGround()&&!p.isInWater()&&!CityRules.isSafeZone(p.serverLevel(),p.getBlockX(),p.getBlockZ());
+        boolean immediate=context&&s.connect==null&&phase==SwordActions.Phase.IDLE
+            &&!patch.getEntityState().inaction()&&patch.getEntityState().canUseSkill();
+        // Shared target resolution only when a timing-eligible follow-up exists.
+        var targets=new java.util.HashMap<Boolean,LivingEntity>();
+        var wheel=dev.anjo7778.sao.simulation.SkillWheelStatus.of(skill->cooldown(s,skill,time),
+            skill->available&&EpicSkillLedger.supported(skill)&&SwordSkillData.learned(p,p.serverLevel(),skill),
+            skill->immediate&&(freeStamina(s)||percent(patch)>=skill.move.cost),
+            skill->{
+                if(!context||!canOfferConnect(p,s,patch,skill,time)||percent(patch)<skill.move.cost)return false;
+                boolean leap=skill==Skill.SONIC_LEAP;
+                if(!targets.containsKey(leap))targets.put(leap,connectTarget(p,patch,skill));
+                return SwordCombat.validSkillApproach(p,targets.get(leap),skill);
+            },s.connect==null?null:s.connect.skill());
+        CombatNetwork.send(p,available,(int)percent(patch),phase,active.move,0,cooldown(s,selected,time),
+            available&&EpicSkillLedger.supported(selected)&&SwordSkillData.learned(p,p.serverLevel(),selected),0,selected.ordinal(),s.active==null?0:s.active.sequence.landed(),0,wheel);
         s.shown=available;
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
@@ -215,13 +231,17 @@ public final class EpicFightSkillBridge {
         var target=patch.getTarget();
         return SwordCombat.validSkillApproach(p,target,skill)?target:SwordCombat.aimedTarget(p,p.serverLevel(),skill);
     }
-    private static boolean offerConnect(ServerPlayer p,Session s,ServerPlayerPatch patch,Skill skill,long time){
+    private static boolean canOfferConnect(ServerPlayer p,Session s,ServerPlayerPatch patch,Skill skill,long time){
         boolean confirmed=s.active!=null?s.active.sequence.landed()==s.active.skill.move.hits&&!s.active.sequence.aborted()
             :time-s.lastComplete<=dev.anjo7778.sao.simulation.SkillConnectRules.WINDOW;
         if(s.test!=null||s.preview!=null||skill==null||!EpicSkillLedger.supported(skill)
             ||!SwordSkillData.learned(p,p.serverLevel(),skill)
             ||!dev.anjo7778.sao.simulation.SkillConnectRules.canQueue(confirmed,s.connect!=null,s.ledger.recoveryTicks(time),cooldown(s,skill,time))
             ||p.isUsingItem()||patch.isHoldingAny()||patch.getEntityState().hurt()||!p.onGround()||p.isInWater())return false;
+        return true;
+    }
+    private static boolean offerConnect(ServerPlayer p,Session s,ServerPlayerPatch patch,Skill skill,long time){
+        if(!canOfferConnect(p,s,patch,skill,time))return false;
         var target=connectTarget(p,patch,skill);if(!SwordCombat.validSkillApproach(p,target,skill))return false;
         s.connect=new PendingConnect(skill,time,LocalActionTrace.current(),p.serverLevel(),target.getUUID(),p.getMainHandItem().copy(),p.getOffhandItem().copy());
         LocalActionTrace.receipt("queued_skill_connect",skill);

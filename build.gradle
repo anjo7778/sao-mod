@@ -605,3 +605,12 @@ tasks.register('verifyCreatorLayout', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.CreatorLayoutChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyCreatorLayout') }
+
+
+tasks.register('verifySkillWheelVisuals', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.SkillWheelVisualChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifySkillWheelVisuals') }

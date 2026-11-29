@@ -116,3 +116,6 @@ Defense candidate: Epic Fight retains its native right-click control and mode sw
 
 
 Stored favorite casts are sent as a bounded server intent even if the local mastery snapshot is briefly stale. The client display still uses the snapshot for learned status; the server's actual rank, weapon, stamina, target and cooldown always decide. A real camera wall/recovery assertion and actual post-render screenshots are required for the current candidate.
+
+
+Approved RPG wheel candidate: eight fixed wedge sectors, technique-specific trajectory icons, short names, server-derived per-skill cooldown/stamina/connect/queued state, and compact optional HUD. B assigns directly by clicking a slot and a technique, with Cancel/Apply. F10 controls and server combat validation unchanged. Real graphical and physical input evidence pending.
