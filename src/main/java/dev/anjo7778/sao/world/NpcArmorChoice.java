@@ -26,7 +26,7 @@ final class NpcArmorChoice {
     static double value(ItemStack stack){
         if(slot(stack)==null)return 0;
         double remaining=1.0-(double)stack.getDamageValue()/stack.getMaxDamage();
-        return (protection(stack)*4+((ArmorItem)stack.getItem()).getToughness()*2)*(0.4+0.6*remaining);
+        return Math.max(0,(protection(stack)*4+((ArmorItem)stack.getItem()).getToughness()*2+NpcGearRules.enchantmentWeight(stack)*1.5)*(0.4+0.6*remaining));
     }
     static boolean wants(Profile profile,ItemStack current,ItemStack candidate,int balance,int price){
         return slot(candidate)!=null&&candidate.getDamageValue()==0&&price==price(candidate)
