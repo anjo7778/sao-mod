@@ -74,25 +74,34 @@ def main():
             hashes={hashlib.sha256(frames[i].read_bytes()).digest() for i in active}
             if len(hashes)<3:
                 raise RuntimeError(f"Fewer than three distinct rendered active frames: {name}")
+        turns=[i for i in active if records[int(frames[i].stem)].get("turn_degrees") is not None
+               and records[int(frames[i].stem)].get("root_rotation")]
+        if name in ("skill-horizontal_square","skill-tempest","skill-eclipse") and not turns:
+            raise RuntimeError(f"Missing rendered turn sample: {name}")
         sample_pool=active or list(range(len(frames)))
         indices=sorted({sample_pool[round(i*(len(sample_pool)-1)/5)] for i in range(6)})
+        if turns:
+            indices=sorted(set(indices)|{turns[len(turns)//2]})
         def frame_label(i):
             tick=int(frames[i].stem)
             r=records.get(tick)
+            if r and "turn_degrees" in r:
+                return f"Strike {r['strike']} | turn {r['turn_degrees']:.0f} deg | tick {tick}"
             return (f"Strike {r['strike']} | {r['phase']} | tick {tick}" if r else f"{label(name)} | tick {tick}")
         selected=[(frames[i],frame_label(i)) for i in indices]
         sheet(selected,3,out/(name+".jpg"),title+" | "+label(name),subtitle,384)
         # Two different moments per technique, rather than only its first clip frame.
         contact=[i for i in active if records[int(frames[i].stem)]["phase"]=="contact"]
-        overview_pool=contact or sample_pool
+        overview_pool=turns or contact or sample_pool
         for i in sorted({overview_pool[len(overview_pool)//3],overview_pool[2*len(overview_pool)//3]}):
             r=records.get(int(frames[i].stem))
             overview.append((frames[i],f"{label(name)} | S{r['strike']} {r['phase']}" if r else frame_label(i)))
-        manifest.append({"sequence":name,"captured_frames":len(frames),"sample_rate_game_fps":10,
+        manifest.append({"sequence":name,"captured_frames":len(frames),"sample_rate_game_fps":20 if name.startswith("skill-") else 10,
                          "contact_sheet":"contact-sheets/"+name+".jpg","video":"videos/"+name+".mp4",
                          "sample_ticks":[int(frames[i].stem) for i in indices],
                          "active_phase_samples":len(active),
                          "contact_phase_samples":len(contact),
+                         "turn_phase_samples":len(turns),
                          "post_render_skill_frames":name.startswith("skill-")})
     sheet(overview,2,out/"overview.jpg",title+" | Motion overview",subtitle)
     (out/"manifest.json").write_text(json.dumps({"build":build,"source":"Minecraft client framebuffer",

@@ -82,14 +82,14 @@ public final class EpicFightClientProbe {
     private static final java.util.Set<String> sampledStances=new java.util.HashSet<>();
     private EpicFightClientProbe(){}
 
-    /** Capture once per newly rendered frame, at most once per two game
-     * ticks. Never copy a previous framebuffer from a tick callback. */
+    /** Capture once per newly rendered frame, at most once per game
+     * tick. Short moves need enough samples even with software rendering. */
     @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
         if(!ENABLED||stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
         var c=Minecraft.getInstance();
         if(c.player==null||c.level==null||c.screen!=null)return;
         if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
-        if(ticks-motionTick<2)return;
+        if(ticks-motionTick<1)return;
         motionTick=ticks;
         Skill skill=PORTED[skillIndex];
         String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
@@ -262,7 +262,12 @@ public final class EpicFightClientProbe {
                 c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=32;ticks=0;
             }
             case 32->{
-                if(ticks<12)return;
+                if(ticks==1){
+                    Access.warmSwordClips();
+                    if(c.getWindow().getWidth()>854||c.getWindow().getHeight()>480)
+                        GLFW.glfwSetWindowSize(c.getWindow().getWindow(),854,480);
+                }
+                if(ticks<40)return;
                 // Actual rejected keyboard input must appear in the local action trace.
                 press(c,GLFW.GLFW_KEY_X);stage=33;ticks=0;
             }
@@ -763,6 +768,16 @@ public final class EpicFightClientProbe {
 
     /** Separate optional API linkage, loaded only by the explicitly enabled probe. */
     private static final class Access {
+        static void warmSwordClips(){
+            int count=0;
+            for(var skill:PORTED)for(int strike=0;strike<skill.move.hits;strike++){
+                var clip=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get();
+                require(clip.getAnimationClip()!=null&&clip.authored(),"Preload authored clip "+skill+" strike "+strike);
+                count++;
+            }
+            require(count==34,"All 34 strike clips preloaded");
+            LOG.info("SAO_EF_CLIP_PRELOAD_OK count={}",count);
+        }
         static boolean mode(Minecraft c){
             var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
             return p!=null&&p.isEpicFightMode();
@@ -828,6 +843,10 @@ public final class EpicFightClientProbe {
                 j.addProperty("tick",tick);j.addProperty("strike",strike+1);j.addProperty("phase",segment);
                 j.addProperty("elapsed",elapsed);j.addProperty("contact_start",phase.preDelay);j.addProperty("contact_end",phase.contact);
                 j.addProperty("render_sample",true);
+                if(!link&&dev.anjo7778.sao.simulation.SaoSwordTurn.turning(skill,strike,elapsed)){
+                    j.addProperty("turn_degrees",dev.anjo7778.sao.simulation.SaoSwordTurn.degrees(skill,strike,elapsed));
+                    j.addProperty("root_rotation",patch.getAnimator().getPose(partial).orElseEmpty("Root").rotation().toString());
+                }
                 var snapshot=CombatNetwork.snapshot();
                 if(snapshot!=null)j.addProperty("landed_hits",snapshot.landedHits());
                 try{

@@ -197,3 +197,7 @@ Preserve verified v0.2.74 blade contact paths while authoring continuous prepara
 
 ## v0.2.76 candidate
 Add bounded footwork accents and free-arm balance to the authored sword animations, preserving the actual weapon transform and existing combat rules. Sonic Leap keeps its verified dash legs. Full-body spins, terrain-aware foot placement and visual review remain. Full acceptance pending; no Studio update required.
+
+
+## v0.2.77 candidate
+Full-model turn offsets between selected combination strikes, with no added rotation in the actual contact window. Fair local recording quota and skill-length-aware PNG clips preserve Studio compatibility. Build 450 is the prior fully verified release; this candidate still requires full acceptance.

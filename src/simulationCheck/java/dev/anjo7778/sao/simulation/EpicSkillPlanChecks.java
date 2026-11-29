@@ -94,6 +94,34 @@ public final class EpicSkillPlanChecks {
             }
         }
         require(steps==33,"All non-rush strikes have stance accents");
+        int turns=0;
+        for(var skill:SwordActions.Skill.values()){
+            int after=SaoSwordTurn.after(skill);
+            if(after>=0){
+                turns++;
+                var first=SaoSwordPath.get(skill,after);var next=SaoSwordPath.get(skill,after+1);
+                require(SaoSwordTurn.progress(skill,after,first.contact())==0,"Spin starts strictly after contact");
+                require(SaoSwordTurn.progress(skill,after+1,next.pre())==1,"Spin finishes before next contact");
+                float a=SaoSwordTurn.progress(skill,after,first.duration()),b=SaoSwordTurn.progress(skill,after+1,0);
+                require(a==b&&a>0&&a<1,"Root turn remains continuous at link boundary");
+                float previous=0;
+                for(int strike=after;strike<=after+1;strike++){
+                    var path=SaoSwordPath.get(skill,strike);
+                    for(int i=0;i<=100;i++){
+                        float t=path.duration()*i/100;
+                        float p=SaoSwordTurn.progress(skill,strike,t);
+                        require(p>=previous-.00001f&&p>=0&&p<=1,"Bounded continuous turn");
+                        if(t>=path.pre()&&t<=path.contact())
+                            require(!SaoSwordTurn.turning(skill,strike,t),"No turning during damage window");
+                        previous=p;
+                    }
+                }
+                require(previous==1&&Math.abs(SaoSwordTurn.degrees(skill,after+1,next.duration()))==360,"One full authored revolution");
+            }
+            for(int strike=0;strike<skill.move.hits;strike++)if(!SaoSwordTurn.participates(skill,strike))
+                require(!SaoSwordTurn.turning(skill,strike,.2f),"Other strikes retain original root");
+        }
+        require(turns==3,"Three specific inter-strike turns");
         for(var skill:new SwordActions.Skill[]{HORIZONTAL,SLANT,VERTICAL,SONIC_LEAP}){
             var plan=EpicSkillPlan.get(skill);
             var path=SaoSwordPath.get(skill,0);

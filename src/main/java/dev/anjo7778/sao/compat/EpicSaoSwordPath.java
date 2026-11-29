@@ -2,6 +2,7 @@ package dev.anjo7778.sao.compat;
 
 import dev.anjo7778.sao.simulation.SaoSwordPath;
 import dev.anjo7778.sao.simulation.SaoSwordStance;
+import dev.anjo7778.sao.simulation.SaoSwordTurn;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Matrix3f;
@@ -20,8 +21,8 @@ import java.util.Map;
 /** Two-bone arm solve against the installed biped skeleton. The authored
  * weapon trajectory is baked into the actual animation used by rendering
  * AND Epic Fight's weapon collider. No detached visual blade or fake damage.
- * Preserve the base root and support-leg path, adding bounded stepping
- * and free-arm counterbalance without changing any weapon-joint transform. */
+ * Preserve blade contact and physical movement; add bounded stepping,
+ * free-arm counterbalance and model-root turns outside contact. */
 final class EpicSaoSwordPath {
     private EpicSaoSwordPath(){}
     private static final String ARM="Arm_R",HAND="Hand_R",TOOL="Tool_R";
@@ -38,8 +39,12 @@ final class EpicSaoSwordPath {
         int count=(int)Math.ceil(path.duration()*60);
         for(int i=0;i<=count;i++)times.add(path.duration()*i/count);
         times.add(path.pre());times.add(path.contact());times.add((path.pre()+path.contact())*.5f);
+        if(SaoSwordTurn.participates(skill,strike)){
+            if(strike==SaoSwordTurn.after(skill))times.add(SaoSwordTurn.begin(path));
+            else times.add(SaoSwordTurn.end(path));
+        }
         float baseDuration=source.getClipTime();
-        int stanceSamples=0,counterSamples=0;
+        int stanceSamples=0,counterSamples=0,turnSamples=0;
         for(float time:times){
             // Keep the lower-body movement from the verified stance/dash;
             // replace the upper-body attack rather than overlaying its old swing.
@@ -64,12 +69,19 @@ final class EpicSaoSwordPath {
             if(stepLeg(rig,baked,stance))stanceSamples++;
             if(counterArm(rig,baked,stance))counterSamples++;
             sameMatrix(bladeBefore,matrix(rig,baked,TOOL),"stance altered weapon joint");
+            if(SaoSwordTurn.turning(skill,strike,time)){
+                if(time>=path.pre()&&time<=path.contact())throw new IllegalStateException("Turn overlaps weapon contact");
+                turnRoot(rig,baked,SaoSwordTurn.degrees(skill,strike,time));
+                turnSamples++;
+            }else sameMatrix(bladeBefore,matrix(rig,baked,TOOL),"turn changed verified contact or neutral pose");
             for(var e:tracks.entrySet())
                 e.getValue().add(new Keyframe(time,baked.orElseEmpty(e.getKey())));
         }
         if(counterSamples<2||skill!=dev.anjo7778.sao.simulation.SwordActions.Skill.SONIC_LEAP&&stanceSamples<2)
             throw new IllegalStateException("Insufficient authored stance samples "+skill+" strike "+strike);
-        com.mojang.logging.LogUtils.getLogger().debug("SAO_AUTHORED_STANCE {} strike={} stepFrames={} counterFrames={}",skill,strike+1,stanceSamples,counterSamples);
+        if(SaoSwordTurn.participates(skill,strike)&&turnSamples<3)
+            throw new IllegalStateException("Missing full-body turn samples "+skill+" strike "+strike);
+        com.mojang.logging.LogUtils.getLogger().debug("SAO_AUTHORED_STANCE {} strike={} stepFrames={} counterFrames={} turnFrames={}",skill,strike+1,stanceSamples,counterSamples,turnSamples);
         var out=new AnimationClip();
         for(var e:tracks.entrySet())out.addJointTransform(e.getKey(),new TransformSheet(e.getValue()));
         out.setClipTime(path.duration());out.bakeKeyframes();
@@ -188,6 +200,35 @@ final class EpicSaoSwordPath {
             throw new IllegalStateException(label+" (translation)");
         for(var axis:java.util.List.of(new Vector3f(1,0,0),new Vector3f(0,1,0),new Vector3f(0,0,1)))
             if(direction(a,axis).distance(direction(b,axis))>.0001f)throw new IllegalStateException(label+" (rotation)");
+    }
+    /** Rotate the entire rig around its existing pelvis/root position.
+     * The rotation is baked into the same animation used by the renderer
+     * and real collider, not an independent render-only sword or hit.
+     * The normal damage interval has no additional root rotation. */
+    private static void turnRoot(Armature rig,Pose pose,float degrees){
+        var before=new OpenMatrix4f(matrix(rig,pose,"Root"));
+        var weapon=new OpenMatrix4f(matrix(rig,pose,TOOL));
+        var pivot=vec(before.toTranslationVector());
+        var worldTurn=new Quaternionf().rotationY((float)Math.toRadians(degrees));
+        var basis=physicalRotation(before);
+        var delta=new Quaternionf(basis).conjugate().mul(worldTurn).mul(basis);
+        var old=pose.orElseEmpty("Root").copy();
+        old.rotation().set(delta.conjugate().mul(old.rotation()).normalize());
+        pose.putJointData("Root",old);
+        var rootAfter=matrix(rig,pose,"Root");
+        var weaponAfter=matrix(rig,pose,TOOL);
+        if(vec(rootAfter.toTranslationVector()).distance(pivot)>.0001f)
+            throw new IllegalStateException("Authored turn moved the root pivot");
+        var expected=worldTurn.transform(vec(weapon.toTranslationVector()).sub(pivot)).add(pivot);
+        if(expected.distance(vec(weaponAfter.toTranslationVector()))>.002f)
+            throw new IllegalStateException("Authored turn detached the weapon");
+        for(var axis:java.util.List.of(new Vector3f(1,0,0),new Vector3f(0,1,0),new Vector3f(0,0,1))){
+            var rootDirection=worldTurn.transform(direction(before,axis));
+            var bladeDirection=worldTurn.transform(direction(weapon,axis));
+            if(rootDirection.distance(direction(rootAfter,axis))>.001f
+                ||bladeDirection.distance(direction(weaponAfter,axis))>.001f)
+                throw new IllegalStateException("Authored turn did not rotate the full rig");
+        }
     }
     /** Preserve an existing animated bone's local translation and scale,
      * and rotate its actual world-space direction toward the desired aim. */

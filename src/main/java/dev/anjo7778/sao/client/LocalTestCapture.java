@@ -5,6 +5,7 @@ import dev.anjo7778.sao.diagnostics.LocalActionTrace;
 import dev.anjo7778.sao.network.CombatNetwork;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.simulation.PostRenderCaptureWindow;
+import dev.anjo7778.sao.simulation.LocalCaptureBudget;
 import dev.anjo7778.sao.compat.CombatBackend;
 import java.util.HashMap;
 import java.util.Map;
@@ -37,8 +38,8 @@ import java.util.regex.Pattern;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class LocalTestCapture {
     private static final Pattern ID=Pattern.compile("[a-f0-9]{32}");
-    private static final int MAX_CLIPS=12;
-    private static final long MAX_BYTES=64L*1024*1024;
+    private static final int MAX_CLIPS=LocalCaptureBudget.MAX_CLIPS;
+    private static final long MAX_BYTES=LocalCaptureBudget.MAX_BYTES;
     private static final KeyMapping CAPTURE=new KeyMapping("key.sao.test_capture",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_F9,"key.categories.sao");
     private static boolean checked,clips,failed;
     private static String session;
@@ -47,7 +48,8 @@ public final class LocalTestCapture {
     private static FileLock lock;
     private static int serial;
     private static PostRenderCaptureWindow window;
-    private static long bytes,menuId;
+    private static long bytes,menuId,clipBytes,clipBudget,clipAction;
+    private static int clipWidth,clipHeight,requestedFrames;
     private static boolean menuVisible,menuGesture;
     private static final Map<Long,Set<Integer>> observed=new HashMap<>();
     private LocalTestCapture(){}
@@ -123,7 +125,7 @@ public final class LocalTestCapture {
         boolean combat=kind.equals("skill")||kind.equals("cycle")||kind.equals("select")||kind.equals("guard")||kind.equals("dodge");
         long id=LocalActionTrace.begin(kind,binding,combat?selected:null,combat&&snap!=null?snap.stamina():-1,combat&&snap!=null?snap.skillCooldown():-1);
         if(kind.equals("skill")||kind.equals("menu")||kind.equals("guard")||kind.equals("dodge")||kind.equals("manual"))
-            trigger(kind,id);
+            trigger(kind,id,selected);
         return id;
     }
     public static long action(String kind,String binding){return action(kind,binding,null);}
@@ -138,21 +140,25 @@ public final class LocalTestCapture {
     public static void gestureRendered(){
         if(menuId>0&&!menuGesture){menuGesture=true;LocalActionTrace.note(menuId,"visual","menu_gesture_rendered");}
     }
-    private static void trigger(String kind,long id){
+    private static void trigger(String kind,long id,Skill selected){
         var c=Minecraft.getInstance();
         if(!checked||failed||!clips||directory==null||c.player==null||c.getSingleplayerServer()==null)return;
         if(!Set.of("menu","skill","manual","guard","dodge").contains(kind))return;
-        int requested=kind.equals("menu")?10:PostRenderCaptureWindow.MAX_FRAMES;
+        int requested=LocalCaptureBudget.frames(kind,selected);
         if(bytes>=MAX_BYTES||!capturing()&&serial>=MAX_CLIPS){
             LocalActionTrace.note(id,"capture","quota_reached");return;
         }
         if(capturing()){
             window.extend(requested);
+            requestedFrames=Math.min(PostRenderCaptureWindow.MAX_FRAMES,Math.max(requestedFrames,window.frames()+requested));
+            clipAction=id;
             LocalActionTrace.clip(id,clip.getFileName().toString());return;
         }
         try{
             clip=safe(directory,directory.resolve(String.format(java.util.Locale.ROOT,"clip-%02d-%s",serial+1,kind)));
             Files.createDirectory(clip);
+            clipBudget=LocalCaptureBudget.share(bytes,serial);clipBytes=0;
+            clipWidth=clipHeight=0;clipAction=id;requestedFrames=requested;
             serial++;window=new PostRenderCaptureWindow(requested);
             LocalActionTrace.clip(id,clip.getFileName().toString());
         }catch(Exception e){failed=true;LogUtils.getLogger().warn("Could not start local test clip",e);}
@@ -194,7 +200,8 @@ public final class LocalTestCapture {
     private static void finishClip(){
         if(window==null)return;
         window.close();
-        LogUtils.getLogger().info("SAO_LOCAL_CAPTURE_CLIP {} frames={} source=post_render",clip.getFileName(),window.frames());
+        LogUtils.getLogger().info("SAO_LOCAL_CAPTURE_CLIP {} frames={} source=post_render width={} bytes={} budget={}",
+            clip.getFileName(),window.frames(),clipWidth,clipBytes,clipBudget);
         window=null;
     }
     /** Only a newly completed Minecraft frame may be recorded. Keep the same
@@ -205,19 +212,43 @@ public final class LocalTestCapture {
         if(!safeView(c)){finishClip();return;}
         if(!window.ready())return;
         try(var original=Screenshot.takeScreenshot(c.getMainRenderTarget())){
-            int w=Math.min(960,original.getWidth());
-            int h=Math.max(1,Math.round(original.getHeight()*(w/(float)original.getWidth())));
             Path path=safe(directory,clip.resolve(String.format(java.util.Locale.ROOT,"frame-%03d.png",window.frames())));
-            if(w<original.getWidth()){
-                try(var image=new NativeImage(w,h,true)){
-                    original.resizeSubRectTo(0,0,original.getWidth(),original.getHeight(),image);
-                    image.writeToFile(path);
+            long length;
+            if(clipWidth==0){
+                // Pick the highest feasible resolution using the actual
+                // first PNG size. Keep every later frame at that resolution.
+                int w=Math.min(960,original.getWidth());
+                long target=LocalCaptureBudget.firstFrameTarget(clipBudget,requestedFrames);
+                for(;;){
+                    int h=Math.max(1,Math.round(original.getHeight()*(w/(float)original.getWidth())));
+                    length=writeFrame(original,path,w,h);
+                    int smaller=LocalCaptureBudget.smaller(w);
+                    if(length<=target||smaller==w){clipWidth=w;clipHeight=h;break;}
+                    w=smaller;
                 }
-            }else original.writeToFile(path);
-            long length=Files.size(path);
-            if(length>8*1024*1024||bytes+length>MAX_BYTES){Files.deleteIfExists(path);finishClip();return;}
-            bytes+=length;window.captured();
+            }else{
+                double aspect=original.getWidth()/(double)original.getHeight();
+                if(Math.abs(aspect/(clipWidth/(double)clipHeight)-1)>.03){
+                    LocalActionTrace.note(clipAction,"capture","window_aspect_changed");finishClip();return;
+                }
+                length=writeFrame(original,path,clipWidth,clipHeight);
+            }
+            if(length>8*1024*1024||bytes+length>MAX_BYTES||clipBytes+length>clipBudget){
+                Files.deleteIfExists(path);
+                LocalActionTrace.note(clipAction,"capture","clip_budget_reached");
+                finishClip();return;
+            }
+            bytes+=length;clipBytes+=length;window.captured();
             if(!window.active())finishClip();
         }catch(Exception ex){finishClip();failed=true;LogUtils.getLogger().warn("Local test capture failed",ex);}
+    }
+    private static long writeFrame(NativeImage original,Path path,int w,int h)throws java.io.IOException{
+        if(w!=original.getWidth()||h!=original.getHeight()){
+            try(var image=new NativeImage(w,h,true)){
+                original.resizeSubRectTo(0,0,original.getWidth(),original.getHeight(),image);
+                image.writeToFile(path);
+            }
+        }else original.writeToFile(path);
+        return Files.size(path);
     }
 }

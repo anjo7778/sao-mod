@@ -22,6 +22,7 @@ while ((SECONDS<deadline)); do
     if grep -q 'SAO_EF_PROBE_PASS' "$log"; then
         for mark in PARKOUR_STACK_OK HD_SKIN_OK SKIN_RELIEF_OK APPEARANCE_OK OWNER_OK WALK_OK RUN_OK ATTACK_OK SKILL_HORIZONTAL_OK CHOREOGRAPHY_HORIZONTAL_OK STANCE_HORIZONTAL_OK SKILL_SLANT_OK CHOREOGRAPHY_SLANT_OK STANCE_SLANT_OK SKILL_VERTICAL_OK CHOREOGRAPHY_VERTICAL_OK STANCE_VERTICAL_OK SKILL_SONIC_LEAP_OK CHOREOGRAPHY_SONIC_LEAP_OK STANCE_SONIC_LEAP_OK LEAP_BLOCKED_OK SKILL_PROGRESSION_OK SKILL_HORIZONTAL_SQUARE_OK CHOREOGRAPHY_HORIZONTAL_SQUARE_OK STANCE_HORIZONTAL_SQUARE_OK SKILL_VERTICAL_SQUARE_OK CHOREOGRAPHY_VERTICAL_SQUARE_OK STANCE_VERTICAL_SQUARE_OK SKILL_TWIN_FANG_OK CHOREOGRAPHY_TWIN_FANG_OK STANCE_TWIN_FANG_OK SKILL_CROSS_SLASH_OK CHOREOGRAPHY_CROSS_SLASH_OK STANCE_CROSS_SLASH_OK SKILL_TEMPEST_OK CHOREOGRAPHY_TEMPEST_OK STANCE_TEMPEST_OK SKILL_RISING_ARC_OK CHOREOGRAPHY_RISING_ARC_OK STANCE_RISING_ARC_OK SKILL_STARFALL_OK CHOREOGRAPHY_STARFALL_OK STANCE_STARFALL_OK SKILL_ECLIPSE_OK CHOREOGRAPHY_ECLIPSE_OK STANCE_ECLIPSE_OK CHAIN_INTERRUPT_OK WEAPON_DAGGER_OK WEAPON_LONGSWORD_OK WEAPON_GREATSWORD_OK WEAPON_SPEAR_OK MENU_OK MENU_GESTURE_OK MODE_TOGGLE_OK DEVELOPER_TEST_OK CREATIVE_NO_TARGET_OK PHYSICAL_X_OK; do grep -q "SAO_EF_$mark" "$log"; done
         grep -q 'SAO_EF_HD_SKIN_OK resolution=1024' "$log"
+        grep -q 'SAO_EF_CLIP_PRELOAD_OK count=34' "$log"
         grep 'SAO_EF_' "$log"
         grep -q 'SAO_LOCAL_CAPTURE_CLIP .*source=post_render' "$log"
         # Captured Minecraft frame sequences, not generated/synthetic artwork.
@@ -32,7 +33,9 @@ while ((SECONDS<deadline)); do
             mapfile -t frames < <(find "$dir" -maxdepth 1 -name '*.png' -type f | sort)
             n=${#frames[@]}
             test "$n" -ge 3
-            ffmpeg -hide_banner -loglevel error -y -framerate 10 -pattern_type glob -i "$dir/*.png" \
+            fps=10
+            [[ "$name" != skill-* ]] || fps=20
+            ffmpeg -hide_banner -loglevel error -y -framerate "$fps" -pattern_type glob -i "$dir/*.png" \
                 -vf 'scale=960:-2' -c:v libx264 -threads 2 -pix_fmt yuv420p -crf 22 -movflags +faststart "$out/videos/$name.mp4"
             test -s "$out/videos/$name.mp4"
             cp "${frames[0]}" "$out/motion-stills/$name-start.png"
@@ -62,10 +65,20 @@ assert 1<=len(clips)<=12
 frames=[p for c in clips for p in c.glob("frame-*.png")]
 assert len(frames)>=3 and len(frames)<=480
 assert sum(p.stat().st_size for p in frames)<=64*1024*1024
-for p in frames:
-    with Image.open(p) as im:
-        assert im.format=="PNG" and 0<im.width<=960 and im.height>0
-        im.verify()
+assert sum(any(c.glob("frame-*.png")) for c in clips)>=8,"Capture budget should retain more actions"
+used=0
+for i,c in enumerate(clips):
+    group=sorted(c.glob("frame-*.png"))
+    clip_bytes=sum(p.stat().st_size for p in group)
+    assert clip_bytes<=(64*1024*1024-used)//(12-i),"Fair clip allocation"
+    used+=clip_bytes
+    size=None
+    for p in group:
+        with Image.open(p) as im:
+            assert im.format=="PNG" and 0<im.width<=960 and im.height>0
+            assert size is None or size==im.size,"Fixed dimensions within a clip"
+            size=im.size
+            im.verify()
 print("SAO_LOCAL_CAPTURE_OK",len(clips),len(frames))
 trace=folder/"actions.jsonl"
 assert trace.is_file() and 0<trace.stat().st_size<=2*1024*1024
