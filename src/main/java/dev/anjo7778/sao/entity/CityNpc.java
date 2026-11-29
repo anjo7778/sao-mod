@@ -227,10 +227,12 @@ public final class CityNpc extends PathfinderMob {
         setDropChance(EquipmentSlot.MAINHAND,0);
         refreshOwnedArmor();
     }
-    private void refreshOwnedArmor(){
+    public void refreshOwnedArmor(){
         if(level() instanceof ServerLevel server&&boundAdventurer()&&plan!=null){
             var pop=NpcPopulationData.get(server.getServer());
             boolean wear=plan.activity()==Activity.TRAIN||plan.activity()==Activity.EXPLORE||plan.activity()==Activity.RETURN||plan.activity()==Activity.PREPARE;
+            var shield=wear?pop.shield(profile):ItemStack.EMPTY;
+            setItemSlot(EquipmentSlot.OFFHAND,shield);setDropChance(EquipmentSlot.OFFHAND,0);
             for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
                 setItemSlot(slot,wear?pop.armor(getUUID(),slot):ItemStack.EMPTY);
                 setDropChance(slot,0);
