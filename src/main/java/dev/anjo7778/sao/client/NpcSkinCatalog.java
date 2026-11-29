@@ -17,22 +17,23 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool,Map<String,ResourceLocation> roles,Map<String,ResourceLocation> slim,Map<Integer,ResourceLocation> shared){}
-    private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),Map.of(),Map.of());
+    private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool,Map<String,ResourceLocation> slim,NavigableMap<Integer,ResourceLocation> shared){}
+    private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),Collections.emptyNavigableMap());
     private static volatile long generation;
     static long generation(){return generation;}
     private static final long MAX_CATALOG_RGBA=128L*1024*1024;
     private NpcSkinCatalog(){}
     @SubscribeEvent public static void register(RegisterClientReloadListenersEvent event){
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
-            var exact=new HashMap<UUID,ResourceLocation>();var pool=new HashMap<Integer,ResourceLocation>();var roles=new HashMap<String,ResourceLocation>();var slim=new HashMap<String,ResourceLocation>();var shared=new HashMap<Integer,ResourceLocation>();
+            var exact=new HashMap<UUID,ResourceLocation>();var pool=new HashMap<Integer,ResourceLocation>();var slim=new HashMap<String,ResourceLocation>();var shared=new TreeMap<Integer,ResourceLocation>();
             var entries=resources.listResources("textures/npc",id->id.getNamespace().equals("sao")&&id.getPath().endsWith(".png"));
             int inspected=0;long acceptedBytes=0;
             for(var e:new TreeMap<ResourceLocation,net.minecraft.server.packs.resources.Resource>(entries).entrySet()){
                 String key=e.getKey().getPath().substring("textures/npc/".length(),e.getKey().getPath().length()-4);
                 boolean narrow=key.startsWith("slim/");
                 if(narrow)key=key.substring(5);
-                if(!key.matches("shared/[0-9]{4}")&&!key.matches("variants/(masculine|feminine)/(resident|innkeeper|merchant|guild_clerk|blacksmith|healer|quest_clerk|adventurer)/(0[0-9]|1[0-5])")&&!key.matches("roles/(resident|innkeeper|merchant|guild_clerk|blacksmith|healer|quest_clerk|adventurer)/(0[0-9]|1[0-5])")&&!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
+                if(!key.matches("shared/[0-9]{4}")&&!key.matches("pool/(0[0-9]|[12][0-9]|3[01])")&&!key.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))continue;
+                if(key.startsWith("shared/")&&Integer.parseInt(key.substring(7))>=2048)continue;
                 if(++inspected>4096)break;
                 try(var in=e.getValue().open()){
                     byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);int size=SkinPngRules.npcDimension(bytes);
@@ -47,22 +48,21 @@ public final class NpcSkinCatalog {
                         if(face&&torso){acceptedBytes+=cost;if(key.startsWith("shared/"))shared.merge(Integer.parseInt(key.substring(7)),e.getKey(),(a,b)->slim(a)?b:a);
                             else if(narrow)slim.put(key,e.getKey());
                             else if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),e.getKey());
-                            else if(key.startsWith("roles/")||key.startsWith("variants/"))roles.put(key,e.getKey());
                             else exact.put(UUID.fromString(key),e.getKey());}
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
             }
-            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(roles),Map.copyOf(slim),Map.copyOf(shared));generation++;
+            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(slim),Collections.unmodifiableNavigableMap(new TreeMap<>(shared)));generation++;
         });
     }
     static boolean slim(ResourceLocation texture){return texture!=null&&texture.getPath().startsWith("textures/npc/slim/");}
     static ResourceLocation skin(UUID id){
         var current=valid;var exact=current.exact().get(id);if(exact!=null)return exact;
         var slimExact=current.slim().get(id.toString());if(slimExact!=null)return slimExact;
-        int sharedSlot=NpcAvatarDefaults.sharedSkinSlot(id);
-        var sharedSkin=current.shared().get(sharedSlot);if(sharedSkin!=null)return sharedSkin;
+        var sharedKey=NpcAvatarDefaults.availableSharedSlot(id,current.shared().navigableKeySet());
+        if(sharedKey!=null)return current.shared().get(sharedKey);
         int slot=NpcAvatarDefaults.skinSlot(id);
-        // Preserve existing generic assignments when a pack adds role assets.
+        // Legacy generic pool is used when no shared library is installed.
         var generic=current.pool().get(slot);if(generic!=null)return generic;
         var slimGeneric=current.slim().get(String.format(Locale.ROOT,"pool/%02d",slot));if(slimGeneric!=null)return slimGeneric;
         return null;
