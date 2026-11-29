@@ -317,7 +317,19 @@ public final class EpicFightClientProbe {
                     });
                     ticks=0;return;
                 }
-                press(c,GLFW.GLFW_KEY_X);
+                if(PORTED[skillIndex]==Skill.HORIZONTAL){
+                    // Real keyboard callback path, with F10 held during number press.
+                    // The existing stage 9 assertions still require a paid clip and actual damage.
+                    long window=c.getWindow().getWindow();int hotbar=c.player.getInventory().selected;
+                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_PRESS,0);
+                    require(SkillWheelControls.held(),"F10 sniper modifier owns input");
+                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_PRESS,0);
+                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_REPEAT,0);
+                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_RELEASE,0);
+                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_RELEASE,0);
+                    require(!SkillWheelControls.held()&&c.player.getInventory().selected==hotbar,"Chord releases ownership without switching hotbar");
+                    LOG.info("SAO_EF_F10_CHORD_OK");
+                }else press(c,GLFW.GLFW_KEY_X);
                 stage=9;ticks=0;
             }
             case 9->{

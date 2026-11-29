@@ -560,3 +560,12 @@ tasks.register('verifySkillWheelGesture', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.SkillWheelGestureChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifySkillWheelGesture') }
+
+
+tasks.register('verifySkillFavorites', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.SkillFavoritesChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifySkillFavorites') }

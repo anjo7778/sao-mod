@@ -7,6 +7,7 @@ public final class SkillWheelGesture {
     private boolean held,chord;
     private int age,selected=NONE,numberMask;
     public boolean held(){return held;}
+    public boolean capturingPointer(){return held&&!chord;}
     public boolean visible(){return held&&!chord&&age>=REVEAL_TICKS;}
     public int selected(){return selected;}
     public void press(){

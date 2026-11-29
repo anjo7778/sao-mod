@@ -15,7 +15,8 @@
     "EpicAvatarGeometryMixin",
     "EpicMenuGestureMixin",
     "EpicFirstPersonGestureMixin",
-    "EarlySkillKeyMixin"
+    "EarlySkillKeyMixin",
+    "SkillWheelMouseMixin"
   ],
   "injectors": {
     "defaultRequire": 1

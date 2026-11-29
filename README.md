@@ -215,3 +215,6 @@ The F8 wardrobe now previews 3D choices until Apply 3D; Cancel discards those ch
 
 
 For the candidate first-entry flow, select **Aincrad Adventure (Character Creation)** as the world preset when creating a new survival world. Existing Aincrad worlds do not automatically enter onboarding or receive a starter kit. After appearance and identity confirmation, Link Start requests one real server-validated kit. Reopen F8 / Identity to resume if dismissed. First-entry runtime/visual/restart acceptance remains pending.
+
+
+The Stage 1B skill wheel candidate defaults to **F10** (the G502 sniper button assignment). B opens sword favorites; hold F10, flick and release, or hold F10 and press 1–8. X remains legacy while the new workflow is tested. Rebind the modifier in Controls; duplicate bindings are refused. Actual client and visual acceptance remain pending.

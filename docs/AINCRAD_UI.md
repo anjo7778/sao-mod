@@ -104,3 +104,6 @@ The player's mouse sniper button is the preferred remappable modifier for the wh
 
 
 Shared input implementation note: the first direct-cast foundation uses a single validated server action (7), not a selection packet followed by X. The pure eight-sector gesture controller supports neutral cancel, delayed reveal, number-key repeat rejection and chord priority. Physical bindings, visual wheel, persisted favorites, camera restoration and guard/parry arbitration remain separate implementation and acceptance tasks. Link Start is currently a first-entry transition after character creation and confirmed starter equipment, not a recurring mandatory login animation.
+
+
+The confirmed G502 sniper assignment is F10, so the default Skill Wheel / Direct Cast Modifier is F10, not an assumed mouse-button index. Rebind through Minecraft Controls if necessary. The first candidate uses B for sword favorites and hold/flick/release or F10+1–8, with X and optional legacy cycle retained. The G HUB assignment must deliver key-down while held and key-up on release. Initial wheel is sword-family only; full per-family presets, all cooldowns and chain buffering remain later work. Do not mark the physical input or radial animation visually accepted from compilation.
