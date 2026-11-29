@@ -50,7 +50,8 @@ public final class HdAvatarSkins {
     public static PlayerSkin override(AbstractClientPlayer entity,PlayerSkin original){
         var c=Minecraft.getInstance();
         if(entity!=c.player||!allowed(c)||texture==null)return original;
-        return new PlayerSkin(texture(),null,original.capeTexture(),original.elytraTexture(),model,false);
+        var visible=texture();StudioTextures.noteSkinRead(visible);
+        return new PlayerSkin(visible,null,original.capeTexture(),original.elytraTexture(),model,false);
     }
     /** Called on client ticks, not in render. Reload only on world/profile change. */
     public static void sync(Minecraft c){

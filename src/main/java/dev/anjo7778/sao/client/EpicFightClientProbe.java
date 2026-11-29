@@ -174,10 +174,19 @@ public final class EpicFightClientProbe {
                         capture(c,"avatar-creator-rotated");
                         for(var child:screen.children())if(child instanceof net.minecraft.client.gui.components.Button b&&b.getMessage().getString().equals("Face")){b.onPress();break;}
                         screen.mouseClicked(screen.previewCenterX(),screen.previewCenterY(),1);
+                        screen.previewBlink(StudioTextures.Preview.OPEN);
                         return;
                     }
-                    if(avatarUiAge==17){capture(c,"avatar-studio-face-open");StudioTextures.testBlink();StudioTextures.sync(c);return;}
-                    if(avatarUiAge<22)return;
+                    if(avatarUiAge==17){
+                        require(StudioTextures.previewReads(StudioTextures.Preview.OPEN)>0,"Portrait renderer requested original eye texture");
+                        capture(c,"avatar-studio-face-open");screen.previewBlink(StudioTextures.Preview.HALF);return;
+                    }
+                    if(avatarUiAge==22){
+                        require(StudioTextures.previewReads(StudioTextures.Preview.HALF)>0,"Portrait renderer requested half-closed texture");
+                        capture(c,"avatar-studio-face-half");screen.previewBlink(StudioTextures.Preview.CLOSED);return;
+                    }
+                    if(avatarUiAge<27)return;
+                    require(StudioTextures.previewReads(StudioTextures.Preview.CLOSED)>0,"Portrait renderer requested closed eyelid texture");
                     capture(c,"avatar-studio-face-closed");
                     avatarEpicBefore=AvatarGeometry.epicFrames();avatarScaleBefore=AvatarGeometry.scaleFrames();
                     c.setScreen(null);avatarPhase=2;ticks=0;return;

@@ -40,6 +40,7 @@ public final class HdAvatarScreen extends Screen {
     private String status="Choose the appearance of your adventurer.";
     private int tab,age,waitTicks;
     private float angle,zoom=1;
+    private StudioTextures.Preview blinkPreview=StudioTextures.Preview.AUTO;
     private boolean rotating,head,skinDirty,requested,confirmed,waiting,starting,eligible,claimed,leaving;
     private boolean skinStep,skinReady;
     private ProfileNetwork.IdentitySnapshot beforeStart;
@@ -90,7 +91,14 @@ public final class HdAvatarScreen extends Screen {
         if(waiting||skinStep&&n!=2)return;
         tab=n;head=n==2||n==3;zoom=1;angle=0;rebuildWidgets();
     }
-    private void view(boolean face){head=face;zoom=1;rebuildWidgets();}
+    private void view(boolean face){head=face;zoom=1;angle=0;rebuildWidgets();}
+    StudioTextures.Preview blinkPreview(){return blinkPreview;}
+    void previewBlink(StudioTextures.Preview mode){
+        if(waiting)return;
+        blinkPreview=mode;head=true;angle=0;zoom=1;
+        status=mode==StudioTextures.Preview.AUTO?"Automatic blinking":mode==StudioTextures.Preview.OPEN?"Original painted eyes":StudioTextures.canPreviewBlink()?"Held eyelid preview: "+mode.name().toLowerCase(java.util.Locale.ROOT):"Enable blinking and calibrate two eyes first";
+        rebuildWidgets();
+    }
     private int grid(int y,int cols,int count,java.util.function.IntFunction<String> label,
                      java.util.function.IntPredicate selected,java.util.function.IntConsumer action){
         int x=layout.optionLeft(),w=layout.optionWidth(),row=layout.row();
@@ -134,7 +142,13 @@ public final class HdAvatarScreen extends Screen {
                     if(HdAvatarSkins.size()>0)button("Use this imported skin",x,y+2*r+9,w,r,skinReady,()->{
                         skinReady=true;status="Using the displayed HD avatar.";rebuildWidgets();
                     });
-                }else choices(y+2*r+13,3,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                }else{
+                    int next=choices(y+2*r+10,3,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                    // Compact 4-way state selector, only after onboarding's
+                    // explicit skin choice. No timed screenshot race.
+                    grid(next+2,2,4,i->new String[]{"Auto eyes","Open eyes","Half eyes","Closed eyes"}[i],
+                        i->blinkPreview.ordinal()==i,i->previewBlink(StudioTextures.Preview.values()[i]));
+                }
             }
             case 3->{
                 y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
@@ -152,7 +166,7 @@ public final class HdAvatarScreen extends Screen {
                 y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
                     i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
                 button("Reset effects",x,y+5,w/2-2,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
-                button("Test blink",x+w/2,y+5,w-w/2,r,false,()->{StudioTextures.testBlink();status=StudioTextures.status();});
+                button("Eyes / preview",x+w/2,y+5,w-w/2,r,false,()->{selectTab(2);head=true;rebuildWidgets();});
             }
             case 5->{
                 name=new EditBox(font,x,y,w,Math.max(15,r+1),Component.literal("Character name"));
@@ -219,6 +233,7 @@ public final class HdAvatarScreen extends Screen {
                 skinDirty=true;skinReady=true;
                 status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();
             }
+            blinkPreview=StudioTextures.Preview.AUTO;StudioTextures.stopTestBlink();
             rebuildWidgets();
         }catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid appearance":e.getMessage());}
     }
@@ -358,8 +373,8 @@ public final class HdAvatarScreen extends Screen {
                     Math.max(8,Math.min(w*.72f,available*.42f))*zoom;
                 float focal=head?p.getBbHeight()*.83f:p.getBbHeight()*.5f;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,
-                    new Vector3f(0,focal,0),rotation,null,p));
+                AvatarLooks.preview(draft,()->StudioTextures.preview(blinkPreview,()->InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,
+                    new Vector3f(0,focal,0),rotation,null,p)));
             }finally{
                 p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;g.disableScissor();
             }
@@ -383,8 +398,8 @@ public final class HdAvatarScreen extends Screen {
         if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
         if(tab==2){
             int note=skinStep?optionY+4*(r+2)+8:l.bottom()-23;
-            text(g,"PNG / Studio JSON",x,note,w,MUTED);
-            text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);
+            if(skinStep){text(g,"PNG / Studio JSON",x,note,w,MUTED);text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);}
+            else if(blinkPreview!=StudioTextures.Preview.AUTO)text(g,StudioTextures.canPreviewBlink()?"Preview held: "+blinkPreview.name():StudioTextures.status(),x,l.bottom()-12,w,MUTED);
         }
         if(tab==3||tab==4){
             int rows=tab==3?3:2;
@@ -412,6 +427,7 @@ public final class HdAvatarScreen extends Screen {
             else HdAvatarSkins.sync(minecraft);
             skinDirty=false;
         }
+        StudioTextures.stopTestBlink();
         super.removed();
     }
 }

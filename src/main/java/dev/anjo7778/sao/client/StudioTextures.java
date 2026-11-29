@@ -23,12 +23,35 @@ final class StudioTextures {
     private static Grade keyGrade;
     private static long serial;
     private static int force;
+    enum Preview { AUTO,OPEN,HALF,CLOSED }
+    private static Preview preview;
+    private static long previewOpenReads,previewClosedReads,previewHalfReads;
+    static long previewReads(Preview mode){return switch(mode){case OPEN->previewOpenReads;case HALF->previewHalfReads;case CLOSED->previewClosedReads;default->0;};}
     private static String status="Original skin";
     private static final List<ResourceLocation> allocated=new ArrayList<>();
     private StudioTextures(){}
-    static ResourceLocation visible(ResourceLocation original){return original!=null&&original.equals(base)&&selected!=null?selected:original;}
+    static ResourceLocation visible(ResourceLocation original){
+        if(original==null||!original.equals(base))return original;
+        if(preview==Preview.OPEN){return open!=null?open:base;}
+        if(preview==Preview.HALF){return half!=null?half:open!=null?open:base;}
+        if(preview==Preview.CLOSED){return closed!=null?closed:open!=null?open:base;}
+        return selected!=null?selected:original;
+    }
+    // Count actual PlayerSkin requests, not a UI button click or a texture
+    // that was merely prepared but never read by a renderer.
+    static void noteSkinRead(ResourceLocation texture){
+        if(preview==Preview.OPEN&&texture.equals(open!=null?open:base))previewOpenReads++;
+        if(preview==Preview.HALF&&half!=null&&texture.equals(half))previewHalfReads++;
+        if(preview==Preview.CLOSED&&closed!=null&&texture.equals(closed))previewClosedReads++;
+    }
+    static boolean canPreviewBlink(){return closed!=null&&half!=null;}
+    static void preview(Preview mode,Runnable render){
+        Preview prior=preview;preview=mode;
+        try{render.run();}finally{preview=prior;}
+    }
     static String status(){return status;}
     static void testBlink(){force=12;}
+    static void stopTestBlink(){force=0;}
     static void clear(Minecraft c){
         for(var id:allocated)c.getTextureManager().release(id);
         allocated.clear();base=open=half=closed=selected=null;keyEyes=null;keyGrade=null;force=0;status="Original skin";
