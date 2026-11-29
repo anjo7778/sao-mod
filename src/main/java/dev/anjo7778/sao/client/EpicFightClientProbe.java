@@ -436,8 +436,9 @@ public final class EpicFightClientProbe {
                     for(int strike=0;strike<skill.move.hits;strike++)
                         require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
                     if(dev.anjo7778.sao.simulation.SaoSwordMotion.hasNativeClip(skill))
-                        require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill).get().nativeAuthored(),
-                            skill+" actually loaded its independent native asset");
+                        for(int strike=0;strike<skill.move.hits;strike++)
+                            require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().nativeAuthored(),
+                                skill+" actually loaded native strike "+(strike+1));
                     LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
                     require(sampledStances.size()>=3,"Live animated stance and free arm: "+skill);
                     LOG.info("SAO_EF_STANCE_{}_OK poses={}",skill.name(),sampledStances.size());
@@ -448,7 +449,7 @@ public final class EpicFightClientProbe {
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
                     require(other.getHealth()==100,"No collateral damage to bystander");
-                    if(dev.anjo7778.sao.simulation.SaoSwordMotion.hasNativeClip(skill)){
+                    if(dev.anjo7778.sao.simulation.SaoSwordMotion.usesNativeStep(skill)&&skill.move.hits==1){
                         Vec3 moved=p.position().subtract(leapOrigin);
                         double lateral=dev.anjo7778.sao.simulation.SaoSwordMotion.profile(skill,0).lateral();
                         // Fixture faces +Z: actor-right is world -X. Test the
@@ -457,6 +458,18 @@ public final class EpicFightClientProbe {
                             &&moved.z>=.035&&-moved.x*Math.signum(lateral)>=.025&&Math.abs(moved.y)<.12,
                             "Native "+skill+" must really step in its authored direction: "+moved);
                         LOG.info("SAO_EF_{}_REAL_FOOTWORK_OK displacement={}",skill.name(),moved);
+                    }
+                    if(skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE){
+                        Vec3 moved=p.position().subtract(leapOrigin);
+                        double totalBudget=0;
+                        for(int strike=0;strike<skill.move.hits;strike++){
+                            var step=dev.anjo7778.sao.simulation.SaoSwordMotion.profile(skill,strike);
+                            totalBudget+=Math.hypot(step.forward(),step.lateral());
+                        }
+                        require(moved.horizontalDistance()>=.08&&moved.horizontalDistance()<=totalBudget+.10
+                            &&Math.abs(moved.y)<.12,
+                            "Real bounded Square footwork, not a stationary model spin: "+skill+" "+moved);
+                        LOG.info("SAO_EF_{}_REAL_COMBO_FOOTWORK_OK displacement={}",skill.name(),moved);
                     }
                     if(skill==Skill.SONIC_LEAP){
                         Vec3 moved=p.position().subtract(leapOrigin);
