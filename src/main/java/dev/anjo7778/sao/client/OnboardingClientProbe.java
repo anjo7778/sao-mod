@@ -104,13 +104,18 @@ public final class OnboardingClientProbe {
                 if(ticks<15||!(c.screen instanceof HdAvatarScreen screen))return;
                 require(s!=null&&s.onboarding()&&!s.claimed(),"Automatic onboarding in new preset");
                 if(!captured(c,"01-wardrobe"))return;
+                press(screen,"Body");press(screen,"Tall");
+                require(screen.draft().body()==dev.anjo7778.sao.simulation.AvatarAppearance.Body.TALL
+                    &&AvatarLooks.current().body()!=screen.draft().body(),"Direct body choice only changes draft");
+                press(screen,"Hair");press(screen,"Long layers");
+                require(screen.draft().hair()==dev.anjo7778.sao.simulation.AvatarAppearance.Hair.LONG,"Direct hairstyle choice");
                 press(screen,"Continue");next();
             }
             case 1->{
-                if(ticks<12||!(c.screen instanceof CharacterIdentityScreen screen))return;
+                if(ticks<12||!(c.screen instanceof HdAvatarScreen screen))return;
                 if(!identityEdited){
                     for(var child:screen.children())if(child instanceof EditBox edit)edit.setValue(ALIAS);
-                    press(screen,"One-handed sword");press(screen,"Axe");identityEdited=true;return;
+                    press(screen,"Bow");identityEdited=true;return;
                 }
                 if(!captured(c,"02-character-identity"))return;
                 press(screen,"Confirm identity");next();
@@ -127,7 +132,7 @@ public final class OnboardingClientProbe {
                 });next();
             }
             case 3->{
-                if(ticks<12||!(c.screen instanceof CharacterIdentityScreen screen))return;
+                if(ticks<12||!(c.screen instanceof HdAvatarScreen screen))return;
                 press(screen,"Link Start");next();
             }
             case 4->{
@@ -141,7 +146,7 @@ public final class OnboardingClientProbe {
                 });next();
             }
             case 5->{
-                if(ticks<12||!(c.screen instanceof CharacterIdentityScreen screen))return;
+                if(ticks<12||!(c.screen instanceof HdAvatarScreen screen))return;
                 press(screen,"Link Start");next();
             }
             case 6->{

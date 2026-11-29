@@ -39,7 +39,8 @@ public final class HdAvatarControls {
             if(c.screen!=null||c.player==null)continue;
             long id=LocalTestCapture.action("avatar",KEY.getName());
             if(HdAvatarSkins.allowed(c)){
-                c.setScreen(new HdAvatarScreen(null));
+                var s=dev.anjo7778.sao.network.ProfileNetwork.identitySnapshot();
+                c.setScreen(new HdAvatarScreen(null,s!=null&&s.owner().equals(c.player.getUUID())&&s.onboarding()&&!s.claimed()));
                 LocalActionTrace.note(id,"client","avatar_opened");
             }else{
                 LocalTestCapture.rejected(id,"avatar_world_required");

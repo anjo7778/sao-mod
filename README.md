@@ -224,3 +224,6 @@ Camera candidate: open M > Settings > Camera > Configure camera. With Epic Fight
 
 
 The first-entry candidate now includes an original animated Link Start with a skippable/reduced-motion presentation and optional persistent beginner guide (M > Settings > Guide). The guide observes real game actions and never grants items or experience. NPC skin overrides can be supplied via local resource packs; see docs/HD_AVATARS.md for stable filenames and UV limits. New HD relief and revised captures need graphical verification.
+
+
+The RPG character studio candidate replaces F8's previous small wardrobe and separate identity popup with one full-screen creator. First-entry and existing-world customization use the same real 3D preview. PNG changes are staged until explicit confirmation. Only supported cosmetics are offered; editable individual face features are not yet implemented. Actual graphical acceptance is still required.

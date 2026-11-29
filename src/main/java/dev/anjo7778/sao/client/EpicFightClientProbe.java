@@ -134,8 +134,7 @@ public final class EpicFightClientProbe {
                 if(avatarPhase==1){
                     if(!(c.screen instanceof HdAvatarScreen screen))return;
                     if(++avatarUiAge==1){
-                        int margin=Math.max(5,(screen.width-Math.min(screen.width-12,480))/2);
-                        double x=margin+Math.max(48,(screen.width-2*margin)*43/100)/2.0,y=37+Math.max(30,screen.height-82)/2.0;
+                        double x=screen.previewCenterX(),y=screen.previewCenterY();
                         require(screen.mouseClicked(x,y,0)&&screen.mouseDragged(x,y,0,48,0)&&screen.mouseReleased(x,y,0)
                             &&screen.mouseScrolled(x,y,0,1),"Preview rotation and zoom input");
                         var saved=AvatarLooks.current();

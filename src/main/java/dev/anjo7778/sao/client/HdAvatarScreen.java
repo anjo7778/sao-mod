@@ -1,152 +1,278 @@
 package dev.anjo7778.sao.client;
 
+import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.AvatarAppearance;
 import dev.anjo7778.sao.simulation.AvatarAppearance.*;
+import dev.anjo7778.sao.simulation.CharacterIdentity;
+import dev.anjo7778.sao.simulation.CharacterIdentity.Starter;
+import dev.anjo7778.sao.simulation.CreatorLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import java.util.function.Consumer;
 
-/** Local cosmetic wardrobe. Standard skin import remains independent of 3D choices. */
+/** Full-screen RPG creation studio, shared by first entry and F8 customization.
+ * Uses the real animated player rig and native UV textures, not a fake portrait.
+ * Preview changes are staged until explicit confirmation. */
 public final class HdAvatarScreen extends Screen {
-    private static final int INK=0xff45484b,FAINT=0xff65717a,ACCENT=0xffe2a126,EDGE=0xffb5bfc4;
-    private static final String[] TABS={"Skin","Body","Hair","Race","Outfit","Identity"};
-    private AvatarAppearance draft;
-    private PlayerSkin.Model chosen;
-    private String status="Drop one UV-mapped PNG to import.";
+    private static final int INK=0xffe7eef2,MUTED=0xff96aab8,GOLD=0xffe3bc74,EDGE=0xff3b4d59;
+    private static final int PANEL=0xff18242e,SELECTED=0xff344653,BASE=0xff22313d;
+    private static final String[] TABS={"Race","Body","Face & skin","Hair","Clothing","Identity"};
+    private static final String[] DESCRIPTIONS={"Choose your ancestry","Choose a silhouette","Your HD skin and surface detail","Style and color","Traveler appearance","Name and starting weapon"};
     private final Screen parent;
     private final boolean onboarding;
-    private int tab,px,py,pw,ph,rx,rw,rowHeight;
+    private AvatarAppearance draft;
+    private PlayerSkin.Model chosen;
+    private CreatorLayout layout;
+    private String status="Choose the appearance of your adventurer.";
+    private int tab,age,waitTicks;
     private float angle,zoom=1;
-    private boolean rotating;
+    private boolean rotating,head,skinDirty,requested,confirmed,waiting,starting,eligible,claimed,leaving;
+    private ProfileNetwork.IdentitySnapshot beforeStart;
+    private EditBox name;
+    private String typed;
+    private Starter starter=Starter.SWORD;
+    private Button primary;
     public HdAvatarScreen(Screen parent){this(parent,false);}
     public HdAvatarScreen(Screen parent,boolean onboarding){
-        super(Component.literal("Aincrad | Avatar"));this.parent=parent;this.onboarding=onboarding;
-        var c=Minecraft.getInstance();
-        draft=AvatarLooks.current();
+        super(Component.literal("Aincrad | Character creation"));this.parent=parent;this.onboarding=onboarding;
+        var c=Minecraft.getInstance();draft=AvatarLooks.current();tab=onboarding?0:2;
         chosen=HdAvatarSkins.size()>0?HdAvatarSkins.model():c.player==null?PlayerSkin.Model.WIDE:c.player.getSkin().model();
+        typed=c.player==null?"":c.player.getName().getString();
     }
     @Override public boolean isPauseScreen(){return false;}
-    // The base Screen otherwise blurs the already drawn text and player preview.
     @Override public void renderBackground(GuiGraphics g,int x,int y,float partial){}
-    @Override public void tick(){if(minecraft==null||!HdAvatarSkins.allowed(minecraft))onClose();}
     @Override protected void init(){
-        int margin=Math.max(5,(width-Math.min(width-12,480))/2);
-        px=margin;py=37;pw=Math.max(48,(width-2*margin)*43/100);ph=Math.max(30,height-py-45);
-        rx=px+pw+5;rw=Math.max(30,width-margin-rx);
-        rowHeight=Math.max(13,Math.min(23,(ph-12)/4));
-        int x=margin,y=17,total=width-margin*2;
+        if(name!=null)typed=name.getValue();
+        name=null;layout=CreatorLayout.of(width,height);
+        var l=layout;int y=l.top()+7;
+        int navStep=Math.max(12,Math.min(27,(l.panelHeight()-12)/TABS.length));
         for(int i=0;i<TABS.length;i++){
-            final int n=i;int left=x+i*total/TABS.length,right=x+(i+1)*total/TABS.length;
-            button(TABS[i],left,y,right-left-2,16,tab==i,()->{
-                if(n==5){minecraft.setScreen(new CharacterIdentityScreen(this));return;}
-                tab=n;rebuildWidgets();
-            });
+            final int n=i;button(TABS[i],l.navX()+4,y+i*navStep,l.navW()-8,navStep-2,i==tab,()->selectTab(n));
         }
-        var a=draft;int top=py+7;
+        int vx=l.stageX()+4,viewW=l.stageW()-8,half=viewW/2;
+        button("Full body",vx,l.bottom()-18,half-2,14,!head,()->view(false));
+        button("Face",vx+half,l.bottom()-18,viewW-half,14,head,()->view(true));
+        buildOptions();
+        int total=width-2*l.margin(),footer=height-20,quarter=total/4;
+        button("Randomize",l.margin(),footer,quarter-3,17,false,this::randomize);
+        button("Reset 3D",l.margin()+quarter,footer,quarter-3,17,false,()->update(old->AvatarAppearance.DEFAULT));
+        button("Cancel",l.margin()+2*quarter,footer,quarter-3,17,false,this::onClose);
+        primary=button(primaryLabel(),l.margin()+3*quarter,footer,total-3*quarter,17,true,this::primary);
+        primary.active=!waiting;
+        if(tab==5&&name!=null)name.setEditable(!confirmed&&!waiting);
+        if(!requested){requested=true;ProfileNetwork.requestIdentity();}
+    }
+    private String primaryLabel(){
+        if(tab!=5)return onboarding?"Continue":"Apply appearance";
+        if(!confirmed)return "Confirm identity";
+        if(eligible&&!claimed)return "Link Start";
+        return "Apply appearance";
+    }
+    private void selectTab(int n){
+        if(waiting)return;
+        tab=n;head=n==2||n==3;zoom=1;angle=0;rebuildWidgets();
+    }
+    private void view(boolean face){head=face;zoom=1;rebuildWidgets();}
+    private int grid(int y,int cols,int count,java.util.function.IntFunction<String> label,
+                     java.util.function.IntPredicate selected,java.util.function.IntConsumer action){
+        int x=layout.optionLeft(),w=layout.optionWidth(),row=layout.row();
+        for(int i=0;i<count;i++){
+            final int index=i;int col=i%cols,left=x+col*w/cols,right=x+(col+1)*w/cols;
+            button(label.apply(i),left,y+(i/cols)*(row+2),right-left-2,row,selected.test(i),()->action.accept(index));
+        }
+        return y+((count+cols-1)/cols)*(row+2);
+    }
+    private <E extends Enum<E>> int choices(int y,int cols,E[] values,E active,java.util.function.Function<E,String> label,Consumer<E> select){
+        return grid(y,cols,values.length,i->label.apply(values[i]),i->values[i]==active,i->select.accept(values[i]));
+    }
+    private void palette(int y,Tone selected,Consumer<Tone> select){
+        var colors=Tone.values();int x=layout.optionLeft(),w=layout.optionWidth(),size=Math.max(10,Math.min(layout.row(),(w-8)/4));
+        for(int i=0;i<colors.length;i++){
+            var tone=colors[i];int cx=x+(i%4)*w/4,cy=y+(i/4)*(size+3);
+            addRenderableWidget(new Swatch(cx,cy,Math.max(8,w/4-3),size,tone,tone==selected,()->select.accept(tone)));
+        }
+    }
+    private void buildOptions(){
+        int y=layout.optionTop(),x=layout.optionLeft(),w=layout.optionWidth(),r=layout.row();
+        int cols=w>=162?3:2;
         switch(tab){
             case 0->{
-                button("Arms: "+(chosen==PlayerSkin.Model.SLIM?"Slim":"Classic"),rx+5,top,rw-10,rowHeight,false,()->{
-                    var next=chosen==PlayerSkin.Model.WIDE?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE;
-                    try{HdAvatarSkins.changeModel(minecraft,next);chosen=next;status="Arm model selected.";rebuildWidgets();}
-                    catch(Exception e){status="Could not save arm model.";}
-                });
-                button("Use account skin",rx+5,top+rowHeight+4,rw-10,rowHeight,false,()->{
-                    try{HdAvatarSkins.reset(minecraft);chosen=minecraft.player.getSkin().model();status="Account skin restored.";rebuildWidgets();}
-                    catch(Exception e){status="Could not reset saved skin.";}
-                });
-                button("Skin depth: "+a.relief().label,rx+5,top+2*(rowHeight+4),rw-10,rowHeight,false,
-                    ()->update(old->old.withRelief(AvatarAppearance.step(old.relief(),1))));
+                boolean human=draft.ancestry()==Ancestry.HUMAN;
+                y=grid(y,2,2,i->i==0?"Human":"Beastkin",i->(i==0)==human,
+                    i->update(a->a.withAncestry(i==0?Ancestry.HUMAN:(human?Ancestry.WOLF:a.ancestry()))));
+                if(!human){
+                    var list=java.util.Arrays.stream(Ancestry.values()).filter(a->a!=Ancestry.HUMAN).toArray(Ancestry[]::new);
+                    choices(y+6,cols,list,draft.ancestry(),a->a.label,a->update(old->old.withAncestry(a)));
+                }
             }
-            case 1->choice("Body",a.body().label,top,d->update(old->old.withBody(AvatarAppearance.step(old.body(),d))));
+            case 1->choices(y,2,Body.values(),draft.body(),a->a.label,a->update(old->old.withBody(a)));
             case 2->{
-                choice("Hair",a.hair().label,top,d->update(old->old.withHair(AvatarAppearance.step(old.hair(),d))));
-                choice("Color",a.hairTone().label,top+rowHeight+18,d->update(old->old.withHairTone(AvatarAppearance.step(old.hairTone(),d))));
+                y=grid(y,2,2,i->i==0?"Classic arms":"Slim arms",
+                    i->chosen==(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM),
+                    i->changeModel(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM));
+                button("Use account skin",x,y+3,w,r,HdAvatarSkins.size()==0,this::accountSkin);
+                choices(y+r+13,2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
             }
             case 3->{
-                boolean human=a.ancestry()==Ancestry.HUMAN;
-                button(human?"Race: Human":"Race: Beastkin",rx+5,top,rw-10,rowHeight,false,
-                    ()->update(old->old.withAncestry(human?Ancestry.WOLF:Ancestry.HUMAN)));
-                if(!human)choice("Ancestry",a.ancestry().label,top+rowHeight+4,d->update(old->old.withAncestry(stepAncestry(old.ancestry(),d))));
-                choice("Fur / accents",a.accessoryTone().label,top+2*rowHeight+18,d->update(old->old.withAccessoryTone(AvatarAppearance.step(old.accessoryTone(),d))));
+                y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
+                palette(y+12,draft.hairTone(),a->update(old->old.withHairTone(a)));
             }
             case 4->{
-                choice("Outfit",a.outfit().label,top,d->update(old->old.withOutfit(AvatarAppearance.step(old.outfit(),d))));
-                choice("Cloth color",a.accessoryTone().label,top+rowHeight+18,d->update(old->old.withAccessoryTone(AvatarAppearance.step(old.accessoryTone(),d))));
+                y=choices(y,2,Outfit.values(),draft.outfit(),a->a.label,a->update(old->old.withOutfit(a)));
+                palette(y+12,draft.accessoryTone(),a->update(old->old.withAccessoryTone(a)));
+            }
+            case 5->{
+                name=new EditBox(font,x,y,w,Math.max(15,r+1),Component.literal("Character name"));
+                name.setMaxLength(48);name.setValue(typed);name.setEditable(!confirmed&&!waiting);addRenderableWidget(name);
+                int cardY=y+Math.max(15,r+1)+13;
+                for(var value:Starter.values()){
+                    var b=addRenderableWidget(new WeaponCard(x,cardY+value.ordinal()*(r+3),w,r,value,starter==value,()->{
+                        if(!confirmed&&!waiting){starter=value;rebuildWidgets();}
+                    }));
+                    b.active=!confirmed&&!waiting;
+                }
             }
         }
-        int footer=height-19;
-        int part=total/4;
-        button("Reset 3D",margin,footer,part-2,16,false,()->update(old->AvatarAppearance.DEFAULT));
-        button("Randomize",margin+part,footer,part-2,16,false,this::randomize);
-        button("Cancel",margin+2*part,footer,part-2,16,false,this::onClose);
-        button(onboarding?"Continue":"Apply 3D",margin+3*part,footer,total-3*part,16,true,this::applyDraft);
-    }
-    private void choice(String label,String value,int y,java.util.function.IntConsumer action){
-        int x=rx+5,w=rw-10,arrow=Math.min(19,w/4);
-        button("<",x,y+12,arrow,rowHeight,false,()->action.accept(-1));
-        button(value,x+arrow+2,y+12,w-arrow*2-4,rowHeight,false,()->action.accept(1));
-        button(">",x+w-arrow,y+12,arrow,rowHeight,false,()->action.accept(1));
     }
     private void update(UnaryOperator<AvatarAppearance> f){
-        draft=f.apply(draft);status="Preview only. Apply 3D to save.";rebuildWidgets();
-    }
-    private static Ancestry stepAncestry(Ancestry from,int delta){
-        var list=dev.anjo7778.sao.simulation.AvatarProfileCodec.ancestries(dev.anjo7778.sao.simulation.AvatarProfileCodec.BEASTKIN);
-        int index=0;for(int i=0;i<list.size();i++)if(list.get(i).geometry()==from)index=i;
-        return list.get(Math.floorMod(index+delta,list.size())).geometry();
+        if(waiting)return;
+        draft=f.apply(draft);status="Preview only. Confirm to save.";rebuildWidgets();
     }
     private void randomize(){
-        var r=java.util.concurrent.ThreadLocalRandom.current();
-        var old=draft;
-        var ancestry=old.ancestry()==Ancestry.HUMAN?Ancestry.HUMAN:stepAncestry(old.ancestry(),r.nextInt(9));
+        if(waiting)return;
+        var r=java.util.concurrent.ThreadLocalRandom.current();var old=draft;
+        Ancestry ancestry=old.ancestry()==Ancestry.HUMAN?Ancestry.HUMAN:Ancestry.values()[1+r.nextInt(Ancestry.values().length-1)];
         update(a->new AvatarAppearance(Body.values()[r.nextInt(Body.values().length)],Hair.values()[r.nextInt(Hair.values().length)],
             ancestry,Outfit.values()[r.nextInt(Outfit.values().length)],Tone.values()[r.nextInt(Tone.values().length)],
             Tone.values()[r.nextInt(Tone.values().length)],old.relief()));
     }
-    private void applyDraft(){
-        try{AvatarLooks.save(minecraft,draft);status="Appearance saved to this world.";
-            if(onboarding)minecraft.setScreen(new CharacterIdentityScreen(this));else onClose();}
-        catch(Exception e){status="Could not save appearance.";}
+    private void changeModel(PlayerSkin.Model model){
+        if(waiting)return;
+        try{if(HdAvatarSkins.size()>0){HdAvatarSkins.previewModel(minecraft,model);skinDirty=true;}
+            chosen=model;status=HdAvatarSkins.size()>0?"Arm layout preview.":"Arm layout for your next PNG import.";rebuildWidgets();}
+        catch(Exception e){status="Arm layout preview failed.";}
     }
-    // Package-visible test hooks use the exact real draft/apply path.
+    private void accountSkin(){
+        if(waiting)return;
+        try{HdAvatarSkins.previewAccount(minecraft);skinDirty=true;chosen=minecraft.player.getSkin().model();
+            status="Account skin preview. Confirm to save.";rebuildWidgets();}
+        catch(Exception e){status="Could not preview account skin.";}
+    }
+    @Override public void onFilesDrop(List<Path> files){
+        if(waiting)return;
+        if(files.size()!=1){status="Drop one UV-mapped PNG at a time.";return;}
+        try{HdAvatarSkins.previewImport(minecraft,files.getFirst(),chosen);skinDirty=true;
+            status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();rebuildWidgets();}
+        catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid PNG":e.getMessage());}
+    }
+    private boolean commitAppearance(){
+        try{
+            // Independent atomic files, deliberately never save on preview/Cancel.
+            if(skinDirty){HdAvatarSkins.commitPreview(minecraft);skinDirty=false;}
+            AvatarLooks.save(minecraft,draft);
+            status="Appearance saved.";return true;
+        }catch(Exception e){status="Could not save appearance. Check your world folder.";return false;}
+    }
+    private void primary(){
+        if(waiting)return;
+        if(tab!=5){
+            if(onboarding){selectTab(5);return;}
+            if(commitAppearance())onClose();return;
+        }
+        if(confirmed){
+            if(!commitAppearance())return;
+            if(eligible&&!claimed){
+                beforeStart=ProfileNetwork.identitySnapshot();starting=true;waiting=true;waitTicks=0;
+                status="Connecting to Aincrad...";rebuildWidgets();ProfileNetwork.beginAdventure();
+            }else onClose();
+            return;
+        }
+        try{
+            var proposed=new CharacterIdentity(name.getValue(),starter);
+            if(!commitAppearance())return;
+            waiting=true;waitTicks=0;status="Confirming character with world...";rebuildWidgets();ProfileNetwork.confirmIdentity(proposed);
+        }catch(IllegalArgumentException ex){status=ex.getMessage();}
+    }
+    @Override public void tick(){
+        age++;
+        if(minecraft==null||!HdAvatarSkins.allowed(minecraft)){if(minecraft!=null)minecraft.setScreen(null);return;}
+        var s=ProfileNetwork.identitySnapshot();
+        if(s!=null&&s.owner().equals(minecraft.player.getUUID())){
+            boolean refresh=eligible!=s.onboarding()||claimed!=s.claimed();
+            eligible=s.onboarding();claimed=s.claimed();
+            if(s.confirmed()&&!confirmed){
+                confirmed=true;waiting=false;typed=s.name();name=null;starter=Starter.byId(s.starter());
+                status=eligible&&!claimed?"Character confirmed. Ready for Link Start.":"Character identity saved.";
+                refresh=true;
+            }
+            if(starting&&s!=beforeStart&&claimed){
+                waiting=false;starting=false;leaving=true;minecraft.setScreen(new LinkStartScreen());return;
+            }
+            if(starting&&s!=beforeStart&&("NO_SPACE".equals(s.result())||"INELIGIBLE".equals(s.result())||"IDENTITY_REQUIRED".equals(s.result()))){
+                waiting=false;starting=false;status="NO_SPACE".equals(s.result())?"Free 4–5 inventory slots and retry.":"Return to the capital in survival.";refresh=true;
+            }
+            if(refresh)rebuildWidgets();
+        }else if(age%40==0)ProfileNetwork.requestIdentity();
+        if(waiting&&++waitTicks>=100){waiting=false;starting=false;status="No confirmation received. Try again.";rebuildWidgets();ProfileNetwork.requestIdentity();}
+    }
+    // Test access to exact real editor/preview path.
     AvatarAppearance draft(){return draft;}
     void previewChoice(AvatarAppearance a){update(old->a);}
-    void confirmDraft(){applyDraft();}
-    private void button(String text,int x,int y,int w,int h,boolean selected,Runnable run){
-        addRenderableWidget(new FlatButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
+    void confirmDraft(){primary();}
+    int previewCenterX(){return layout.previewCenterX();}
+    int previewCenterY(){return layout.previewCenterY();}
+    private Button button(String text,int x,int y,int w,int h,boolean selected,Runnable run){
+        return addRenderableWidget(new StudioButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
     }
-    private static final class FlatButton extends Button{
-        private final boolean selected;
-        FlatButton(int x,int y,int w,int h,String text,boolean selected,Runnable run){
+    private static class StudioButton extends Button {
+        final boolean selected;
+        StudioButton(int x,int y,int w,int h,String text,boolean selected,Runnable run){
             super(x,y,w,h,Component.literal(text),b->run.run(),DEFAULT_NARRATION);this.selected=selected;
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
-            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-            boolean focus=isHoveredOrFocused();
-            g.fill(x,y,x+w,y+h,focus?0xfff9e8bf:0xfff3f6f6);
-            g.fill(x,y,x+w,y+1,0xffffffff);g.fill(x,y+h-1,x+w,y+h,EDGE);
-            g.fill(x,y,x+1,y+h,EDGE);g.fill(x+w-1,y,x+w,y+h,EDGE);
-            if(selected||focus)g.fill(x,y,x+2,y+h,ACCENT);
-            var f=Minecraft.getInstance().font;
-            var msg=AincradType.fit(f,getMessage().getString(),w-5);
-            g.drawString(f,msg,x+(w-f.width(msg))/2,y+(h-8)/2,INK,false);
+            int x=getX(),y=getY(),w=getWidth(),h=getHeight();boolean focus=isHoveredOrFocused()&&active;
+            g.fill(x,y,x+w,y+h,selected?SELECTED:focus?0xff2d414f:BASE);
+            g.fill(x,y,x+w,y+1,selected?GOLD:EDGE);g.fill(x,y+h-1,x+w,y+h,EDGE);
+            if(selected||focus)g.fill(x,y,x+2,y+h,GOLD);
+            var f=Minecraft.getInstance().font;var label=AincradType.fit(f,getMessage().getString(),w-7);
+            g.drawString(f,label,x+(w-f.width(label))/2,y+(h-8)/2,active?INK:MUTED,false);
         }
     }
-    @Override public void onFilesDrop(List<Path> files){
-        if(files.size()!=1){status="Drop one PNG at a time.";return;}
-        try{HdAvatarSkins.importSkin(minecraft,files.getFirst(),chosen);status="Imported "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size()+" without resampling.";}
-        catch(Exception e){status="Import rejected: "+(e.getMessage()==null?"invalid PNG":e.getMessage());}
+    private static final class Swatch extends StudioButton {
+        final Tone tone;
+        Swatch(int x,int y,int w,int h,Tone t,boolean selected,Runnable run){super(x,y,w,h,t.label,selected,run);tone=t;}
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            g.fill(x,y,x+w,y+h,selected||isHoveredOrFocused()?GOLD:EDGE);
+            g.fill(x+2,y+2,x+w-2,y+h-2,tone.color);
+        }
     }
-    private boolean preview(double x,double y){return x>=px&&x<px+pw&&y>=py&&y<py+ph;}
+    private static final class WeaponCard extends StudioButton{
+        private final ItemStack icon;
+        WeaponCard(int x,int y,int w,int h,Starter s,boolean selected,Runnable run){
+            super(x,y,w,h,s.label,selected,run);
+            icon=new ItemStack(switch(s){case SWORD->Items.STONE_SWORD;case AXE->Items.STONE_AXE;case BOW->Items.BOW;});
+        }
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            super.renderWidget(g,mx,my,partial);
+            if(getHeight()>=16&&getWidth()>=100)g.renderItem(icon,getX()+4,getY()+(getHeight()-16)/2);
+        }
+    }
+    private boolean preview(double x,double y){return layout!=null&&x>=layout.stageX()&&x<layout.stageX()+layout.stageW()
+        &&y>=layout.top()+2&&y<layout.bottom()-20;}
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button==1&&preview(x,y)){angle=0;zoom=1;return true;}
         if(button==0&&preview(x,y)){rotating=true;return true;}return super.mouseClicked(x,y,button);
@@ -156,55 +282,83 @@ public final class HdAvatarScreen extends Screen {
     }
     @Override public boolean mouseReleased(double x,double y,int button){if(rotating){rotating=false;return true;}return super.mouseReleased(x,y,button);}
     @Override public boolean mouseScrolled(double x,double y,double horizontal,double vertical){
-        if(preview(x,y)){zoom=Math.max(.65f,Math.min(1.55f,zoom+(float)vertical*.12f));return true;}
+        if(preview(x,y)){zoom=Math.max(.72f,Math.min(1.5f,zoom+(float)vertical*.1f));return true;}
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
-    private void panel(GuiGraphics g,int x,int y,int w,int h){
-        g.fill(x+1,y+2,x+w+1,y+h+2,0x55505b61);g.fill(x,y,x+w,y+h,0xffedf2f3);
-        g.fill(x,y,x+w,y+1,0xffffffff);g.fill(x,y+h-1,x+w,y+h,EDGE);
+    private void text(GuiGraphics g,String value,int x,int y,int max,int color){AincradType.draw(g,font,value,x,y,color,max);}
+    private static void panel(GuiGraphics g,int x,int y,int w,int h){
+        g.fill(x,y,x+w,y+h,PANEL);g.fill(x,y,x+w,y+1,EDGE);g.fill(x,y+h-1,x+w,y+h,EDGE);
     }
-    private void text(GuiGraphics g,String s,int x,int y,int max,int color){AincradType.draw(g,font,s,x,y,color,max);}
-    @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x98202930);
-        text(g,onboarding?"AINCRAD / NEW ADVENTURE":"AINCRAD / AVATAR",px,5,width-px*2,0xfff7fafb);
-        panel(g,px,py,pw,ph);panel(g,rx,py,rw,ph);
-        g.fill(px+3,py+3,px+pw-3,py+ph-3,0xffd8e3e7);
-        if(minecraft!=null&&minecraft.player!=null&&ph>24){
+    private void stage(GuiGraphics g){
+        var l=layout;int x=l.stageX(),y=l.top(),w=l.stageW(),h=l.panelHeight(),cx=l.previewCenterX();
+        g.fillGradient(x,y,x+w,y+h,0xff253a49,0xff101c26);
+        int floor=y+h-36,rx=Math.max(6,w/3);
+        for(int i=0;i<13;i++){
+            int dy=i-6,span=(int)(rx*Math.sqrt(Math.max(0,1-dy*dy/49.0)));
+            g.fill(cx-span,floor+dy,cx+span+1,floor+dy+1,0x493d647a);
+        }
+        g.fill(cx-w/3,y+8,cx+w/3,y+9,0x507997a8);
+        if(minecraft.player!=null&&h>40){
             var p=minecraft.player;
             float by=p.yBodyRot,byo=p.yBodyRotO,hy=p.yHeadRot,hyo=p.yHeadRotO,yr=p.getYRot(),yro=p.yRotO,xr=p.getXRot(),xro=p.xRotO;
-            g.enableScissor(px+3,py+3,px+pw-3,py+ph-3);
+            g.enableScissor(x+2,y+13,x+w-2,y+h-23);
             try{
                 p.yBodyRot=p.yBodyRotO=p.yHeadRot=p.yHeadRotO=p.yRotO=180;p.setYRot(180);p.xRotO=0;p.setXRot(0);
-                // Reserve head/ears, boots, body scaling and the footer at normal zoom.
-                float scale=Math.max(8,Math.min(pw*.42f,(ph-18)*.34f))*zoom;
+                float available=Math.max(10,h-41);
+                float scale=head?Math.max(8,Math.min(w*.78f,available*.92f))*zoom:
+                    Math.max(8,Math.min(w*.72f,available*.42f))*zoom;
+                float focal=head?p.getBbHeight()*.83f:p.getBbHeight()*.5f;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,px+pw/2f,py+3+(ph-18)/2f,scale,
-                    new Vector3f(0,p.getBbHeight()/2,0),rotation,null,p));
+                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,
+                    new Vector3f(0,focal,0),rotation,null,p));
             }finally{
-                p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;
-                g.disableScissor();
-            }
-            text(g,"Drag / scroll / right-click reset",px+5,py+ph-12,pw-10,INK);
-        }
-        int top=py+7;
-        if(tab==0){
-            text(g,"PNG: 64 / 128 / 256 / 512 / 1024",rx+5,top+3*rowHeight+14,rw-10,INK);
-            text(g,"PNG import saves immediately",rx+5,top+3*rowHeight+25,rw-10,FAINT);
-        }else{
-            String first=switch(tab){case 1->"BODY PROPORTIONS";case 2->"HAIRSTYLE";case 3->"SELECT ANCESTRY";default->"3D CLOTHING";};
-            if(tab==3){
-                if(draft.ancestry()!=Ancestry.HUMAN)text(g,"SELECT ANCESTRY",rx+5,top+rowHeight+4,rw-10,INK);
-                text(g,"FUR / ACCENT COLOR",rx+5,top+2*rowHeight+18,rw-10,INK);
-            }else{
-                text(g,first,rx+5,top,rw-10,INK);
-                if(tab!=1)text(g,tab==2?"HAIR COLOR":"CLOTHING COLOR",rx+5,top+rowHeight+18,rw-10,INK);
-                else text(g,"Cosmetic only - no stat changes",rx+5,top+rowHeight+17,rw-10,FAINT);
+                p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;g.disableScissor();
             }
         }
-        String resolution=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" x "+HdAvatarSkins.size()+" active";
-        text(g,resolution,px,height-41,width-px*2,0xfff1d69c);
-        text(g,status,px,height-31,width-px*2,0xfff6f9fb);
+        text(g,head?"PORTRAIT":"FULL BODY",x+6,y+4,w-12,GOLD);
+        text(g,"Drag to rotate / scroll to zoom",x+5,y+h-31,w-10,MUTED);
+    }
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        if(layout==null)return;
+        var l=layout;g.fill(0,0,width,height,0xff101a24);
+        g.fill(0,0,width,27,0xff17232e);g.fill(0,27,width,28,EDGE);
+        text(g,onboarding?"AINCRAD   /   CREATE CHARACTER":"AINCRAD   /   CHARACTER STUDIO",l.margin(),7,width-2*l.margin(),INK);
+        text(g,"AVATAR CONFIGURATION   •   FLOOR 01",l.margin(),17,width-2*l.margin(),MUTED);
+        panel(g,l.navX(),l.top(),l.navW(),l.panelHeight());
+        panel(g,l.optionsX(),l.top(),l.optionsW(),l.panelHeight());stage(g);
+        int x=l.optionLeft(),y=l.top(),w=l.optionWidth(),r=l.row();
+        text(g,TABS[tab].toUpperCase(java.util.Locale.ROOT),x,y+5,w,GOLD);
+        text(g,DESCRIPTIONS[tab],x,y+15,w,MUTED);
+        int optionY=l.optionTop();
+        if(tab==0&&draft.ancestry()==Ancestry.HUMAN)text(g,"Human · no racial attachment",x,optionY+r+10,w,MUTED);
+        if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
+        if(tab==2){
+            int note=optionY+4*(r+2)+18;
+            text(g,"Drop a 64–1024 UV PNG to preview",x,note,w,MUTED);
+            text(g,"Face details come from your skin",x,note+10,w,MUTED);
+        }
+        if(tab==3||tab==4){
+            int rows=tab==3?3:2;
+            text(g,tab==3?"HAIR COLOR":"CLOTH / FUR COLOR",x,optionY+rows*(r+2)+3,w,MUTED);
+            text(g,(tab==3?draft.hairTone():draft.accessoryTone()).label,x,l.bottom()-12,w,MUTED);
+        }
+        if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
+        String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";
+        text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-33,width-2*l.margin(),GOLD);
+        text(g,status,l.margin(),height-24-1,width-2*l.margin(),MUTED);
         super.render(g,mx,my,partial);
     }
-    @Override public void onClose(){minecraft.setScreen(parent);}
+    @Override public void onClose(){
+        if(waiting){status="Waiting for the server response.";return;}
+        leaving=true;minecraft.setScreen(parent);
+    }
+    @Override public void removed(){
+        // Also handles unexpected screen replacement (e.g. disconnect or death).
+        if(skinDirty&&minecraft!=null){
+            if(HdAvatarSkins.allowed(minecraft))HdAvatarSkins.reload(minecraft);
+            else HdAvatarSkins.sync(minecraft);
+            skinDirty=false;
+        }
+        super.removed();
+    }
 }

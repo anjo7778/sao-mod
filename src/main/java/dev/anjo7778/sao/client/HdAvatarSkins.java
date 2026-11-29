@@ -75,6 +75,25 @@ public final class HdAvatarSkins {
         try(var in=Files.newInputStream(file)){bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);}
         sync(c);install(c,bytes,selected,true);
     }
+    /** Staged import: upload one validated candidate, leave the saved PNG unchanged. */
+    static void previewImport(Minecraft c,Path file,PlayerSkin.Model selected)throws IOException{
+        if(!allowed(c)||!Files.isRegularFile(file)||!file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png"))
+            throw new IOException("Select a PNG skin in Aincrad");
+        byte[] bytes;try(var in=Files.newInputStream(file)){bytes=in.readNBytes(SkinPngRules.MAX_BYTES+1);}
+        sync(c);install(c,bytes,selected,false);
+    }
+    static void previewModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
+        if(!allowed(c))throw new IOException("No active avatar");
+        sync(c);if(current!=null&&selected!=model)install(c,current,selected,false);
+    }
+    static void previewAccount(Minecraft c)throws IOException{
+        if(!allowed(c))throw new IOException("No active avatar");
+        sync(c);release(c);activePath=path(c);
+    }
+    static void commitPreview(Minecraft c)throws IOException{
+        if(!allowed(c))throw new IOException("No active avatar");
+        sync(c);if(current==null)Files.deleteIfExists(path(c));else persist(path(c),current,model);
+    }
     public static void changeModel(Minecraft c,PlayerSkin.Model selected)throws IOException{
         if(!allowed(c))throw new IOException("No active Aincrad avatar");
         if(current!=null&&selected!=model)install(c,current,selected,true);
