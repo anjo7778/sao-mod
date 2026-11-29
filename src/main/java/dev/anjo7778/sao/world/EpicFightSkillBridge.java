@@ -166,7 +166,7 @@ public final class EpicFightSkillBridge {
     }
     private static void notice(ServerPlayer p,String reason,Object... args){
         LocalActionTrace.notice(reason);
-        p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),!p.isCreative());
+        p.displayClientMessage(net.minecraft.network.chat.Component.translatable("message.sao.control."+reason,args),true);
     }
     public static void tick(ServerPlayer p){
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
@@ -337,8 +337,16 @@ public final class EpicFightSkillBridge {
                 String reason=testTarget==null?"no_dummy":!p.onGround()||p.isInWater()||p.isUsingItem()?"ground_or_item":
                     !SwordCombat.validSkillApproach(p,testTarget,selected)?"dummy_invalid":"leap_blocked";
                 LocalActionTrace.note(LocalActionTrace.current(),"server","preview_"+reason,selected,-1,-1);
-                notice(p,"test_preview",SwordSkillData.skillName(selected));
-                notice(p,"test_preview_"+reason);
+                LocalActionTrace.notice("test_preview");
+                LocalActionTrace.notice("test_preview_"+reason);
+                String shortReason=switch(reason){
+                    case "no_dummy"->"No dummy";
+                    case "ground_or_item"->"Need solid ground";
+                    case "dummy_invalid"->"Dummy out of reach";
+                    default->"Approach blocked";
+                };
+                p.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    selected.name().replace('_',' ')+"  |  Preview only  |  "+shortReason),true);
             }else notice(p,"recovering");
             return;
         }

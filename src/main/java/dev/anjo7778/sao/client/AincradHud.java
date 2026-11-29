@@ -63,6 +63,8 @@ public final class AincradHud {
         int x=9,y=8,w=AincradHealthGauge.width(width);
         String value=number(p.getHealth())+"/"+number(p.getMaxHealth());
         AincradHealthGauge.draw(g,x,y,w,s.name(),s.level(),value,hp,hpTrail,ratio(p.getAbsorptionAmount(),p.getMaxHealth()));
+        // Keep the real HP visible; omit duplicate combat/quickbar status while choosing.
+        if(SkillWheelControls.focusActive())return;
         var size=MenuPreferences.hudSize;
         int info=y+AincradHealthGauge.height(w)+3;
         int rowStep=size.rowStep;

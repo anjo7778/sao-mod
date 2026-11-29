@@ -14,6 +14,16 @@ public final class SkillWheelVisualChecks{
             throw new AssertionError("Per-technique status mismatch");
         try{new SkillWheelStatus(state.cooldowns(),0,1,0,-1);throw new AssertionError("Invalid mask accepted");}
         catch(IllegalArgumentException expected){}
-        System.out.println("SAO_SKILL_WHEEL_VISUALS_PASS 12 distinct trajectories and validated per-skill status");
+        for(int[] viewport:new int[][]{{320,180},{426,240},{640,360},{854,480},{1280,720},{180,120},{210,120},{2560,1440}}){
+            var l=SkillWheelLayout.of(viewport[0],viewport[1]);
+            if(l.cx()-l.radius()<0||l.cx()+l.radius()>viewport[0]||l.cy()-l.radius()<0
+                ||l.cy()+l.radius()+5>l.panelY()||l.panelY()+(l.hints()?28:18)>viewport[1]
+                ||l.panelWidth()>viewport[0])throw new AssertionError("Clipped radial overlay "+l);
+            for(int i=0;i<8;i++){
+                int x=SkillWheelLayout.offsetX(i,l.radius()),y=SkillWheelLayout.offsetY(i,l.radius());
+                if(SkillWheelGesture.sector(x,y,1)!=i)throw new AssertionError("Artwork and gesture direction disagree");
+            }
+        }
+        System.out.println("SAO_SKILL_WHEEL_VISUALS_PASS 12 distinct trajectories, status and eight responsive layouts");
     }
 }

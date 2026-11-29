@@ -12,10 +12,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import org.lwjgl.glfw.GLFW;
 
 /** F10 default for the G502 sniper key. Capture only owned input edges and
@@ -34,6 +37,7 @@ public final class SkillWheelControls {
     }
     public static boolean held(){return GESTURE.held();}
     static boolean visible(){return GESTURE.visible();}
+    static boolean focusActive(){var c=Minecraft.getInstance();return GESTURE.visible()&&valid(c)&&!c.options.hideGui;}
     static int selectedSlot(){return GESTURE.selected();}
     static String binding(){return MODIFIER.getTranslatedKeyMessage().getString();}
     private static boolean valid(Minecraft c){
@@ -131,7 +135,16 @@ public final class SkillWheelControls {
     private static int renderedSlot=-1;
     static long renderedFrames(){return renderedFrames;}
     static int renderedSlot(){return renderedSlot;}
-    @SubscribeEvent public static void render(RenderGuiEvent.Post event){
+    // Rendering only: keep messages/history, options and other mods intact.
+    // Suppress overlapping vanilla layers ONLY while our valid wheel is visible.
+    @SubscribeEvent(priority=EventPriority.HIGHEST) public static void focusLayers(RenderGuiLayerEvent.Pre event){
+        if(!focusActive())return;
+        var n=event.getName();
+        if(n.equals(VanillaGuiLayers.CHAT)||n.equals(VanillaGuiLayers.OVERLAY_MESSAGE)
+            ||n.equals(VanillaGuiLayers.HOTBAR)||n.equals(VanillaGuiLayers.SELECTED_ITEM_NAME)
+            ||n.equals(VanillaGuiLayers.CROSSHAIR))event.setCanceled(true);
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void render(RenderGuiEvent.Post event){
         var c=Minecraft.getInstance();
         if(!valid(c)||c.options.hideGui){openedAt=0;return;}
         var g=event.getGuiGraphics();var favorites=SkillFavoritesStore.current();
@@ -141,13 +154,16 @@ public final class SkillWheelControls {
             return;
         }
         long now=System.nanoTime();if(openedAt==0)openedAt=now;
-        float fade=.65f+.35f*Math.min(1,(now-openedAt)/110_000_000f);
-        int cx=g.guiWidth()/2,cy=g.guiHeight()/2-5,r=SkillWheelRenderer.radius(g.guiWidth(),g.guiHeight());
-        SkillWheelRenderer.draw(g,cx,cy,r,favorites,GESTURE.selected(),false,fade);
+        float fade=.82f+.18f*Math.min(1,(now-openedAt)/100_000_000f);
+        var layout=SkillWheelLayout.of(g.guiWidth(),g.guiHeight());
+        var profile=ProfileNetwork.clientSnapshot();
+        g.pose().pushPose();
+        try{
+            g.pose().translate(0,0,400);
+            g.fill(0,0,g.guiWidth(),g.guiHeight(),0x2409141f);
+            SkillWheelRenderer.draw(g,layout.cx(),layout.cy(),layout.radius(),favorites,GESTURE.selected(),false,fade);
+            SkillWheelRenderer.focusPanel(g,layout,favorites,GESTURE.selected(),binding(),profile!=null&&profile.swordTest());
+        }finally{g.pose().popPose();}
         renderedSlot=GESTURE.selected();renderedFrames++;
-        var skill=favorites.skill(GESTURE.selected());
-        String first=skill==null?"Flick toward a slot":label(skill)+"  /  release "+binding()+" to cast";
-        g.drawCenteredString(c.font,AincradType.fit(c.font,first,g.guiWidth()-14),cx,Math.min(g.guiHeight()-20,cy+r+5),0xfff4e3bc);
-        g.drawCenteredString(c.font,AincradType.fit(c.font,"Center cancels  ·  "+binding()+" + 1–8 instant cast",g.guiWidth()-14),cx,Math.min(g.guiHeight()-10,cy+r+15),0xffbfd0da);
     }
 }

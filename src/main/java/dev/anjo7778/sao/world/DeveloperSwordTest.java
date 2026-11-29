@@ -131,17 +131,17 @@ public final class DeveloperSwordTest {
         var s=session(p);if(s==null||s.lastSkill!=skill||!Float.isFinite(damage)||damage<=0)return;
         s.hits++;s.damage+=damage;
         var dummy=target(p);if(dummy!=null)dummyName(dummy,s.damage);
-        p.displayClientMessage(Component.literal(String.format(Locale.ROOT,"[TEST] %s | hit %d/%d | %.2f damage | total %.2f",
-            skill.name(),s.hits,skill.move.hits,damage,s.damage)),false);
+        // One replaceable action-bar line, never a scrolling line for each hit.
+        p.displayClientMessage(Component.literal(String.format(Locale.ROOT,"%s  |  %d/%d hits  |  %.1f damage",
+            skill.name().replace('_',' '),s.hits,skill.move.hits,s.damage)),true);
     }
     public static void finishReport(ServerPlayer p,Skill skill,boolean complete){
         var s=session(p);if(s==null||s.lastSkill!=skill)return;
         var dummy=target(p);
         if(dummy!=null){dummy.setDeltaMovement(Vec3.ZERO);dummyName(dummy,s.damage);}
         p.displayClientMessage(Component.literal(String.format(Locale.ROOT,
-            "[TEST] %s %s | %d/%d hits | %.2f total damage%s. Health retained until next cast/reset.",
-            skill.name(),complete?"COMPLETE":"MISSED/INTERRUPTED",s.hits,skill.move.hits,s.damage,
-            dummy==null?"":String.format(Locale.ROOT," | Dummy HP %.1f/%.0f",dummy.getHealth(),dummy.getMaxHealth()))),false);
+            "%s  |  %s  |  %d/%d hits  |  %.1f dmg",
+            skill.name().replace('_',' '),complete?"Complete":"Interrupted",s.hits,skill.move.hits,s.damage)),true);
     }
     public static String report(ServerPlayer p){
         var s=session(p);if(s==null)return "Developer test mode OFF";
@@ -173,7 +173,7 @@ public final class DeveloperSwordTest {
             .then(Commands.literal("on").executes(ctx->{var p=ctx.getSource().getPlayerOrException();
                 if(!enable(p)){reply(p,"Test mode requires the lone local owner, Creative, cheats, an unlocked Aincrad floor and Epic Fight.");return 0;}
                 dev.anjo7778.sao.network.ProfileNetwork.push(p);
-                return reply(p,"[TEST] ON: Epic Fight battle mode enabled. Equip a single sword; X previews the selected skill or attacks your valid training dummy. No saved progression.");
+                return reply(p,"[TEST] ON. Equip a sword; use your skill wheel or /sao test cast. /sao test status shows details. No saved progression.");
             }))
             .then(Commands.literal("off").executes(ctx->{var p=ctx.getSource().getPlayerOrException();disable(p);dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] OFF. Temporary overrides discarded.");}))
             .then(Commands.literal("status").executes(ctx->reply(ctx.getSource().getPlayerOrException(),report(ctx.getSource().getPlayerOrException()))))

@@ -1,7 +1,7 @@
-name: Compile KayKit motion lab base (not a release)
+name: Compile wheel polish base (not a release)
 on:
   push:
-    branches: ['stage1/kaykit-animation-expansion']
+    branches: ['stage1/skill-wheel-polish']
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
       - name: Upload unsigned base (not gameplay accepted)
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: sao-kaykit-lab-base-${{ github.run_number }}
+          name: sao-wheel-polish-base-${{ github.run_number }}
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
