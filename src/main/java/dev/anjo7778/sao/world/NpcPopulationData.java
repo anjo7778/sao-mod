@@ -223,6 +223,17 @@ public final class NpcPopulationData extends SavedData {
         }
         return false;
     }
+    public ItemStack accessory(Profile p,dev.anjo7778.sao.item.AccessoryItem.Kind kind){
+        return extraGear.getOrDefault(p.id(),List.of()).stream()
+            .filter(s->s.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a&&a.kind()==kind)
+            .max(Comparator.comparingInt(NpcGearRules::resalePrice)).map(ItemStack::copy).orElse(ItemStack.EMPTY);
+    }
+    public boolean canBuyAccessory(Profile p,ItemStack stack,int price){
+        return p.occupation()==Occupation.ADVENTURER&&stack.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a
+            &&stack.getCount()==1&&price==a.price()&&extraGear.getOrDefault(p.id(),List.of()).size()<MAX_EXTRA_GEAR
+            &&wallet(p).col()-price>=NpcEquipmentChoice.reserve(p.ambition())
+            &&accessory(p,a.kind()).isEmpty()&&Math.floorMod(p.id().hashCode()+a.kind().ordinal(),4)!=0;
+    }
     public List<ItemStack> extraGear(UUID id){return extraGear.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
     /** Called only by a validated actual drops event. Caller consumes the exact drop after success. */
     boolean acceptGearDrop(long floor,UUID id,ItemStack stack){
@@ -318,7 +329,7 @@ public final class NpcPopulationData extends SavedData {
             int best=-1;
             for(int i=0;i<bag.size();i++){
                 var item=bag.get(i);
-                if(NpcGearRules.resalePrice(item)<=0||usableShield(item)&&ItemStack.matches(item,shield(p)))continue;
+                if(NpcGearRules.resalePrice(item)<=0||usableShield(item)&&ItemStack.matches(item,shield(p))||item.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a&&ItemStack.matches(item,accessory(p,a.kind())))continue;
                 if(best<0||NpcGearRules.resalePrice(item)<NpcGearRules.resalePrice(bag.get(best)))best=i;
             }
             if(best>=0)return new ResaleItem(kind,best,bag.get(best).copy());
@@ -364,16 +375,18 @@ public final class NpcPopulationData extends SavedData {
             ||NpcRoutine.resting(b.profile(),time)||b.needs().health()<35||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK)return false;
         boolean blade=item.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get());
         boolean armor=NpcArmorChoice.slot(item)!=null;
+        boolean accessory=item.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem;
+        if(accessory&&!canBuyAccessory(b.profile(),item,price))return false;
         boolean shield=usableShield(item);
         if(shield&&!canBuyShield(b.profile(),item,price))return false;
         if(armor&&!canBuyArmor(b.profile(),item,price))return false;
-        if(!blade&&!armor&&!shield&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
+        if(!blade&&!armor&&!shield&&!accessory&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
         if(blade&&!canUpgradeBlade(b.profile(),item,price))return false;
         var w=AdventurerMarket.buyGoods(wallet(b.profile()),price,epoch);
         int received=goodsReceipts(seller);
         if(w==null||received>AdventurerMarket.MAX-price)return false;
         wallets.put(buyer,w);goodsReceipts.put(seller,received+price);
-        if(shield)extraGear.computeIfAbsent(buyer,k->new ArrayList<>()).add(item.copy());
+        if(shield||accessory)extraGear.computeIfAbsent(buyer,k->new ArrayList<>()).add(item.copy());
         if(armor){
             var slot=NpcArmorChoice.slot(item);
             var old=ownedArmor.computeIfAbsent(buyer,k->new EnumMap<>(EquipmentSlot.class)).put(slot,item.copy());
