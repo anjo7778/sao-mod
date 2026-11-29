@@ -298,6 +298,12 @@ public final class NpcForgeWorkshop {
         if(recipe==null)return false;
         var result=recipe.value().assemble(input,level.registryAccess());
         if(result.isEmpty()||!result.is(expected)||result.getCount()!=1)return false;
+        if(NpcArmorChoice.slot(result)!=null&&(expected==Items.IRON_BOOTS||expected==Items.IRON_HELMET||expected==Items.IRON_LEGGINGS||expected==Items.IRON_CHESTPLATE)){
+            var tag=result.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+            var design=new net.minecraft.nbt.CompoundTag();design.putString("set","sao:wayfarer");tag.put("sao_design",design);
+            result.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+            result.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Wayfarer ").append(result.getItem().getDescription()));
+        }
         var contents=copy(stock);var out=copy(output);
         for(var ingredient:input.items())if(!ingredient.isEmpty()&&!consume(contents,ingredient.getItem(),ingredient.getCount()))return false;
         if(!insert(out,result))return false;
