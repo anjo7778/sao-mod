@@ -4,6 +4,10 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anjo7778.sao.client.AvatarGeometry;
 import dev.anjo7778.sao.client.AvatarLooks;
 import dev.anjo7778.sao.client.EpicSkinRelief;
+import dev.anjo7778.sao.client.EpicContourMesh;
+import net.minecraft.client.renderer.RenderType;
+import yesman.epicfight.api.client.model.SkinnedMesh;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -25,6 +29,14 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 @Pseudo
 @Mixin(targets="yesman.epicfight.client.renderer.patched.entity.PatchedLivingEntityRenderer",remap=false)
 public abstract class EpicAvatarGeometryMixin {
+    @Redirect(method="render(Lnet/minecraft/world/entity/LivingEntity;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
+        at=@At(value="INVOKE",target="Lyesman/epicfight/api/client/model/SkinnedMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"),
+        require=0,remap=false)
+    private void sao$weightedSkin(SkinnedMesh mesh,PoseStack stack,MultiBufferSource buffers,RenderType type,int light,float r,float g,float b,float alpha,int overlay,Armature armature,OpenMatrix4f[] poses,
+            LivingEntity actor,LivingEntityPatch<?> patch,LivingEntityRenderer<?,?> renderer,MultiBufferSource outer,PoseStack outerStack,int packedLight,float partial){
+        if(actor instanceof AbstractClientPlayer player&&EpicContourMesh.draw(player,mesh,stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses,false))return;
+        mesh.draw(stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses);
+    }
     @Inject(method="mulPoseStack",at=@At("TAIL"),remap=false,require=0)
     private void sao$scale(PoseStack pose,Armature armature,LivingEntity actor,LivingEntityPatch<?> patch,float partial,CallbackInfo ci){
         AvatarGeometry.scale(actor,pose);
@@ -38,7 +50,9 @@ public abstract class EpicAvatarGeometryMixin {
     private void sao$geometry(LivingEntityRenderer<?,?> renderer,LivingEntityPatch<?> patch,LivingEntity actor,OpenMatrix4f[] poses,
             MultiBufferSource buffers,PoseStack pose,int light,float partial,CallbackInfo ci){
         try{
-            if(actor instanceof AbstractClientPlayer player&&!EpicSkinRelief.failed())EpicSkinRelief.render(player,patch.getArmature(),poses,pose,buffers,light);
+            boolean weighted=actor instanceof AbstractClientPlayer player&&EpicContourMesh.consume(player,pose);
+            EpicContourMesh.layers(weighted);
+            if(!weighted&&actor instanceof AbstractClientPlayer player&&!EpicSkinRelief.failed())EpicSkinRelief.render(player,patch.getArmature(),poses,pose,buffers,light);
             var a=AvatarLooks.forActor(actor);
             if(!a.hasGeometry()||poses==null||poses.length<=9||poses[8]==null||poses[9]==null)return;
             boolean drawn=false;
@@ -57,6 +71,6 @@ public abstract class EpicAvatarGeometryMixin {
                 drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);
             }finally{pose.popPose();}
             if(drawn)AvatarGeometry.noteEpic();
-        }finally{AvatarGeometry.endEpicLayers();}
+        }finally{EpicContourMesh.layers(false);AvatarGeometry.endEpicLayers();}
     }
 }

@@ -277,8 +277,8 @@ public final class AvatarGeometry {
     private static Point torsoPoint(Point p,AvatarAppearance a){
         var shape=a.studio().shape();
         if(!shape.enabled())return p;
-        if(insideEpicLayers()){
-            // Epic Fight contour is outward-only. Do not fit accessories to a
+        if(insideEpicLayers()&&!EpicContourMesh.weightedLayers()){
+            // Epic Fight fallback contour is outward-only. Do not fit accessories to a
             // waist or shoulder deformation that its base mesh doesn't have.
             float depth=p.z<0?StudioShape.epicChest(shape,false,(p.x+24)/64,(p.y+20)/64):0;
             return new Point(p.x,p.y,p.z-depth);

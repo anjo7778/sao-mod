@@ -2,6 +2,10 @@ package dev.anjo7778.sao.client.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anjo7778.sao.client.EpicMenuGesture;
+import dev.anjo7778.sao.client.EpicContourMesh;
+import net.minecraft.client.renderer.RenderType;
+import yesman.epicfight.client.mesh.HumanoidMesh;
+import yesman.epicfight.api.client.model.SkinnedMesh;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -18,6 +22,22 @@ import yesman.epicfight.client.world.capabilites.entitypatch.player.LocalPlayerP
 @Pseudo
 @Mixin(targets="yesman.epicfight.client.renderer.FirstPersonRenderer",remap=false)
 public abstract class EpicFirstPersonGestureMixin {
+    @Redirect(method="render",at=@At(value="INVOKE",
+        target="Lyesman/epicfight/client/mesh/HumanoidMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"),
+        require=0,remap=false)
+    private void sao$weightedPov(HumanoidMesh mesh,PoseStack stack,MultiBufferSource buffers,RenderType type,int light,float r,float g,float b,float alpha,int overlay,Armature armature,OpenMatrix4f[] poses,
+            LocalPlayer actor,LocalPlayerPatch patch,LivingEntityRenderer<?,?> renderer,MultiBufferSource originalBuffer,PoseStack originalStack,int packedLight,float partial){
+        if(!EpicContourMesh.draw(actor,mesh,stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses,true))
+            mesh.draw(stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses);
+    }
+    @Redirect(method="render",at=@At(value="INVOKE",
+        target="Lyesman/epicfight/api/client/model/SkinnedMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"),
+        require=0,remap=false)
+    private void sao$weightedPovBase(SkinnedMesh mesh,PoseStack stack,MultiBufferSource buffers,RenderType type,int light,float r,float g,float b,float alpha,int overlay,Armature armature,OpenMatrix4f[] poses,
+            LocalPlayer actor,LocalPlayerPatch patch,LivingEntityRenderer<?,?> renderer,MultiBufferSource originalBuffer,PoseStack originalStack,int packedLight,float partial){
+        if(!EpicContourMesh.draw(actor,mesh,stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses,true))
+            mesh.draw(stack,buffers,type,light,r,g,b,alpha,overlay,armature,poses);
+    }
     @Redirect(method="render",at=@At(value="INVOKE",
         target="Lyesman/epicfight/api/model/Armature;getPoseAsTransformMatrix(Lyesman/epicfight/api/animation/Pose;Z)[Lyesman/epicfight/api/utils/math/OpenMatrix4f;"),
         require=0,remap=false)

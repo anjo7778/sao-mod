@@ -52,7 +52,7 @@ public final class EpicSkinRelief {
     private static List<Front> frontBindings(SkinnedMesh mesh){
         List<Front> result=new ArrayList<>();
         for(boolean jacket:new boolean[]{false,true}){
-            String part=jacket?"jacket":"body";if(!mesh.hasPart(part))continue;
+            String part=jacket?"jacket":"torso";if(!mesh.hasPart(part))continue;
             var vertices=mesh.getPart(part).getVertices();List<SkinReliefRenderer.Source> source=new ArrayList<>();
             for(int i=0;i+2<vertices.size();i+=3)source.add(new SkinReliefRenderer.Source(uv(mesh,vertices.get(i)),uv(mesh,vertices.get(i+1)),uv(mesh,vertices.get(i+2))));
             result.add(new Front(jacket,List.copyOf(vertices),SkinReliefRenderer.bindPatches(dev.anjo7778.sao.simulation.SkinReliefMesh.torsoGrid(jacket),source)));
@@ -63,7 +63,7 @@ public final class EpicSkinRelief {
         Vector3f[] p={new Vector3f(),new Vector3f(),new Vector3f()},n={new Vector3f(),new Vector3f(),new Vector3f()};
         var scratch=new Vector4f();
         for(var front:FRONTS.computeIfAbsent(mesh,EpicSkinRelief::frontBindings)){
-            if(mesh.getPart(front.jacket?"jacket":"body").isHidden())continue;
+            if(mesh.getPart(front.jacket?"jacket":"torso").isHidden())continue;
             for(var entry:front.bound){
                 int idx=entry.triangle()*3;
                 for(int j=0;j<3;j++){

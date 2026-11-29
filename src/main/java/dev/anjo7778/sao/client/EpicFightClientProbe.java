@@ -207,7 +207,8 @@ public final class EpicFightClientProbe {
                     avatarPhase=4;ticks=0;return;
                 }
                 if(avatarPhase==4){
-                    require(EpicSkinRelief.contourTriangles()>0,"Actual weighted chest contour submitted");
+                    require(EpicContourMesh.worldTriangles()>0,"Original Epic Fight weighted skin draw replaced");
+                    require(EpicContourMesh.shapedReliefTriangles()>0,"Relief follows weighted contour surface");
                     require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
                     StudioTextures.testBlink();StudioTextures.sync(c);
                     require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Actual painted eye texture selected by player");
@@ -216,12 +217,19 @@ public final class EpicFightClientProbe {
                 if(avatarPhase==5){
                     require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Blink held across rendered frames");
                     capture(c,"avatar-studio-contour-blink");
+                    c.options.setCameraType(CameraType.FIRST_PERSON);
+                    avatarPhase=6;ticks=0;return;
+                }
+                if(avatarPhase==6){
+                    require(EpicContourMesh.povTriangles()>0,"First-person weighted skin draw submitted");
+                    capture(c,"avatar-studio-first-person");
+                    c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
                     try{
                         AvatarLooks.save(c,AvatarLooks.current().withStudio(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT));
                         AvatarLooks.reload(c);StudioTextures.sync(c);
                         require(HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Original PNG restored when Studio effects disabled");
                     }catch(Exception e){throw new IllegalStateException("Studio restore probe",e);}
-                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK");
+                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK weighted={} pov={} relief={}",EpicContourMesh.worldTriangles(),EpicContourMesh.povTriangles(),EpicContourMesh.shapedReliefTriangles());
                     LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");

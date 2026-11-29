@@ -64,6 +64,20 @@ public final class AvatarProfileChecks {
         for(int i=2;i<100;i++){var next=spring.update(i,0,0,1);require(Math.abs(next.side())<=1&&next.back()>=0&&next.back()<=1);}
         require(Math.abs(spring.update(100,0,0,1).side())<.001f);
         require(spring.update(500,0,0,1).equals(new StudioMotion.Frame(0,0)));
+        var frame=new StudioSurface.Frame(0,1.5f,0,0,StudioShape.Kind.TORSO);
+        var delta=frame.delta(shape,1.6f/16,1.5f-(12-shape.height())/16,-2f/16);
+        require(delta.z()<-.5f/16);
+        require(frame.delta(shape,0,1.5f,-.125f).equals(new StudioShape.Point(0,0,0)));
+        for(int subdivision=1;subdivision<=8;subdivision++){
+            var triangles=StudioSurface.grid(subdivision);require(triangles.size()==subdivision*subdivision);
+            float sum=0;
+            for(var tri:triangles){
+                for(var q:List.of(tri.a(),tri.b(),tri.c()))require(q.a()>=0&&q.b()>=0&&q.c()>=0&&Math.abs(q.a()+q.b()+q.c()-1)<1e-5f);
+                float area=(tri.b().b()-tri.a().b())*(tri.c().c()-tri.a().c())-(tri.b().c()-tri.a().c())*(tri.c().b()-tri.a().b());
+                require(area>0);sum+=area;
+            }
+            require(Math.abs(sum-1)<1e-5f);
+        }
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
