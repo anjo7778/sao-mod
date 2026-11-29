@@ -435,6 +435,9 @@ public final class EpicFightClientProbe {
                 if(dev.anjo7778.sao.simulation.SaoSwordPath.get(skill,0)!=null){
                     for(int strike=0;strike<skill.move.hits;strike++)
                         require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
+                    if(skill==Skill.HORIZONTAL)
+                        require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill).get().nativeAuthored(),
+                            "Horizontal actually loaded its independent native asset");
                     LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
                     require(sampledStances.size()>=3,"Live animated stance and free arm: "+skill);
                     LOG.info("SAO_EF_STANCE_{}_OK poses={}",skill.name(),sampledStances.size());
@@ -445,6 +448,13 @@ public final class EpicFightClientProbe {
                     var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
                     require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
                     require(other.getHealth()==100,"No collateral damage to bystander");
+                    if(skill==Skill.HORIZONTAL){
+                        Vec3 moved=p.position().subtract(leapOrigin);
+                        require(moved.horizontalDistance()>=.10&&moved.horizontalDistance()<=.34
+                            &&moved.z>=.035&&moved.x<=-.035&&Math.abs(moved.y)<.12,
+                            "Native Horizontal must really step forward and right, not remain frozen: "+moved);
+                        LOG.info("SAO_EF_HORIZONTAL_REAL_FOOTWORK_OK displacement={}",moved);
+                    }
                     if(skill==Skill.SONIC_LEAP){
                         Vec3 moved=p.position().subtract(leapOrigin);
                         require(dev.anjo7778.sao.simulation.SonicLeapRules.validDisplacement(moved.x,moved.y,moved.z,0,1,true),
