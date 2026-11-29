@@ -48,7 +48,8 @@ public final class OnboardingClientProbe {
     private static long npcFrames,lastPostNpcFrames,npcContourBefore,npcSurfaceBefore,lastOpenReads,lastHalfReads,lastClosedReads,lastSpeechReads;
     private static boolean greetingSent;
     private static int previousSelected;
-    private static boolean npcWasNoAi;
+    private static boolean npcWasNoAi,previousHudHidden;
+    private static float npcYaw,npcPitch,npcBodyYaw,npcHeadYaw;
     private static net.minecraft.client.CameraType returnCamera;
     @SubscribeEvent public static void rendered(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
         long frames=CityNpcRenderer.watchedFrames();
@@ -229,7 +230,8 @@ public final class OnboardingClientProbe {
             }
             case 15->{
                 if(c.screen!=null||ticks<15)return;
-                returnCamera=c.options.getCameraType();c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+                returnCamera=c.options.getCameraType();previousHudHidden=c.options.hideGui;
+                c.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);c.options.hideGui=true;
                 action(c,p->{
                     var level=p.serverLevel();
                     var nearby=level.getEntitiesOfClass(dev.anjo7778.sao.entity.CityNpc.class,p.getBoundingBox().inflate(50),
@@ -253,8 +255,12 @@ public final class OnboardingClientProbe {
                             npcId=npc.getUUID();
                             // Pause this naturally spawned actor only for the
                             // disposable close-up. Restore its AI before saving.
-                            npcWasNoAi=npc.isNoAi();npc.setNoAi(true);
-                            npc.getNavigation().stop();npc.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                            npcWasNoAi=npc.isNoAi();npcYaw=npc.getYRot();npcPitch=npc.getXRot();npcBodyYaw=npc.yBodyRot;npcHeadYaw=npc.getYHeadRot();
+                            npc.setNoAi(true);npc.getNavigation().stop();npc.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                            // Actual server actor faces the camera in this
+                            // disposable close-up; restore pose and AI later.
+                            float faceYaw=net.minecraft.util.Mth.wrapDegrees(yaw+180);
+                            npc.setYRot(faceYaw);npc.setXRot(0);npc.yBodyRot=faceYaw;npc.setYHeadRot(faceYaw);
                             LOG.info("SAO_NPC_CLOSEUP_TARGET {} appearance={} distance={}",npcId,npc.appearance(),npc.distanceTo(p));
                             return;
                         }
@@ -278,7 +284,13 @@ public final class OnboardingClientProbe {
                 float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
                 float pitch=(float)-Math.toDegrees(Math.atan2(dy,Math.hypot(dx,dz)));
                 c.player.setYRot(yaw);c.player.yRotO=yaw;c.player.setXRot(pitch);c.player.xRotO=pitch;
-                if(ticks<12)return;
+                if(ticks<20)return;
+                // Wait for actual server-authored head orientation to arrive
+                // instead of accepting a rear/side view of the right texture.
+                var toViewer=c.player.position().subtract(npc.position());
+                float toward=(float)(Math.toDegrees(Math.atan2(toViewer.z,toViewer.x))-90);
+                var living=(dev.anjo7778.sao.entity.CityNpc)npc;
+                if(Math.abs(net.minecraft.util.Mth.wrapDegrees(toward-living.getYHeadRot()))>30)return;
                 if(CityNpcRenderer.watchedFrames()<=npcFrames){
                     if(ticks%40==0)LOG.info("SAO_NPC_CLOSEUP_WAIT target={} appearance={} watchedFrames={}",npcId,((dev.anjo7778.sao.entity.CityNpc)npc).appearance(),CityNpcRenderer.watchedFrames());
                     return;
@@ -308,11 +320,12 @@ public final class OnboardingClientProbe {
                 LOG.info("SAO_STUDIO_NPC_BLINK_OK open={} half={} closed={} profiles={} bytes={}",CityNpcRenderer.watchedOpen(),CityNpcRenderer.watchedHalf(),CityNpcRenderer.watchedClosed(),NpcFaceTextures.profiles(),NpcFaceTextures.rgbaBytes());
                 LOG.info("SAO_STUDIO_NPC_PROFILE_OK contour={} surface={}",ContourRig.npcFrames(),ContourRig.surfaceFrames());
                 LOG.info("SAO_NPC_CLOSEUP_RENDERED_OK {} frames={}",npcId,CityNpcRenderer.watchedFrames());
-                CityNpcRenderer.watchCosmetic(null);c.options.setCameraType(returnCamera);
+                CityNpcRenderer.watchCosmetic(null);c.options.setCameraType(returnCamera);c.options.hideGui=previousHudHidden;
                 action(c,p->{
                     var actor=p.serverLevel().getEntity(npcId);
                     require(actor instanceof dev.anjo7778.sao.entity.CityNpc,"Watched natural NPC still exists");
-                    ((dev.anjo7778.sao.entity.CityNpc)actor).setNoAi(npcWasNoAi);
+                    var restored=(dev.anjo7778.sao.entity.CityNpc)actor;
+                    restored.setYRot(npcYaw);restored.setXRot(npcPitch);restored.yBodyRot=npcBodyYaw;restored.setYHeadRot(npcHeadYaw);restored.setNoAi(npcWasNoAi);
                     require(p.teleportTo(p.serverLevel(),returnPosition.x,returnPosition.y,returnPosition.z,java.util.Set.of(),returnYaw,returnPitch),"Return from disposable close-up");
                     verifyKit(p);
                 });next();
