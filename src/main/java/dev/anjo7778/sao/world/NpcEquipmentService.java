@@ -18,6 +18,7 @@ import java.util.*;
 public final class NpcEquipmentService {
     private NpcEquipmentService(){}
     private record Offer(Profile seller,int slot,ItemStack item,int price,NpcDailyPlan.Plan destination,boolean repair){}
+    private record ResaleOffer(Profile smith,NpcPopulationData.ResaleItem item,int price,NpcDailyPlan.Plan destination){}
     private static int price(ItemStack item){
         return item.is(SaoItems.STEEL_SWORD.get())?32+8*NativeSteelSword.quality(item).ordinal():12;
     }
@@ -76,14 +77,49 @@ public final class NpcEquipmentService {
         }
         return best!=null?best:bestArmor;
     }
+    private static ResaleOffer resale(ServerLevel level,State s){
+        if(s.profile().occupation()!=Occupation.ADVENTURER||s.needs().health()<35||NpcRoutine.resting(s.profile(),level.getDayTime()))return null;
+        var pop=NpcPopulationData.get(level.getServer());
+        long epoch=Math.max(0,level.getServer().overworld().getGameTime()/AdventureProgress.EPOCH_TICKS);
+        var item=pop.resaleCandidate(s.profile(),epoch);if(item==null)return null;
+        int price=NpcGearRules.resalePrice(item.stack());
+        for(var smith:pop.roster(s.profile().currentFloor()).stream().filter(v->v.profile().occupation()==Occupation.BLACKSMITH)
+            .filter(v->NpcDailyPlan.at(v,level.getDayTime()).activity()==NpcDailyPlan.Activity.WORK)
+            .sorted(Comparator.<State>comparingLong(v->{long dx=v.profile().workX()-s.profile().homeX(),dz=v.profile().workZ()-s.profile().homeZ();return dx*dx+dz*dz;}).thenComparing(v->v.profile().id())).toList()){
+            if(pop.supplierBudget(smith.profile().id())<price)continue;
+            var pos=NpcForgeWorkshop.fixtures(smith.profile()).output();
+            if(!level.hasChunkAt(pos)||!(level.getBlockEntity(pos) instanceof BarrelBlockEntity stock)||!NpcForgeWorkshop.insert(NpcForgeWorkshop.copy(stock),item.stack()))continue;
+            var dest=NpcDailyPlan.at(smith,level.getDayTime()).destination();
+            return new ResaleOffer(smith.profile(),item,price,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest));
+        }
+        return null;
+    }
     public static NpcDailyPlan.Plan plan(ServerLevel level,State s){
+        var sale=resale(level,s);if(sale!=null)return sale.destination();
         var offer=offer(level,s);return offer==null?null:offer.destination();
+    }
+    private static boolean sell(CityNpc actor,ServerLevel level,ResaleOffer sale,NpcPopulationData pop){
+        if(!actor.matchesPlan(sale.destination())||!actor.atScheduledDestination())return false;
+        if(!(level.getEntity(sale.smith().id()) instanceof CityNpc smith)||!smith.isAlive()||smith.originFloor()!=actor.originFloor()
+            ||!smith.atScheduledDestination()||!smith.matchesPlan(new NpcDailyPlan.Plan(NpcDailyPlan.Activity.WORK,sale.destination().destination()))
+            ||actor.distanceToSqr(smith)>36||!actor.hasLineOfSight(smith))return false;
+        var pos=NpcForgeWorkshop.fixtures(sale.smith()).output();
+        if(!level.hasChunkAt(pos)||!CityRules.isSafeZone(level,pos.getX(),pos.getZ())||!(level.getBlockEntity(pos) instanceof BarrelBlockEntity stock)
+            ||level.players().stream().anyMatch(p->p.containerMenu!=p.inventoryMenu&&p.distanceToSqr(smith)<400))return false;
+        var updated=NpcForgeWorkshop.copy(stock);
+        if(!NpcForgeWorkshop.insert(updated,sale.item().stack()))return false;
+        long epoch=Math.max(0,level.getServer().overworld().getGameTime()/AdventureProgress.EPOCH_TICKS);
+        if(!pop.settleResale(actor.originFloor(),actor.getUUID(),smith.getUUID(),sale.item(),sale.price(),level.getDayTime(),epoch))return false;
+        NpcForgeWorkshop.apply(stock,updated);
+        actor.reviewMenu(new NpcMenuReview(NpcMenuReview.Kind.PURCHASE,"Sold "+sale.item().stack().getHoverName().getString()+"|"+sale.price()+" Col"));
+        return true;
     }
     public static boolean tick(CityNpc buyer,ServerLevel level){
         if(!buyer.boundAdventurer()||!buyer.isAlive()||!CityRules.hasRegionalSettlements(level))return false;
         var pop=NpcPopulationData.get(level.getServer());var s=pop.state(buyer.originFloor(),buyer.getUUID());
         var sim=AdventureSimulationData.get(level.getServer());
         if(s==null||sim.journey(s).active()||sim.trip(s)!=null&&sim.trip(s).active())return false;
+        var sale=resale(level,s);if(sale!=null)return sell(buyer,level,sale,pop);
         var offer=offer(level,s);
         if(offer==null||!buyer.matchesPlan(offer.destination())||!buyer.atScheduledDestination())return false;
         if(!(level.getEntity(offer.seller().id()) instanceof CityNpc smith)||!smith.isAlive()
