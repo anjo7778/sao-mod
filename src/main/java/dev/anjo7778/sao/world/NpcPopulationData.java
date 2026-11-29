@@ -164,6 +164,28 @@ public final class NpcPopulationData extends SavedData {
         return (current.isEmpty()||spareArmor.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_ARMOR)
             &&NpcArmorChoice.wants(profile,current,candidate,wallet(profile).col(),price);
     }
+    /** Update only the exact projected piece after native durability damage. */
+    public void recordArmorWear(UUID id,EquipmentSlot slot,ItemStack before,ItemStack after){
+        var pieces=ownedArmor.get(id);
+        if(pieces==null||before.isEmpty()||!ItemStack.matches(pieces.getOrDefault(slot,ItemStack.EMPTY),before)||ItemStack.matches(before,after))return;
+        if(after.isEmpty()){
+            pieces.remove(slot);
+            var spares=spareArmor.get(id);
+            if(spares!=null){
+                int best=-1;
+                for(int i=0;i<spares.size();i++)if(NpcArmorChoice.slot(spares.get(i))==slot&&(best<0||NpcArmorChoice.value(spares.get(i))>NpcArmorChoice.value(spares.get(best))))best=i;
+                if(best>=0)pieces.put(slot,spares.remove(best));
+                if(spares.isEmpty())spareArmor.remove(id);
+            }
+            if(pieces.isEmpty())ownedArmor.remove(id);
+        }else{
+            if(NpcArmorChoice.slot(after)!=slot||after.getDamageValue()<before.getDamageValue())return;
+            var expected=before.copy();expected.setDamageValue(after.getDamageValue());
+            if(!ItemStack.matches(expected,after))return;
+            pieces.put(slot,after.copy());
+        }
+        setDirty();
+    }
     public List<ItemStack> spareArmor(UUID id){return spareArmor.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
