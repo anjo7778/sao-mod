@@ -4,6 +4,8 @@ import dev.anjo7778.sao.simulation.*;
 import dev.anjo7778.sao.simulation.AdventurerMind.*;
 import dev.anjo7778.sao.simulation.NpcRoster.*;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +24,9 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,net.minecraft.world.item.ItemStack> blades=new HashMap<>();
     private final Map<UUID,List<net.minecraft.world.item.ItemStack>> spareBlades=new HashMap<>();
     private static final int MAX_SPARE_BLADES=4;
+    private final Map<UUID,EnumMap<EquipmentSlot,ItemStack>> ownedArmor=new HashMap<>();
+    private final Map<UUID,List<ItemStack>> spareArmor=new HashMap<>();
+    private static final int MAX_SPARE_ARMOR=12;
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
@@ -150,6 +155,16 @@ public final class NpcPopulationData extends SavedData {
         return spareBlades.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_BLADES&&NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition());
     }
     public List<net.minecraft.world.item.ItemStack> spareBlades(UUID id){return spareBlades.getOrDefault(id,List.of()).stream().map(net.minecraft.world.item.ItemStack::copy).toList();}
+    public ItemStack armor(UUID id,EquipmentSlot slot){
+        var pieces=ownedArmor.get(id);return pieces==null?ItemStack.EMPTY:pieces.getOrDefault(slot,ItemStack.EMPTY).copy();
+    }
+    public boolean canBuyArmor(Profile profile,ItemStack candidate,int price){
+        var slot=NpcArmorChoice.slot(candidate);if(slot==null||profile.occupation()!=Occupation.ADVENTURER)return false;
+        var current=armor(profile.id(),slot);
+        return (current.isEmpty()||spareArmor.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_ARMOR)
+            &&NpcArmorChoice.wants(profile,current,candidate,wallet(profile).col(),price);
+    }
+    public List<ItemStack> spareArmor(UUID id){return spareArmor.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
     public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id);}
@@ -178,12 +193,19 @@ public final class NpcPopulationData extends SavedData {
         if(b==null||s==null||b.profile().occupation()!=Occupation.ADVENTURER||s.profile().occupation()!=Occupation.BLACKSMITH
             ||NpcRoutine.resting(b.profile(),time)||b.needs().health()<35||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK)return false;
         boolean blade=item.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get());
-        if(!blade&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
+        boolean armor=NpcArmorChoice.slot(item)!=null;
+        if(armor&&!canBuyArmor(b.profile(),item,price))return false;
+        if(!blade&&!armor&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
         if(blade&&!canUpgradeBlade(b.profile(),item,price))return false;
         var w=AdventurerMarket.buyGoods(wallet(b.profile()),price,epoch);
         int received=goodsReceipts(seller);
         if(w==null||received>AdventurerMarket.MAX-price)return false;
         wallets.put(buyer,w);goodsReceipts.put(seller,received+price);
+        if(armor){
+            var slot=NpcArmorChoice.slot(item);
+            var old=ownedArmor.computeIfAbsent(buyer,k->new EnumMap<>(EquipmentSlot.class)).put(slot,item.copy());
+            if(old!=null&&!old.isEmpty())spareArmor.computeIfAbsent(buyer,k->new ArrayList<>()).add(old);
+        }
         if(blade){
             var old=blades.put(buyer,item.copy());
             if(old!=null&&!old.isEmpty())spareBlades.computeIfAbsent(buyer,k->new ArrayList<>()).add(old);
@@ -438,7 +460,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -526,7 +548,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",14);ListTag capitals=new ListTag();
+        root.putInt("schema",15);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -596,6 +618,8 @@ public final class NpcPopulationData extends SavedData {
         }
         var blade=blades.get(p.id());if(blade!=null&&!blade.isEmpty())b.put("blade",blade.save(registries));
         var spares=spareBlades.get(p.id());if(spares!=null&&!spares.isEmpty()){var list=new ListTag();for(var spare:spares)list.add(spare.save(registries));b.put("spareBlades",list);}
+        var pieces=ownedArmor.get(p.id());if(pieces!=null&&!pieces.isEmpty()){var list=new ListTag();for(var piece:pieces.values())list.add(piece.save(registries));b.put("armor",list);}
+        var armorSpare=spareArmor.get(p.id());if(armorSpare!=null&&!armorSpare.isEmpty()){var list=new ListTag();for(var piece:armorSpare)list.add(piece.save(registries));b.put("spareArmor",list);}
         int receipts=goodsReceipts(p.id());if(receipts>0)b.putInt("goodsReceipts",receipts);
         int supplierPaid=supplierPayments(p.id());if(supplierPaid>0)b.putInt("supplierPayments",supplierPaid);
         var shop=shops.get(p.id());if(shop!=null){b.putInt("sold",shop.sold());b.putInt("restocked",shop.restocked());}
@@ -623,6 +647,27 @@ public final class NpcPopulationData extends SavedData {
                 spares.add(spare);
             }
             if(!spares.isEmpty())spareBlades.put(p.id(),spares);
+        }
+        if(b.contains("armor",Tag.TAG_LIST)){
+            var list=b.getList("armor",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>4||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid owned armor");
+            var pieces=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
+            for(int i=0;i<list.size();i++){
+                var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();var slot=NpcArmorChoice.slot(piece);
+                if(slot==null||pieces.putIfAbsent(slot,piece)!=null)throw new IllegalArgumentException("Invalid armor slot");
+            }
+            if(!pieces.isEmpty())ownedArmor.put(p.id(),pieces);
+        }
+        if(b.contains("spareArmor",Tag.TAG_LIST)){
+            var list=b.getList("spareArmor",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_SPARE_ARMOR||wallet(p).goodsOrders()<list.size())throw new IllegalArgumentException("Invalid spare armor");
+            var pieces=new ArrayList<ItemStack>();
+            for(int i=0;i<list.size();i++){
+                var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
+                if(NpcArmorChoice.slot(piece)==null)throw new IllegalArgumentException("Invalid spare armor piece");
+                pieces.add(piece);
+            }
+            if(!pieces.isEmpty())spareArmor.put(p.id(),pieces);
         }
         if(b.contains("goodsReceipts",Tag.TAG_INT)){
             int n=b.getInt("goodsReceipts");
