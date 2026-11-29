@@ -527,6 +527,14 @@ public final class EpicFightSkillBridge {
         }
     }
     /** Animation-only test: no damage authorization, no cost or movement. */
+    /** Separate harmless authored-motion lab: never enters the paid strike ledger. */
+    public static boolean canStartImportedPreview(ServerPlayer p){
+        var patch=EpicFightCapabilities.getServerPlayerPatch(p);
+        if(!DeveloperSwordTest.enabled(p)||!available(p,patch))return false;
+        var s=session(p);
+        return s.active==null&&s.preview==null&&s.connect==null&&!s.ledger.recovering(now(p))
+            &&!patch.getEntityState().inaction();
+    }
     public static boolean preview(ServerPlayer p,Skill skill){
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(!DeveloperSwordTest.enabled(p)||!available(p,patch)||skill==null||!EpicSkillLedger.supported(skill))return false;
