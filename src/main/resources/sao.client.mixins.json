@@ -13,6 +13,8 @@
     "LocalAvatarSkinMixin",
     "AvatarBodyScaleMixin",
     "EpicAvatarGeometryMixin",
+    "NativeStudioArmorMixin",
+    "EpicStudioArmorMixin",
     "EpicMenuGestureMixin",
     "EpicFirstPersonGestureMixin",
     "EarlySkillKeyMixin",

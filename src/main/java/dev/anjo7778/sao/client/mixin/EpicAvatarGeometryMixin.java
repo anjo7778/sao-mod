@@ -44,14 +44,13 @@ public abstract class EpicAvatarGeometryMixin {
     @Inject(method="renderLayer",at=@At("HEAD"),remap=false,require=0)
     private void sao$begin(LivingEntityRenderer<?,?> renderer,LivingEntityPatch<?> patch,LivingEntity actor,OpenMatrix4f[] poses,
             MultiBufferSource buffers,PoseStack pose,int light,float partial,CallbackInfo ci){
-        AvatarGeometry.beginEpicLayers();
+        AvatarGeometry.beginEpicLayers();EpicContourMesh.beginLayers(actor,pose);
     }
     @Inject(method="renderLayer",at=@At("TAIL"),remap=false,require=0)
     private void sao$geometry(LivingEntityRenderer<?,?> renderer,LivingEntityPatch<?> patch,LivingEntity actor,OpenMatrix4f[] poses,
             MultiBufferSource buffers,PoseStack pose,int light,float partial,CallbackInfo ci){
         try{
-            boolean weighted=actor instanceof AbstractClientPlayer player&&EpicContourMesh.consume(player,pose);
-            EpicContourMesh.layers(weighted);
+            boolean weighted=EpicContourMesh.weightedLayers();
             if(!weighted&&actor instanceof AbstractClientPlayer player&&!EpicSkinRelief.failed())EpicSkinRelief.render(player,patch.getArmature(),poses,pose,buffers,light);
             var a=AvatarLooks.forActor(actor);
             if(!a.hasGeometry()||poses==null||poses.length<=9||poses[8]==null||poses[9]==null)return;
@@ -71,6 +70,6 @@ public abstract class EpicAvatarGeometryMixin {
                 drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);
             }finally{pose.popPose();}
             if(drawn)AvatarGeometry.noteEpic();
-        }finally{EpicContourMesh.layers(false);AvatarGeometry.endEpicLayers();}
+        }finally{EpicContourMesh.endLayers();AvatarGeometry.endEpicLayers();}
     }
 }

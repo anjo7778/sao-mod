@@ -8,6 +8,7 @@ import dev.anjo7778.sao.simulation.StudioShape.Kind;
 import dev.anjo7778.sao.simulation.StudioStyle.Shape;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -22,7 +23,9 @@ public final class ContourRig {
     private static final Map<ModelPart,List<Vertex>> RAW=new WeakHashMap<>();
     private static final Map<ModelPart,Cached> CACHE=new WeakHashMap<>();
     private static final Map<ModelPart,Selection> ACTIVE=new WeakHashMap<>();
-    private static long frames;
+    private static long frames,armorFrames;
+    private static final Set<ModelPart> ARMOR=Collections.newSetFromMap(new WeakHashMap<>());
+    public static long armorFrames(){return armorFrames;}
     private ContourRig(){}
     public static long frames(){return frames;}
     public static void bind(PlayerModel<?> model,LivingEntity actor){
@@ -32,13 +35,36 @@ public final class ContourRig {
         if(actor!=c.player||!HdAvatarSkins.allowed(c)||HdAvatarSkins.baseTexture()==null||actor.isInvisible()||actor.isSpectator())return;
         var style=AvatarLooks.forActor(actor).studio().shape();if(!style.enabled())return;
         if(c.screen==null&&c.options.getCameraType().isFirstPerson())return;
-        if(actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()){
-            set(style,Kind.TORSO,model.body,model.jacket);
-            set(style,Kind.ARM,model.rightArm,model.rightSleeve,model.leftArm,model.leftSleeve);
-        }
-        if(actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()&&actor.getItemBySlot(EquipmentSlot.FEET).isEmpty())
-            set(style,Kind.LEG,model.rightLeg,model.rightPants,model.leftLeg,model.leftPants);
+        // Stock armor uses the same deformation. With unsupported equipment,
+        // leave its covered region rigid; leggings also cover lower torso.
+        boolean nativeFit=!dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor)||c.screen instanceof HdAvatarScreen;
+        boolean chest=actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.CHEST);
+        boolean legs=actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.LEGS);
+        boolean feet=actor.getItemBySlot(EquipmentSlot.FEET).isEmpty()||nativeFit&&StudioArmorFit.region(actor,EquipmentSlot.FEET);
+        if(chest&&legs)set(style,Kind.TORSO,model.body,model.jacket);
+        if(chest)set(style,Kind.ARM,model.rightArm,model.rightSleeve,model.leftArm,model.leftSleeve);
+        if(legs&&feet)set(style,Kind.LEG,model.rightLeg,model.rightPants,model.leftLeg,model.leftPants);
     }
+    public static void clearArmor(HumanoidModel<?> model){
+        for(var part:new ModelPart[]{model.body,model.head,model.hat,model.rightArm,model.leftArm,model.rightLeg,model.leftLeg}){
+            if(ARMOR.remove(part))ACTIVE.remove(part);
+        }
+    }
+    public static void bindArmor(HumanoidModel<?> model,LivingEntity actor,EquipmentSlot slot){
+        clearArmor(model);
+        var c=Minecraft.getInstance();
+        // Epic Fight may call this native layer to inspect a bake. Do not
+        // replace the armor source geometry during that offscreen bake.
+        if(AvatarGeometry.insideEpicLayers()||!StudioArmorFit.optedIn(actor)||!StudioArmorFit.stock(actor,slot)
+            ||dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor)&&!(c.screen instanceof HdAvatarScreen))return;
+        var shape=AvatarLooks.current().studio().shape();
+        boolean chest=StudioArmorFit.region(actor,EquipmentSlot.CHEST),legs=StudioArmorFit.region(actor,EquipmentSlot.LEGS),
+            feet=StudioArmorFit.region(actor,EquipmentSlot.FEET);
+        if((slot==EquipmentSlot.CHEST||slot==EquipmentSlot.LEGS)&&chest&&legs)armor(shape,Kind.TORSO,model.body);
+        if(slot==EquipmentSlot.CHEST&&chest)armor(shape,Kind.ARM,model.rightArm,model.leftArm);
+        if((slot==EquipmentSlot.LEGS||slot==EquipmentSlot.FEET)&&legs&&feet)armor(shape,Kind.LEG,model.rightLeg,model.leftLeg);
+    }
+    private static void armor(Shape s,Kind k,ModelPart... parts){set(s,k,parts);Collections.addAll(ARMOR,parts);}
     private static void set(Shape s,Kind k,ModelPart... parts){var a=new Selection(s,k);for(var part:parts)ACTIVE.put(part,a);}
     static Vertex vertex(ModelPart part,Vertex v){var s=ACTIVE.get(part);return s==null?v:StudioShape.deform(v,s.shape,s.kind);}
     static List<Vertex> source(ModelPart part){
@@ -66,7 +92,7 @@ public final class ContourRig {
             for(var v:mesh)out.addVertex(matrix,v.x()/16f,v.y()/16f,v.z()/16f).setColor(color).setUv(v.u(),v.v())
                 .setOverlay(overlay).setLight(light).setNormal(matrix,v.nx(),v.ny(),v.nz());
         }finally{pose.popPose();}
-        frames++;return true;
+        frames++;if(ARMOR.contains(part))armorFrames++;return true;
     }
     private static final class Capture implements VertexConsumer {
         final List<Vertex> vertices=new ArrayList<>();

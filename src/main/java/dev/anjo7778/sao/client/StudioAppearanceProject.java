@@ -28,7 +28,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
     private static final Set<String> SETTINGS=Set.of("body","layers","relief","connectedLayers","depth","bodyContour",
         "chestProjection","chestWidth","chestHeight","waistContour","hipWidth","shoulderWidth","limbTaper",
         "faceOn","blink","eyeMode","eyeLayer","gradeOn","contrast","saturation","warmth",
-        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape");
+        "hairStyle","hairAuto","hairColor","hairLength","hairVolume","wind","outfitColor","trimColor","collar","belt","cuffs","boots","cape","armorFit","hairPhysics");
     static StudioAppearanceProject read(Path path)throws IOException{
         if(!Files.isRegularFile(path)||Files.size(path)>MAX_PROJECT)throw new IOException("Studio project limit is 48 MiB; use PNG import for larger skins");
         // Bound actual bytes too, even if the file changes after the size check.
@@ -132,7 +132,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
             Motion motion=new Motion(enhanced,num(extra,"hairLength",1),num(extra,"hairVolume",1),num(extra,"wind",.25f),
                 flag(extra,"hairAuto",true)?-1:color(extra,"hairColor"),color(extra,"outfitColor"),color(extra,"trimColor"),enhanced?flags:0);
             Hair hair=switch(extra.getOrDefault("hairStyle","none")){case "short"->Hair.BOB;case "long"->Hair.LONG;case "pony"->Hair.PONYTAIL;default->Hair.SKIN;};
-            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion),hair);
+            return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false)),hair);
         }catch(IllegalArgumentException e){throw new IOException("Invalid appearance settings",e);}
     }
     private static float[] vector(JsonReader r,int n)throws IOException{

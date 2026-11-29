@@ -197,7 +197,7 @@ public final class EpicFightClientProbe {
                     try{
                         var project=StudioAppearanceProject.read(c.gameDirectory.toPath().resolve("hd-probe.appearance.json"));
                         var previous=AvatarLooks.current();
-                        var styled=previous.withStudio(project.studio()).withRelief(project.relief());
+                        var styled=previous.withStudio(project.studio().withArmorFit(true)).withRelief(project.relief());
                         AvatarLooks.save(c,styled);AvatarLooks.reload(c);
                         require(styled.equals(AvatarLooks.current()),"Studio style persists");
                         require(styled.studio().eyes().calibrated()&&styled.studio().shape().enabled(),"Studio parsed both calibrated eyes and shape");
@@ -224,12 +224,24 @@ public final class EpicFightClientProbe {
                     require(EpicContourMesh.povTriangles()>0,"First-person weighted skin draw submitted");
                     capture(c,"avatar-studio-first-person");
                     c.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                    action(c,p->p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_CHESTPLATE)));
+                    avatarPhase=7;ticks=0;return;
+                }
+                if(avatarPhase==7){
+                    require(c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.IRON_CHESTPLATE),"Actual stock chestplate equipped");
+                    require(EpicContourMesh.armorTriangles()>0,"Actual fitted stock armor triangles submitted");
+                    capture(c,"avatar-studio-fitted-iron");
+                    action(c,p->p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,net.minecraft.world.item.ItemStack.EMPTY));
+                    avatarPhase=8;ticks=0;return;
+                }
+                if(avatarPhase==8){
+                    require(c.player.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST).isEmpty(),"Armor fixture restored");
                     try{
                         AvatarLooks.save(c,AvatarLooks.current().withStudio(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT));
                         AvatarLooks.reload(c);StudioTextures.sync(c);
                         require(HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Original PNG restored when Studio effects disabled");
                     }catch(Exception e){throw new IllegalStateException("Studio restore probe",e);}
-                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK weighted={} pov={} relief={}",EpicContourMesh.worldTriangles(),EpicContourMesh.povTriangles(),EpicContourMesh.shapedReliefTriangles());
+                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK weighted={} pov={} relief={} armor={}",EpicContourMesh.worldTriangles(),EpicContourMesh.povTriangles(),EpicContourMesh.shapedReliefTriangles(),EpicContourMesh.armorTriangles());
                     LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");

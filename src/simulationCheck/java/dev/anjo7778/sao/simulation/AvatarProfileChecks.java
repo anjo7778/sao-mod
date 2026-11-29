@@ -78,6 +78,11 @@ public final class AvatarProfileChecks {
             }
             require(Math.abs(sum-1)<1e-5f);
         }
+        var fitted=style.withArmorFit(true);
+        require(StudioStyle.read(new java.util.Properties()).equals(StudioStyle.DEFAULT));
+        var armorProps=new java.util.Properties();fitted.write(armorProps);
+        require(StudioStyle.read(armorProps).equals(fitted)&&fitted.withEyes(style.eyes()).armorFit());
+        armorProps.remove("studioArmorFit");require(!StudioStyle.read(armorProps).armorFit());
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
