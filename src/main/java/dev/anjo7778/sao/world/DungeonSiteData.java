@@ -37,7 +37,7 @@ final class DungeonSiteData extends SavedData {
             for(int j=0;j<ids.size();j++)actors.add(UUID.fromString(ids.getString(j)));
             var site=new Site(n.getUUID("id"),n.getLong("floor"),n.getInt("gate"),n.getInt("x"),n.getInt("y"),n.getInt("z"),n.getUUID("guardian"),
                 DungeonEncounter.Status.valueOf(n.getString("status")),actors);
-            if(!FloorLayout.supported(site.floor())||FloorLayout.floorAt(site.x(),site.z())!=site.floor()||data.sites.putIfAbsent(new Key(site.floor(),site.gate()),site)!=null)
+            if(!FloorLayout.supported(site.floor())||Math.abs((long)site.x()-FloorLayout.center(site.floor()).x())>512||Math.abs((long)site.z()-FloorLayout.center(site.floor()).z())>512||(site.floor()>1&&FloorLayout.floorAt(site.x(),site.z())!=site.floor())||data.sites.putIfAbsent(new Key(site.floor(),site.gate()),site)!=null)
                 throw new IllegalArgumentException("Invalid or repeated dungeon site");
         }
         return data;
