@@ -19,6 +19,8 @@ import java.util.*;
 public final class NpcSkinCatalog {
     private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool,Map<String,ResourceLocation> roles,Map<String,ResourceLocation> slim){}
     private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),Map.of());
+    private static volatile long generation;
+    static long generation(){return generation;}
     private NpcSkinCatalog(){}
     @SubscribeEvent public static void register(RegisterClientReloadListenersEvent event){
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
@@ -46,7 +48,7 @@ public final class NpcSkinCatalog {
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
             }
-            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(roles),Map.copyOf(slim));
+            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool),Map.copyOf(roles),Map.copyOf(slim));generation++;
         });
     }
     static boolean slim(ResourceLocation texture){return texture!=null&&texture.getPath().startsWith("textures/npc/slim/");}
