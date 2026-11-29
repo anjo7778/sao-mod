@@ -80,3 +80,7 @@ NPC relief uses a separate 12-entry LRU of bound meshes, one mask cell per vanil
 
 
 NPC catalog now admits at most 128 MiB of aggregate decoded base-level RGBA texture data in deterministic resource order. Assets beyond the cap fall back; this is not a measurement of actual GPU allocation (mipmaps and driver overhead are additional). The branch-specific NPC Skin Library Verification workflow runs check and runGameTestServer. Graphical acceptance and actual licensed art are still outstanding.
+
+
+### Shared personal appearances — supersedes profession slots
+Install classic artwork under textures/npc/shared/0000.png through 2047.png and slim artwork under textures/npc/slim/shared/0000.png through 2047.png. UUID overrides win. Shared selection uses stable UUID slots and sparse wraparound; the first resolved automatic custom asset is recorded in the singleplayer world at sao-avatar/npc-skins.properties, saved every 100 client ticks or on world change. Missing saved assets temporarily use vanilla; restoring the same path restores the appearance. Keep file IDs and rig paths unchanged when expanding packs. This is local presentation persistence, not multiplayer authority; abrupt termination before flush may lose recent assignments. Equipment and occupation do not select skins. Legacy generic slots remain fallback; role slots are retired. No community artwork or client acceptance yet.
