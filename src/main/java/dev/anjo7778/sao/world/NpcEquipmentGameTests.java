@@ -19,6 +19,23 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class NpcEquipmentGameTests {
     @GameTest(template="empty")
+    public static void actualCacheTransferAndUniqueClaims(GameTestHelper helper){
+        var pop=new NpcPopulationData();pop.discover(1,42);
+        var p=pop.roster(1).stream().filter(s->HuntContract.melee(s.profile())).findFirst().orElseThrow().profile();
+        var chest=new net.minecraft.world.SimpleContainer(3);
+        var reward=NamedGearRewards.reward(helper.getLevel(),true);
+        chest.setItem(0,reward);chest.setItem(1,new ItemStack(Items.STONE,3));
+        helper.assertTrue(NpcDungeonLoot.transfer(pop,1,p.id(),chest),"Controlled cache transfer of exact real stack");
+        helper.assertTrue(chest.getItem(0).isEmpty()&&chest.getItem(1).getCount()==3&&ItemStack.matches(pop.blade(p.id()),reward),"Only gear moved; components intact");
+        helper.assertTrue(!NpcDungeonLoot.transfer(pop,1,p.id(),chest),"No replay of removed gear");
+        var claims=new UniqueGearData();var id=GearIdentity.design(reward);
+        helper.assertTrue(claims.claim(id)&&!claims.claim(id),"Unique ID issued at most once");
+        var regs=helper.getLevel().registryAccess();
+        var restored=UniqueGearData.load(claims.save(new CompoundTag(),regs),regs);
+        helper.assertTrue(restored.issued(id)&&!restored.claim(id),"Unique claim persisted");
+        helper.succeed();
+    }
+    @GameTest(template="empty")
     public static void actualGearOwnershipAndResale(GameTestHelper helper){
         var pop=new NpcPopulationData();pop.discover(1,42);
         var buyer=pop.roster(1).stream().filter(s->HuntContract.melee(s.profile())).findFirst().orElseThrow();
