@@ -127,7 +127,10 @@ public final class SkillWheelControls {
         while(MODIFIER.consumeClick()){}
     }
     static String label(Skill skill){return skill==null?"Empty":Component.translatable("skill.sao."+skill.name().toLowerCase(java.util.Locale.ROOT)).getString();}
-    private static long openedAt;
+    private static long openedAt,renderedFrames;
+    private static int renderedSlot=-1;
+    static long renderedFrames(){return renderedFrames;}
+    static int renderedSlot(){return renderedSlot;}
     @SubscribeEvent public static void render(RenderGuiEvent.Post event){
         var c=Minecraft.getInstance();
         if(!valid(c)||c.options.hideGui){openedAt=0;return;}
@@ -141,6 +144,7 @@ public final class SkillWheelControls {
         float fade=.65f+.35f*Math.min(1,(now-openedAt)/110_000_000f);
         int cx=g.guiWidth()/2,cy=g.guiHeight()/2-5,r=SkillWheelRenderer.radius(g.guiWidth(),g.guiHeight());
         SkillWheelRenderer.draw(g,cx,cy,r,favorites,GESTURE.selected(),false,fade);
+        renderedSlot=GESTURE.selected();renderedFrames++;
         var skill=favorites.skill(GESTURE.selected());
         String first=skill==null?"Flick toward a slot":label(skill)+"  /  release "+binding()+" to cast";
         g.drawCenteredString(c.font,AincradType.fit(c.font,first,g.guiWidth()-14),cx,Math.min(g.guiHeight()-20,cy+r+5),0xfff4e3bc);

@@ -92,6 +92,17 @@ final class SkillWheelRenderer {
         if(state==State.COOLDOWN&&s!=null)return String.format(java.util.Locale.ROOT,"%.1fs",s.wheel().cooldown(skill)/20f);
         return state.label;
     }
+    private static String slotName(Skill skill,int max){
+        if(skill==null)return "Empty";
+        String name=SkillIconPlan.of(skill).shortName();
+        if(AincradType.width(Minecraft.getInstance().font,name)<=max)return name;
+        return switch(skill){
+            case HORIZONTAL->"Horiz.";case VERTICAL->"Vert.";
+            case SONIC_LEAP->"Sonic";case HORIZONTAL_SQUARE->"H. Sq";case VERTICAL_SQUARE->"V. Sq";
+            case TWIN_FANG->"Fangs";case CROSS_SLASH->"Cross";case RISING_ARC->"Rise";
+            default->name;
+        };
+    }
     private static void disk(GuiGraphics g,int x,int y,int r,int color){
         for(int dy=-r;dy<=r;dy++){
             int half=(int)Math.sqrt(r*r-dy*dy);g.fill(x-half,y+dy,x+half+1,y+dy+1,color);
@@ -111,11 +122,11 @@ final class SkillWheelRenderer {
             if(skill!=null)icon(g,skill,x-size/2,y-size/2-3,size,col);
             else g.drawCenteredString(font,"—",x,y-5,MUTED);
             g.drawCenteredString(font,""+(i+1),x,y-size/2-11,col);
-            String name=skill==null?"Empty":SkillIconPlan.of(skill).shortName();
+            String name=slotName(skill,textWidth);
             g.drawCenteredString(font,AincradType.fit(font,name,textWidth),x,y+size/2-1,INK);
             if(radius>=83&&!editing&&skill!=null)
                 g.drawCenteredString(font,AincradType.fit(font,detail(state,skill,snap),textWidth),x,y+size/2+8,col);
-            if(skill!=null&&snap!=null&&snap.wheel().cooldown(skill)>0&&state!=State.CONNECT){
+            if(radius<83&&!editing&&skill!=null&&snap!=null&&snap.wheel().cooldown(skill)>0&&state!=State.CONNECT){
                 int w=Math.max(6,size-4),progress=(int)Math.ceil(w*Math.min(1,snap.wheel().cooldown(skill)/(float)skill.cooldown));
                 g.fill(x-w/2,y+size/2+7,x-w/2+w,y+size/2+9,0xff1b2933);
                 g.fill(x-w/2,y+size/2+7,x-w/2+progress,y+size/2+9,state==State.STAMINA?RED:BLUE);

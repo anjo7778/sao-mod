@@ -92,7 +92,9 @@ public final class EpicFightClientProbe {
     private static int interruptWear;
     private static volatile int defenseTrial,defenseResult;
     private static int defenseHeldAt=-1;
-    private static boolean defenseCaptured,connectVisual;
+    private static boolean defenseCaptured,connectVisual,wheelNeutral,wheelSelected,wheelHitVisual;
+    private static long wheelFramesBefore;
+    private static int wheelHotbar;
     private static int slantUsesBefore;
     private static dev.anjo7778.sao.simulation.SkillFavorites beforeConnectFavorites;
     private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
@@ -111,6 +113,17 @@ public final class EpicFightClientProbe {
         }
         if(stage==51&&!connectVisual&&c.player!=null&&c.screen==null&&Access.skillAction(c,Skill.SLANT,0)){
             capture(c,"skill-connect-slant");connectVisual=true;
+        }
+        if(stage==55&&!wheelNeutral&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==-1
+            &&SkillWheelControls.renderedFrames()>wheelFramesBefore&&SkillWheelControls.renderedSlot()==-1){
+            capture(c,"radial-neutral");wheelNeutral=true;
+        }
+        if(stage==58&&!wheelSelected&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==0
+            &&SkillWheelControls.renderedFrames()>wheelFramesBefore&&SkillWheelControls.renderedSlot()==0){
+            capture(c,"radial-horizontal-selected");wheelSelected=true;
+        }
+        if(stage==59&&!wheelHitVisual&&c.player!=null&&Access.skillAction(c,Skill.HORIZONTAL,0)){
+            capture(c,"radial-horizontal-attack");wheelHitVisual=true;
         }
         if(stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
         if(c.player==null||c.level==null||c.screen!=null)return;
@@ -775,6 +788,7 @@ public final class EpicFightClientProbe {
                 // expires, after the first real hit has already landed.
                 if(elapsed<19||snap.phase()!=SwordActions.Phase.RECOVERY.ordinal())return;
                 require(elapsed<=27,"Follow-up must arrive during late recovery, not as an ordinary idle cast");
+                require(snap.wheel().connects(Skill.SLANT),"Authoritative late-recovery Slant highlight");
                 connectVisual=false;chord(c,2);stage=51;ticks=0;
             }
             case 51->{
@@ -790,6 +804,55 @@ public final class EpicFightClientProbe {
                     require(paid!=null&&paid.selected()==Skill.SLANT&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0
                         &&paid.clock().cooldowns().get(Skill.SLANT.ordinal())>0,"Both paid cooldowns retained");
                     mob.discard();other.discard();LOG.info("SAO_EF_SKILL_CONNECT_OK");
+                });
+                stage=53;ticks=0;
+            }
+            case 53->{
+                if(ticks<45||Access.action(c)||!captureDrained())return;
+                var favorite=dev.anjo7778.sao.simulation.SkillFavorites.DEFAULT;
+                for(int i=0;i<8;i++)favorite=favorite.with(i,PORTED[i]);
+                try{SkillFavoritesStore.save(c,favorite);}
+                catch(java.io.IOException ex){throw new IllegalStateException("Disposable radial loadout",ex);}
+                action(c,p->prepareSkill(p,Skill.HORIZONTAL));stage=54;ticks=0;
+            }
+            case 54->{
+                var s=CombatNetwork.snapshot();
+                if(ticks<12||s==null||!s.available()||!s.wheel().ready(Skill.HORIZONTAL))return;
+                require(s.wheel().cooldown(Skill.HORIZONTAL)==0,"All-slot cooldown ready");
+                wheelFramesBefore=SkillWheelControls.renderedFrames();wheelNeutral=false;
+                wheelHotbar=c.player.getInventory().selected;wheelInput(c,"keydown","F10");stage=55;ticks=0;
+            }
+            case 55->{
+                if(!wheelNeutral)return;
+                wheelInput(c,"keyup","F10");stage=56;ticks=0;
+            }
+            case 56->{
+                if(ticks<15||SkillWheelControls.held())return;
+                var s=CombatNetwork.snapshot();
+                require(c.player.getInventory().selected==wheelHotbar&&s!=null&&s.wheel().cooldown(Skill.HORIZONTAL)==0,
+                    "Neutral wheel release must not cast or change hotbar");
+                wheelInput(c,"keydown","F10");stage=57;ticks=0;
+            }
+            case 57->{
+                if(!SkillWheelControls.visible()||SkillWheelControls.selectedSlot()!=-1)return;
+                wheelFramesBefore=SkillWheelControls.renderedFrames();wheelSelected=false;wheelHitVisual=false;
+                wheelInput(c,"mousemove_relative","--","0","-80");stage=58;ticks=0;
+            }
+            case 58->{
+                if(!wheelSelected)return;
+                wheelInput(c,"keyup","F10");stage=59;ticks=0;
+            }
+            case 59->{
+                if(ticks<45)return;
+                require(!SkillWheelControls.held()&&wheelHitVisual&&c.player.getInventory().selected==wheelHotbar,"Real radial release restores input and animates chosen skill");
+                action(c,p->{
+                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
+                    require(mob!=null&&mob.getHealth()<targetHealth&&other!=null&&other.getHealth()==100,"Real radial cast damages only target");
+                    require(p.getMainHandItem().getDamageValue()==durability+1&&skillUses(p,Skill.HORIZONTAL)==skillUsesBefore+1,
+                        "Exactly one real paid radial cast and proficiency");
+                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
+                    require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0,"Radial cast keeps actual cooldown");
+                    mob.discard();other.discard();LOG.info("SAO_EF_RADIAL_FLICK_OK");
                 });
                 try{SkillFavoritesStore.save(c,beforeConnectFavorites);}
                 catch(java.io.IOException ex){throw new IllegalStateException("Restore disposable favorites",ex);}
@@ -817,6 +880,19 @@ public final class EpicFightClientProbe {
         c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_RELEASE,0);
         c.keyboardHandler.keyPress(w,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_RELEASE,0);
         require(!SkillWheelControls.held()&&c.player.getInventory().selected==hotbar,"No hotbar switch or duplicate release cast");
+    }
+    private static void wheelInput(Minecraft c,String... args){
+        long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
+        require(xid!=0,"Actual focused X11 wheel input");
+        var cmd=new java.util.ArrayList<String>(java.util.List.of("xdotool","windowfocus","--sync",Long.toUnsignedString(xid)));
+        cmd.addAll(java.util.List.of(args));
+        pending=CompletableFuture.runAsync(()->{
+            try{
+                var process=new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                if(!process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new IllegalStateException("Wheel input timed out");}
+                require(process.exitValue()==0,"Physical F10/mouse input driver");
+            }catch(java.io.IOException|InterruptedException ex){throw new IllegalStateException("Physical radial input",ex);}
+        });
     }
     private static void physicalGuard(Minecraft c,boolean down){
         long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());

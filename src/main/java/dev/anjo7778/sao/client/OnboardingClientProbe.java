@@ -325,7 +325,10 @@ public final class OnboardingClientProbe {
                 });next();
             }
             case 20->{
-                if(ticks<20)return;
+                // Returning from the distant gate can leave chunk loads and
+                // unloads pending. Let the real integrated server finish that
+                // work before requesting graceful shutdown and reopening.
+                if(ticks<160||c.player.position().distanceTo(returnPosition)>.75)return;
                 require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE,"All five tutorial objectives observed");
                 LOG.info("SAO_ONBOARDING_GUIDE_AND_NPC_OK");
                 LOG.info("SAO_ONBOARDING_GUIDE_COMPLETE_OK");
