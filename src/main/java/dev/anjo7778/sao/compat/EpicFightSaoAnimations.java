@@ -3,6 +3,7 @@ package dev.anjo7778.sao.compat;
 import dev.anjo7778.sao.simulation.EpicSkillPlan;
 import dev.anjo7778.sao.simulation.SaoSwordPath;
 import dev.anjo7778.sao.simulation.SaoSwordMotion;
+import dev.anjo7778.sao.simulation.SaoAnimationTimeline;
 import yesman.epicfight.api.animation.Pose;
 import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.EpicFightSkillBridge;
@@ -53,18 +54,25 @@ public final class EpicFightSaoAnimations {
         private final String hash;
         private final EpicSkillPlan.Strike spec;
         private final SaoSwordPath path;
+        private final SaoAnimationTimeline timeline;
         private float authoredDuration;
         private boolean nativeAuthored;
         SkillStrike(AnimationAccessor<SkillStrike> id,EpicSkillPlan plan,int strike){
             this(id,plan.skill(),strike,plan.strikes().get(strike),SaoSwordPath.get(plan.skill(),strike));
         }
         private SkillStrike(AnimationAccessor<SkillStrike> id,Skill skill,int strike,EpicSkillPlan.Strike spec,SaoSwordPath path){
-            super(.10f,path==null?spec.clip().antic:path.pre()*.5f,path==null?spec.clip().pre:path.pre(),
-                path==null?spec.clip().contact:path.contact(),path==null?spec.clip().recovery:path.recovery(),
+            this(id,skill,strike,spec,path,path==null?null:SaoAnimationTimeline.strike(path));
+        }
+        private SkillStrike(AnimationAccessor<SkillStrike> id,Skill skill,int strike,EpicSkillPlan.Strike spec,
+                            SaoSwordPath path,SaoAnimationTimeline timeline){
+            super(.10f,timeline==null?spec.clip().antic:timeline.anticipationSeconds(),
+                timeline==null?spec.clip().pre:timeline.windupSeconds(),
+                timeline==null?spec.clip().contact:timeline.contactEndSeconds(),
+                timeline==null?spec.clip().recovery:timeline.recoveryEndSeconds(),
                 InteractionHand.MAIN_HAND,null,Armatures.BIPED.get().toolR,
                 SaoSwordMotion.hasNativeClip(skill)?"sao:biped/combat/"+skill.name().toLowerCase(java.util.Locale.ROOT)+"_authored":"epicfight:biped/combat/"+spec.clip().asset,Armatures.BIPED);
             this.accessor=id;
-            this.skill=skill;this.strike=strike;this.spec=spec;this.path=path;
+            this.skill=skill;this.strike=strike;this.spec=spec;this.path=path;this.timeline=timeline;
             this.hash=getFileHash(getLocation());
             addProperty(AttackPhaseProperty.DAMAGE_MODIFIER,ValueModifier.multiplier(spec.damage()));
         }
@@ -73,7 +81,7 @@ public final class EpicFightSaoAnimations {
             if(path!=null){
                 if(SaoSwordMotion.hasNativeClip(skill)){
                     // Original native clips; not modified stock swings.
-                    if(Math.abs(animationClip.getClipTime()-path.duration())>.001f)
+                    if(Math.abs(animationClip.getClipTime()-timeline.durationSeconds())>.001f)
                         throw new IllegalStateException(skill+" authored asset duration mismatch");
                     // The pinned loader deliberately prunes non-collider joints on
                     // a dedicated server. Require full coverage on the client and
@@ -94,7 +102,7 @@ public final class EpicFightSaoAnimations {
                 authoredDuration=animationClip.getClipTime();
             }
             if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)
-                EpicSaoSwordVisuals.install(this,skill,path==null?spec.clip().pre:path.pre(),path==null?spec.clip().contact:path.contact());
+                EpicSaoSwordVisuals.install(this,skill,timeline==null?spec.clip().pre:timeline.windupSeconds(),timeline==null?spec.clip().contact:timeline.contactEndSeconds());
         }
         public boolean authored(){return authoredDuration>0;}
         public boolean nativeAuthored(){return nativeAuthored;}
