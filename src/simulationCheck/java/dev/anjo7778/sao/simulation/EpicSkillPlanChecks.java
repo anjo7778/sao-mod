@@ -227,6 +227,33 @@ public final class EpicSkillPlanChecks {
             "Do not replace the separate Sonic Leap rush yet");
         require(SaoSwordMotion.profile(SLANT,0).lateral()<0&&SaoSwordMotion.profile(VERTICAL,0).lateral()>0,
             "Basic attacks have distinct lateral movement");
+        int frameStrikes=0;
+        for(var skill:SwordActions.Skill.values()){
+            int next=0;
+            for(int strike=0;strike<skill.move.hits;strike++){
+                var path=SaoSwordPath.get(skill,strike);
+                var phase=SaoAnimationTimeline.strike(path);
+                require(Math.abs(phase.anticipationSeconds()-path.pre()*.5f)<.000001f
+                    &&Math.abs(phase.windupSeconds()-path.pre())<.000001f
+                    &&Math.abs(phase.contactEndSeconds()-path.contact())<.000001f
+                    &&Math.abs(phase.recoveryEndSeconds()-path.recovery())<.000001f
+                    &&Math.abs(phase.durationSeconds()-path.duration())<.000001f,
+                    "Frame conversion preserves each existing collider timing");
+                require(SaoAnimationTimeline.masterOffset(skill,strike)==next,
+                    "Contiguous master-action timeline without resetting the choreography clock");
+                next+=phase.end();frameStrikes++;
+            }
+        }
+        require(frameStrikes==34,"All existing strikes have frame markers");
+        boolean invalid=false;
+        try{SaoAnimationTimeline.marker(Float.NaN);}catch(IllegalArgumentException expected){invalid=true;}
+        require(invalid,"Reject nonfinite frame times");
+        invalid=false;
+        try{new SaoAnimationTimeline(10,20,20,30,40);}catch(IllegalArgumentException expected){invalid=true;}
+        require(invalid,"Reject zero-length hit window");
+        invalid=false;
+        try{SaoAnimationTimeline.marker(.0123f);}catch(IllegalArgumentException expected){invalid=true;}
+        require(invalid,"Do not silently round arbitrary phase times");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }
