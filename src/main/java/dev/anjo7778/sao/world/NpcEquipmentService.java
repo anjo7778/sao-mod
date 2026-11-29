@@ -80,7 +80,7 @@ public final class NpcEquipmentService {
                 if(want==SaoItems.STEEL_SWORD.get()&&!pop.canUpgradeBlade(s.profile(),item,price))continue;
                 var candidate=new Offer(smith.profile(),i,item.copy(),price,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest),repair);
                 if(want!=SaoItems.STEEL_SWORD.get())return candidate;
-                if(best==null||NativeSteelSword.quality(item).ordinal()>NativeSteelSword.quality(best.item()).ordinal())best=candidate;
+                if(best==null||NpcPopulationData.bladePotential(item)>NpcPopulationData.bladePotential(best.item()))best=candidate;
             }
         }
         return best!=null?best:bestArmor!=null?bestArmor:bestShield!=null?bestShield:bestAccessory;
