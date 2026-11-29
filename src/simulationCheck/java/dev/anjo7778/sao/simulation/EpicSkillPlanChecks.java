@@ -237,14 +237,14 @@ public final class EpicSkillPlanChecks {
                 double windup=SaoSwordMotion.nativeWindup(skill,strike);
                 require(Math.abs(windup-path.pre())<.00001,"Native step uses actual strike marker");
                 var step=SaoSwordMotion.plan(SaoSwordMotion.profile(skill,strike),1.25);
-                double budget=Math.hypot(step.forward(),step.lateral()),advanced=0;
+                double comboBudget=Math.hypot(step.forward(),step.lateral()),comboAdvanced=0;
                 for(int tick=0;tick*.045<windup;tick++){
-                    double speed=SaoSwordMotion.nativeSpeed(skill,strike,budget,advanced,0,tick*.045);
+                    double speed=SaoSwordMotion.nativeSpeed(skill,strike,comboBudget,comboAdvanced,0,tick*.045);
                     require(speed>=0&&speed<=SaoSwordMotion.MAX_SPEED,"Native combo speed bounded");
-                    advanced+=speed;
+                    comboAdvanced+=speed;
                 }
-                require(advanced>=budget-.00001&&advanced<=budget+.00001,"Nominal step completes before contact");
-                require(SaoSwordMotion.nativeSpeed(skill,strike,budget,0,0,windup)==0,"No post-windup driving");
+                require(comboAdvanced>=comboBudget-.00001&&comboAdvanced<=comboBudget+.00001,"Nominal step completes before contact");
+                require(SaoSwordMotion.nativeSpeed(skill,strike,comboBudget,0,0,windup)==0,"No post-windup driving");
             }
         }
         require(nativeAssets.size()==12,"Six techniques use twelve independent native strike clips");
