@@ -218,7 +218,19 @@ public final class NpcPopulationData extends SavedData {
         var stack=blades.get(id);
         if(stack==null||!net.minecraft.world.item.ItemStack.matches(stack,held))return false;
         var next=stack.copy();next.setDamageValue(next.getDamageValue()+1);
-        if(next.getDamageValue()>=next.getMaxDamage())blades.remove(id);else blades.put(id,next);
+        if(next.getDamageValue()>=next.getMaxDamage()){
+            blades.remove(id);
+            var spares=spareBlades.get(id);
+            if(spares!=null&&!spares.isEmpty()){
+                int best=0;
+                for(int i=1;i<spares.size();i++){
+                    var a=spares.get(i);var b=spares.get(best);
+                    if(dev.anjo7778.sao.item.NativeSteelSword.quality(a).ordinal()>dev.anjo7778.sao.item.NativeSteelSword.quality(b).ordinal())best=i;
+                }
+                blades.put(id,spares.remove(best));
+                if(spares.isEmpty())spareBlades.remove(id);
+            }
+        }else blades.put(id,next);
         setDirty();return true;
     }
     private final Map<Long,AdventurerMarket.Treasury> treasuries=new HashMap<>();
@@ -426,7 +438,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -514,7 +526,7 @@ public final class NpcPopulationData extends SavedData {
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",13);ListTag capitals=new ListTag();
+        root.putInt("schema",14);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
