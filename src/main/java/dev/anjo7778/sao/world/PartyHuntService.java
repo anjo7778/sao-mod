@@ -152,7 +152,9 @@ public final class PartyHuntService{
         if(h==null||!h.matches(group,m)){
             if(!group.leader().equals(npc.getUUID())||npc.tickCount%20!=0||now-m.since()>=PartyHunt.WINDOW_EPOCHS
                 ||!allPresent(level,pop,group,m,true))return false;
-            var quarry=level.getEntitiesOfClass(Mob.class,npc.getBoundingBox().inflate(10),
+            Mob quarry=NpcFieldDungeon.offer(level,npc,group,m);
+            if(quarry!=null&&(!validMob(level,group,m,quarry)||!pop.openPartyHunt(group,quarry.getUUID(),now)))quarry=null;
+            if(quarry==null)quarry=level.getEntitiesOfClass(Mob.class,npc.getBoundingBox().inflate(10),
                 e->e.isAlive()&&validMob(level,group,m,e)&&npc.hasLineOfSight(e))
                 .stream().sorted(Comparator.comparingDouble(npc::distanceToSqr)).limit(6)
                 .filter(e->pop.openPartyHunt(group,e.getUUID(),now)).findFirst().orElse(null);
@@ -160,7 +162,7 @@ public final class PartyHuntService{
             h=pop.partyHunt(npc.getUUID());
             if(Boolean.getBoolean("sao.partyCombatProbe"))com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_HUNT_OPEN group={} quarry={}",group.id(),quarry.getUUID());
         }
-        if(!h.active())return false;
+        if(!h.active())return NpcFieldDungeon.collect(npc,level,group,m,h);
         if(!(level.getEntity(h.quarry()) instanceof Mob mob)||!mob.isAlive()||!authorized(level,npc,mob)){
             var state=pop.state(group.floor(),npc.getUUID());
             boolean wounded=group.members().stream().map(id->pop.state(group.floor(),id)).anyMatch(s->s!=null&&s.needs().health()<35);
