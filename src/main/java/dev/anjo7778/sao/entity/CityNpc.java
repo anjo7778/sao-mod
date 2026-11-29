@@ -153,6 +153,15 @@ public final class CityNpc extends PathfinderMob {
     public long originFloor(){return floor;}
     public boolean boundAdventurer(){return profile!=null&&profile.occupation()==Occupation.ADVENTURER;}
     public Profile boundProfile(){return profile;}
+    @Override protected void hurtArmor(DamageSource source,float amount){
+        if(!(level() instanceof ServerLevel server)||!boundAdventurer())return;
+        var slots=new EquipmentSlot[]{EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET};
+        var before=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
+        for(var slot:slots)before.put(slot,getItemBySlot(slot).copy());
+        doHurtEquipment(source,amount,slots);
+        var pop=NpcPopulationData.get(server.getServer());
+        for(var slot:slots)pop.recordArmorWear(getUUID(),slot,before.get(slot),getItemBySlot(slot));
+    }
     @Override public boolean hurt(DamageSource source,float amount){
         if(!(level() instanceof ServerLevel server)||!HuntService.canRetaliate(this,server,source)||!Float.isFinite(amount)||amount<=0)return false;
         // Prototype retreat: keep at least one HP, never create a permanent NPC death or free revival.
@@ -162,7 +171,7 @@ public final class CityNpc extends PathfinderMob {
         setInvulnerable(false);
         try{
             boolean hit=super.hurt(source,bounded);
-            if(hit)HuntService.recordHealth(this,server);
+            if(hit){HuntService.recordHealth(this,server);refreshOwnedArmor();}
             return hit;
         }finally{setInvulnerable(true);}
     }
@@ -216,7 +225,10 @@ public final class CityNpc extends PathfinderMob {
         }
         setItemSlot(EquipmentSlot.MAINHAND,selected);
         setDropChance(EquipmentSlot.MAINHAND,0);
-        if(level() instanceof ServerLevel server&&boundAdventurer()){
+        refreshOwnedArmor();
+    }
+    private void refreshOwnedArmor(){
+        if(level() instanceof ServerLevel server&&boundAdventurer()&&plan!=null){
             var pop=NpcPopulationData.get(server.getServer());
             boolean wear=plan.activity()==Activity.TRAIN||plan.activity()==Activity.EXPLORE||plan.activity()==Activity.RETURN||plan.activity()==Activity.PREPARE;
             for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
