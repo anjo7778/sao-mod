@@ -93,6 +93,8 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(FloorTravel::guard);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,FloorGuardian::death);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,HuntService::death);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.NpcFieldDungeon::death);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NpcFieldDungeon::guardTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NamedGearRewards::drops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.NpcGearLoot::drops);
         NeoForge.EVENT_BUS.addListener(FloorGuardian::tick);
