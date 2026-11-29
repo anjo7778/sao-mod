@@ -31,7 +31,7 @@ public final class NpcEquipmentService {
         if(!HuntContract.melee(s.profile()))return null;
         var blade=pop.blade(s.profile().id());
         if(blade.isEmpty())return SaoItems.STEEL_SWORD.get();
-        return NativeSteelSword.needsNpcRepair(blade)?SaoItems.STEEL_INGOT.get():null;
+        return NativeSteelSword.needsNpcRepair(blade)?SaoItems.STEEL_INGOT.get():SaoItems.STEEL_SWORD.get();
     }
     private static Offer offer(ServerLevel level,State s){
         if(s.profile().occupation()!=Occupation.ADVENTURER||s.needs().health()<35||s.needs().supplies()<35
@@ -43,6 +43,7 @@ public final class NpcEquipmentService {
             .filter(v->NpcDailyPlan.at(v,level.getDayTime()).activity()==NpcDailyPlan.Activity.WORK)
             .sorted(Comparator.<State>comparingLong(v->{long dx=v.profile().workX()-s.profile().homeX(),dz=v.profile().workZ()-s.profile().homeZ();return dx*dx+dz*dz;})
                 .thenComparing(v->v.profile().id())).toList();
+        Offer best=null;
         for(var smith:choices){
             var fixtures=NpcForgeWorkshop.fixtures(smith.profile());
             boolean repair=want==SaoItems.STEEL_INGOT.get();
@@ -55,10 +56,13 @@ public final class NpcEquipmentService {
                 if(!item.is(want)||item.isEmpty()||(!repair&&(item.getCount()!=1||item.getDamageValue()!=0)))continue;
                 int price=repair?NativeSteelSword.NPC_REPAIR_PRICE:price(item);
                 if(pop.wallet(s.profile()).col()<price+12)continue;
-                return new Offer(smith.profile(),i,item.copy(),price,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest),repair);
+                if(want==SaoItems.STEEL_SWORD.get()&&!pop.canUpgradeBlade(s.profile(),item,price))continue;
+                var candidate=new Offer(smith.profile(),i,item.copy(),price,new NpcDailyPlan.Plan(NpcDailyPlan.Activity.PREPARE,dest),repair);
+                if(want!=SaoItems.STEEL_SWORD.get())return candidate;
+                if(best==null||NativeSteelSword.quality(item).ordinal()>NativeSteelSword.quality(best.item()).ordinal())best=candidate;
             }
         }
-        return null;
+        return best;
     }
     public static NpcDailyPlan.Plan plan(ServerLevel level,State s){
         var offer=offer(level,s);return offer==null?null:offer.destination();
