@@ -186,3 +186,9 @@ real owned-dummy damage, stamina, weapon wear and animator observations, and
 captures the actual framebuffer. This does not replace the full Epic Fight
 input, camera and UI acceptance suite. Both development probes are excluded
 from the release JAR.
+
+The automatically registered probe subscribers keep Epic Fight API references
+in lazy workers. Normal development clients without the optional dependency
+can start without loading those workers; an explicitly enabled probe requires
+the integration launch flag. Onboarding and expansion fixtures also remain
+outside Git.
