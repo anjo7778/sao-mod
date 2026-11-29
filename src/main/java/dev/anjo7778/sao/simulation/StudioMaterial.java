@@ -16,10 +16,24 @@ public final class StudioMaterial {
         boolean contains(float u,float v){return u>=u0&&u<u1&&v>=v0&&v<v1;}
     }
     public static final class Atlas{
-        private final int size;private final int[] pixels;
+        private final int size;private final int[] pixels;private final int hairColor;
+        public int hairColor(){return hairColor;}
         public Atlas(int size,int[] pixels){
             if(size<64||size>512||size%64!=0||pixels.length!=size*size)throw new IllegalArgumentException("Surface sample budget");
-            this.size=size;this.pixels=pixels.clone();
+            this.size=size;this.pixels=pixels.clone();this.hairColor=sampleHair();
+        }
+        private int sampleHair(){
+            // Sample only valid crown surfaces, preferring opaque outer head
+            // art; base crown fallback works even without an outer layer.
+            for(int origin:new int[]{32,0}){
+                long r=0,g=0,b=0,k=0;int minX=(origin+8)*size/64,maxX=(origin+16)*size/64;
+                for(int y=0;y<8*size/64;y++)for(int x=minX;x<maxX;x++){
+                    int c=pixels[y*size+x];if(alpha(c)<150)continue;
+                    r+=red(c);g+=green(c);b+=blue(c);k++;
+                }
+                if(k>=(maxX-minX)*(8L*size/64)/8&&k>0)return (int)(r/k)<<16|(int)(g/k)<<8|(int)(b/k);
+            }
+            return -1;
         }
         private int coord(float t,float lo,float hi){
             int first=Math.max(0,Math.round(lo*size)),last=Math.min(size-1,Math.round(hi*size)-1);

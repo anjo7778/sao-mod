@@ -44,8 +44,9 @@ public final class AvatarAppearanceLayer extends RenderLayer<AbstractClientPlaye
         var a=AvatarLooks.forActor(actor);
         if(!a.hasGeometry())return;
         boolean drawn=false;
+        var bodyMatrix=AvatarGeometry.partMatrix(pose,model.body);
         pose.pushPose();
-        try{model.head.translateAndRotate(pose);drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
+        try{model.head.translateAndRotate(pose);drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light,bodyMatrix,partial);}
         finally{pose.popPose();}
         pose.pushPose();
         try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}

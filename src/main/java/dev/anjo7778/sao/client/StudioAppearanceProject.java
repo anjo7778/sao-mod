@@ -133,7 +133,7 @@ record StudioAppearanceProject(byte[] png,boolean slim,Relief relief,StudioStyle
             int flags=0;String[] names={"collar","belt","cuffs","boots","cape"};
             for(int i=0;i<names.length;i++)if(flag(extra,names[i],false))flags|=1<<i;
             Motion motion=new Motion(enhanced,num(extra,"hairLength",1),num(extra,"hairVolume",1),num(extra,"wind",.25f),
-                flag(extra,"hairAuto",true)?-1:color(extra,"hairColor"),color(extra,"outfitColor"),color(extra,"trimColor"),enhanced?flags:0);
+                flag(extra,"hairAuto",true)?-1:color(extra,"hairColor"),color(extra,"outfitColor"),color(extra,"trimColor"),enhanced?flags:0,flag(extra,"hairPhysics",true),flag(extra,"hairAuto",true));
             Hair hair=switch(extra.getOrDefault("hairStyle","none")){case "short"->Hair.BOB;case "long"->Hair.LONG;case "pony"->Hair.PONYTAIL;default->Hair.SKIN;};
             var surface=new StudioMaterial.Settings(enhanced&&flag(extra,"pbr",false),num(extra,"normalStrength",.65f),num(extra,"detail",.35f),num(extra,"rough",0),num(extra,"metal",.75f));
             return new StudioAppearanceProject(png,"slim".equals(body),style,new StudioStyle(shape,eyes,grade,motion,flag(extra,"armorFit",false),surface),hair,new StudioMaps.Asset(normal,material));

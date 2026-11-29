@@ -48,9 +48,11 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
     }
     public static final int COLLAR=1,BELT=2,CUFFS=4,BOOTS=8,CAPE=16;
     /** Color is 0xRRGGBB or -1 for the existing wardrobe palette. */
-    public record Motion(boolean enabled,float length,float volume,float sway,int hairColor,int clothColor,int trimColor,int accessories){
+    public record Motion(boolean enabled,float length,float volume,float sway,int hairColor,int clothColor,int trimColor,int accessories,boolean hairPhysics,boolean sampleHair){
+        public Motion(boolean enabled,float length,float volume,float sway,int hairColor,int clothColor,int trimColor,int accessories){this(enabled,length,volume,sway,hairColor,clothColor,trimColor,accessories,true,false);}
         public Motion{bound(length,.55f,1.5f);bound(volume,.6f,1.4f);bound(sway,0,1);color(hairColor);color(clothColor);color(trimColor);if((accessories&~31)!=0)throw new IllegalArgumentException("Invalid accessories");}
-        public Motion toggle(){return new Motion(!enabled,length,volume,sway,hairColor,clothColor,trimColor,accessories);}
+        public Motion toggle(){return new Motion(!enabled,length,volume,sway,hairColor,clothColor,trimColor,accessories,hairPhysics,sampleHair);}
+        public Motion withPaletteHair(){return new Motion(enabled,length,volume,sway,-1,clothColor,trimColor,accessories,hairPhysics,false);}
         public boolean has(int flag){return (accessories&flag)!=0;}
     }
     private static void color(int c){if(c< -1||c>0xffffff)throw new IllegalArgumentException("Invalid color");}
@@ -74,6 +76,7 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
         p.setProperty("studioLeftTone",point(eyes.leftTone));p.setProperty("studioRightTone",point(eyes.rightTone));
         p.setProperty("studioGrade",csv(grade.enabled,grade.contrast,grade.saturation,grade.warmth));
         p.setProperty("studioMotion",csv(motion.enabled,motion.length,motion.volume,motion.sway,motion.hairColor,motion.clothColor,motion.trimColor,motion.accessories));
+        p.setProperty("studioHairPhysics",String.valueOf(motion.hairPhysics));p.setProperty("studioSampleHair",String.valueOf(motion.sampleHair));
     }
     public static StudioStyle read(Properties p){
         if(p.getProperty("studioVersion")==null)return DEFAULT;
@@ -83,6 +86,6 @@ public record StudioStyle(Shape shape,Eyes eyes,Grade grade,Motion motion,boolea
         var sf=fields(p.getProperty("studioSurface","false,0.65,0.35,0,0.75"),5);
         return new StudioStyle(new Shape(b(s[0]),f(s,1),f(s,2),f(s,3),f(s,4),f(s,5),f(s,6),f(s,7)),
             new Eyes(b(e[0]),EyeLayer.valueOf(e[1]),box(p.getProperty("studioLeft","")),box(p.getProperty("studioRight","")),point(p.getProperty("studioLeftTone","")),point(p.getProperty("studioRightTone",""))),
-            new Grade(b(g[0]),f(g,1),f(g,2),f(g,3)),new Motion(b(m[0]),f(m,1),f(m,2),f(m,3),Integer.parseInt(m[4]),Integer.parseInt(m[5]),Integer.parseInt(m[6]),Integer.parseInt(m[7])),b(p.getProperty("studioArmorFit","false")),new StudioMaterial.Settings(b(sf[0]),f(sf,1),f(sf,2),f(sf,3),f(sf,4)));
+            new Grade(b(g[0]),f(g,1),f(g,2),f(g,3)),new Motion(b(m[0]),f(m,1),f(m,2),f(m,3),Integer.parseInt(m[4]),Integer.parseInt(m[5]),Integer.parseInt(m[6]),Integer.parseInt(m[7]),b(p.getProperty("studioHairPhysics","true")),b(p.getProperty("studioSampleHair","false"))),b(p.getProperty("studioArmorFit","false")),new StudioMaterial.Settings(b(sf[0]),f(sf,1),f(sf,2),f(sf,3),f(sf,4)));
     }
 }

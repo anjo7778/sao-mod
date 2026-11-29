@@ -7,6 +7,9 @@ import dev.anjo7778.sao.simulation.AvatarAppearance;
 import dev.anjo7778.sao.simulation.StudioStyle;
 import dev.anjo7778.sao.simulation.StudioShape;
 import dev.anjo7778.sao.simulation.StudioMotion;
+import dev.anjo7778.sao.simulation.StudioDrape;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import net.minecraft.client.model.geom.ModelPart;
 import java.util.WeakHashMap;
 import java.util.Map;
@@ -32,7 +35,10 @@ public final class AvatarGeometry {
     private static final EnumMap<Ancestry,List<Quad>> TAIL=new EnumMap<>(Ancestry.class);
     private static final EnumMap<Outfit,List<Quad>> OUTFIT=new EnumMap<>(Outfit.class);
     private static final List<Quad> WINGS,COLLAR,BELT,CAPE,CUFF,SLIM_CUFF,BOOTS;
-    private static final Map<LivingEntity,StudioMotion> MOTION=new WeakHashMap<>();
+    private record Springs(StudioMotion hair,StudioMotion cloth){}
+    private static final Map<LivingEntity,Springs> MOTION=new WeakHashMap<>();
+    private static long contactFrames;
+    public static long contactFrames(){return contactFrames;}
     private static long secondaryFrames;
     public static long secondaryFrames(){return secondaryFrames;}
     private record Point(float x,float y,float z){}
@@ -79,7 +85,48 @@ public final class AvatarGeometry {
             }
             return this;
         }
+        /** Connected section rings: no internal caps or independently moving
+         * boxes. Octagonal hair locks, rectangular cloth strips. */
+        Builder strip(float x0,float y0,float z0,float w0,float d0,float x1,float y1,float z1,float w1,float d1,
+                int segments,boolean rounded,float bend,int accent){
+            if(segments<1||segments>16)throw new IllegalArgumentException("Accessory ring budget");
+            int n=rounded?8:4;Point[][] rings=new Point[segments+1][n];Point[] centers=new Point[segments+1];
+            for(int i=0;i<=segments;i++){
+                float t=i/(float)segments;
+                float x=x0+(x1-x0)*t,y=y0+(y1-y0)*t,z=z0+(z1-z0)*t+bend*(float)Math.sin(t*Math.PI);
+                float w=w0+(w1-w0)*t,d=d0+(d1-d0)*t;
+                centers[i]=new Point(x,y,z);
+                for(int j=0;j<n;j++){
+                    double a=2*Math.PI*j/n+(rounded?0:Math.PI/4);
+                    float xx=(float)Math.cos(a),zz=(float)Math.sin(a);
+                    if(!rounded){xx=Math.signum(xx);zz=Math.signum(zz);}
+                    rings[i][j]=new Point(x+xx*w,y,z+zz*d);
+                }
+            }
+            for(int i=0;i<segments;i++){
+                Point c0=centers[i],c1=centers[i+1],center=new Point((c0.x+c1.x)/2,(c0.y+c1.y)/2,(c0.z+c1.z)/2);
+                for(int j=0;j<n;j++)emit(rings[i][j],rings[i][(j+1)%n],rings[i+1][(j+1)%n],rings[i+1][j],center,accent);
+            }
+            // Degenerate quads encode triangle fan caps using the original
+            // quad buffer. Only the actual two ends are closed.
+            for(int end:new int[]{0,segments}){
+                Point inside=centers[end==0?1:segments-1];
+                for(int j=0;j<n;j++)emit(centers[end],rings[end][j],rings[end][(j+1)%n],rings[end][(j+1)%n],inside,accent);
+            }
+            return this;
+        }
+        private void emit(Point a,Point b,Point c,Point d,Point inside,int accent){
+            float ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+            float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+            float len=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);if(len<.0001f)return;
+            nx/=len;ny/=len;nz/=len;
+            if(nx*((a.x+b.x+c.x+d.x)/4-inside.x)+ny*((a.y+b.y+c.y+d.y)/4-inside.y)+nz*((a.z+b.z+c.z+d.z)/4-inside.z)<0){
+                nx=-nx;ny=-ny;nz=-nz;Point temp=b;b=d;d=temp;
+            }
+            quads.add(new Quad(new Point[]{a,b,c,d},nx,ny,nz,accent,.79f+Math.max(0,-ny)*.17f+Math.max(0,-nz)*.04f));
+        }
         List<Quad> build(){return List.copyOf(quads);}
+
     }
     private static List<Quad> hair(Hair h){
         if(h==Hair.SKIN)return List.of();
@@ -88,12 +135,12 @@ public final class AvatarGeometry {
         // openings around the original face rather than covering the HD eyes.
         b.taper(0,-9.3f,.1f,3.4f,3.55f,0,-7.85f,.25f,4.35f,4.35f,0);
         for(int side:new int[]{-1,1}){
-            b.taper(side*3.95f,-7.7f,.5f,.65f,3.35f,side*4.0f,h==Hair.LONG?4:-1.7f,1.2f,.45f,1.7f,0);
+            b.strip(side*3.95f,-7.7f,.5f,.74f,3.35f,side*4.0f,h==Hair.LONG?4:-1.7f,1.2f,.45f,1.7f,6,true,.25f,0);
             b.taper(side*2.5f,-8.4f,-3.9f,1.35f,.40f,side*3.3f,-5.7f,-4.25f,.18f,.33f,0);
         }
-        b.taper(0,-7.8f,3.85f,3.8f,.65f,0,h==Hair.LONG?5:-1.6f,4.55f,h==Hair.LONG?2.65f:3.3f,.5f,0);
+        b.strip(0,-7.8f,3.85f,3.8f,.65f,0,h==Hair.LONG?5:-1.6f,4.55f,h==Hair.LONG?2.65f:3.3f,.5f,7,false,.32f,0);
         if(h==Hair.LONG){
-            for(int i=-2;i<=2;i++)b.taper(i*1.3f,-3.5f,4.1f,.78f,.7f,i*1.4f,7+Math.abs(i),4.9f,.25f,.3f,0);
+            for(int i=-2;i<=2;i++)b.strip(i*1.3f,-3.5f,4.1f,.78f,.7f,i*1.4f,7+Math.abs(i),4.9f,.20f,.23f,8,true,.45f+Math.abs(i)*.08f,0);
         }
         if(h==Hair.SPIKED){
             for(int i=-2;i<=2;i++)b.taper(i*1.45f,-8.55f,.45f,1.02f,2.2f,i*1.35f+.85f,-12.2f+Math.abs(i)*.55f,1.7f,.12f,.25f,0);
@@ -101,7 +148,7 @@ public final class AvatarGeometry {
         if(h==Hair.PONYTAIL){
             b.taper(0,-5.8f,4.25f,1.7f,.8f,0,-3.1f,5.9f,1.35f,1.4f,0)
              .box(-1.5f,-4,4.7f,1.5f,-3.25f,6.8f,1)
-             .taper(0,-3.4f,6,1.35f,1.5f,0,7.2f,6.9f,.3f,.6f,0);
+             .strip(0,-3.4f,6,1.35f,1.5f,0,7.2f,6.9f,.3f,.6f,8,true,.6f,0);
         }
         return b.build();
     }
@@ -189,7 +236,7 @@ public final class AvatarGeometry {
             case COAT->{
                 b.taper(0,.2f,2.55f,4.1f,.36f,0,11.8f,2.8f,4.45f,.32f,0);
                 for(int side:new int[]{-1,1}){
-                    b.taper(side*2.15f,10.8f,2.75f,2.0f,.4f,side*2.7f,19.1f,4.0f,2.22f,.28f,0);
+                    b.strip(side*2.15f,10.8f,2.75f,2.0f,.4f,side*2.7f,19.1f,4.0f,2.22f,.28f,6,false,.18f,0);
                     b.taper(side*3.1f,.1f,-2.5f,.8f,.36f,side*2.75f,9.7f,-2.65f,.32f,.31f,1);
                 }
                 b.box(-4.2f,10.4f,-2.7f,4.2f,11.35f,2.9f,1);
@@ -216,12 +263,7 @@ public final class AvatarGeometry {
         BELT=new Builder().box(-4.27f,10.1f,-2.48f,4.27f,11.05f,2.48f,0)
             .box(-.68f,10f,-2.72f,.68f,11.16f,-2.45f,1).build();
         // Shared continuous edges between short tapered cape sections.
-        var cape=new Builder();
-        for(int i=0;i<4;i++){
-            float w0=3.45f+i*.23f,w1=w0+.23f,y=i*3.5f+.5f,z=2.85f+i*.23f;
-            cape.taper(0,y,z,w0,.20f,0,y+3.5f,z+.23f,w1,.20f,0);
-        }
-        CAPE=cape.build();
+        CAPE=new Builder().strip(0,.5f,2.85f,3.45f,.20f,0,14.5f,3.77f,4.37f,.20f,10,false,.18f,0).build();
         CUFF=new Builder().box(-2.27f,7.0f,-2.31f,2.27f,8.65f,2.31f,0)
             .box(-.42f,7.3f,-2.48f,.42f,8.35f,-2.29f,1).build();
         SLIM_CUFF=new Builder().box(-1.77f,7.0f,-2.31f,1.77f,8.65f,2.31f,0)
@@ -261,7 +303,7 @@ public final class AvatarGeometry {
     }
     private static int tint(int custom,int fallback){return custom<0?fallback:0xff000000|custom;}
     private static float clamp(float x,float lo,float hi){return Math.max(lo,Math.min(hi,x));}
-    private static StudioMotion.Frame motion(LivingEntity actor,AvatarAppearance a,float partial){
+    private static StudioMotion.Frame motion(LivingEntity actor,AvatarAppearance a,float partial,boolean hair){
         if(!a.studio().motion().enabled()&&!(actor instanceof dev.anjo7778.sao.entity.CityNpc))return new StudioMotion.Frame(0,0);
         double dx=actor.getX()-actor.xo,dz=actor.getZ()-actor.zo;
         if(dx*dx+dz*dz>1.44){dx=dz=0;}
@@ -271,7 +313,9 @@ public final class AvatarGeometry {
         float turn=net.minecraft.util.Mth.wrapDegrees(actor.yBodyRot-actor.yBodyRotO);
         float wind=(float)Math.sin((actor.tickCount+(actor.getUUID().hashCode()&31))*.15f)*.12f;
         float gain=a.studio().motion().enabled()?a.studio().motion().sway():.22f;
-        return MOTION.computeIfAbsent(actor,k->new StudioMotion()).update(actor.tickCount,
+        if(hair&&!a.studio().motion().hairPhysics())gain=0;
+        var springs=MOTION.computeIfAbsent(actor,k->new Springs(new StudioMotion(.22f,.76f),new StudioMotion(.32f,.60f)));
+        return (hair?springs.hair:springs.cloth).update(actor.tickCount,
             (side*2.4f-turn*.022f+wind)*gain,Math.min(1,speed*3.2f)*gain,partial);
     }
     private static Point torsoPoint(Point p,AvatarAppearance a){
@@ -285,20 +329,54 @@ public final class AvatarGeometry {
         }
         var v=StudioShape.point(shape,StudioShape.Kind.TORSO,p.x,p.y,p.z);return new Point(v.x(),v.y(),v.z());
     }
-    /** Caller supplies a head-local, vanilla-model-coordinate matrix. */
+
+    private static StudioShape.Point model(Point p){return new StudioShape.Point(p.x,p.y,p.z);}
+    private static Point point(StudioShape.Point p){return new Point(p.x(),p.y(),p.z());}
+    public static Matrix4f partMatrix(PoseStack pose,ModelPart part){
+        pose.pushPose();try{part.translateAndRotate(pose);return new Matrix4f(pose.last().pose());}finally{pose.popPose();}
+    }
+    private record HairContact(Matrix4f toBody,Matrix4f toHead,StudioStyle.Shape shape,float margin){
+        Point apply(Point p,Point rest){
+            if(rest.y< -4)return p; // root/bangs remain attached to the scalp
+            Vector3f local=toBody.transformPosition(new Vector3f(p.x/16,p.y/16,p.z/16)).mul(16);
+            Vector3f reference=toBody.transformPosition(new Vector3f(rest.x/16,rest.y/16,rest.z/16)).mul(16);
+            if(!local.isFinite()||!reference.isFinite())return p;
+            var moved=StudioDrape.clearTorso(new StudioShape.Point(local.x,local.y,local.z),
+                new StudioShape.Point(reference.x,reference.y,reference.z),shape,margin,true);
+            if(moved.x()==local.x&&moved.y()==local.y&&moved.z()==local.z)return p;
+            Vector3f q=toHead.transformPosition(new Vector3f(moved.x()/16,moved.y()/16,moved.z()/16)).mul(16);
+            return q.isFinite()?new Point(q.x,q.y,q.z):p;
+        }
+    }
+    private static HairContact contact(PoseStack head,Matrix4f body,StudioStyle.Shape shape,float margin){
+        if(body==null)return null;
+        var toBody=new Matrix4f(body).invert().mul(head.last().pose());
+        var toHead=new Matrix4f(toBody).invert();
+        return new HairContact(toBody,toHead,shape,margin);
+    }
+    /** Caller supplies the actual animated head and torso matrices. */
     public static boolean renderHead(LivingEntity actor,AvatarAppearance a,PoseStack pose,MultiBufferSource buffers,int light){
+        return renderHead(actor,a,pose,buffers,light,null,.5f);
+    }
+    public static boolean renderHead(LivingEntity actor,AvatarAppearance a,PoseStack pose,MultiBufferSource buffers,int light,Matrix4f body,float partial){
         if(!actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty())return false;
-        var settings=a.studio().motion();var f=motion(actor,a,.5f);
-        boolean moving=settings.enabled();
-        UnaryOperator<Point> hairTransform=moving?p->{
-            float weight=clamp((p.y+7.6f)/13f,0,1);
-            float y=p.y<=-7.6f?p.y:-7.6f+(p.y+7.6f)*settings.length();
-            float z=p.z+(p.z>0?f.back()*weight*1.8f:0);
-            return new Point(p.x+(p.x>0?1:-1)*Math.max(0,Math.abs(p.x)-3f)*(settings.volume()-1)+f.side()*weight*1.4f,y,z);
+        var settings=a.studio().motion();
+        boolean moving=settings.enabled(),shapeActive=moving||actor instanceof dev.anjo7778.sao.entity.CityNpc;
+        var f=settings.hairPhysics()?motion(actor,a,partial,true):new StudioMotion.Frame(0,0);
+        var collider=shapeActive?contact(pose,body,a.studio().shape(),actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()?.35f:1.0f):null;
+        UnaryOperator<Point> hairTransform=shapeActive?p->{
+            Point q=point(StudioDrape.hair(model(p),settings.length(),settings.volume(),f));
+            return collider==null?q:collider.apply(q,p);
         }:null;
-        boolean hair=draw(HAIR.get(a.hair()),pose,buffers,light,tint(settings.hairColor(),a.hairTone().color),
+        int color=settings.hairColor();
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        if(settings.sampleHair()&&actor==mc.player&&HdAvatarSkins.surfaceMaps()!=null){
+            int sampled=HdAvatarSkins.surfaceMaps().source().hairColor();if(sampled>=0)color=sampled;
+        }
+        boolean hair=draw(HAIR.get(a.hair()),pose,buffers,light,tint(color,a.hairTone().color),
             tint(settings.trimColor(),a.accessoryTone().color),hairTransform);
         if(hair&&moving)secondaryFrames++;
+        if(hair&&collider!=null)contactFrames++;
         return hair|draw(HEAD.get(a.ancestry()),pose,buffers,light,a.accessoryTone().color,0xffe4c4b5);
     }
     /** Native cuff/boot accessories follow the real part and its distal flexion. */
@@ -321,14 +399,15 @@ public final class AvatarGeometry {
     /** Caller supplies a torso-local matrix. Tails sway without changing collision. */
     public static boolean renderBody(LivingEntity actor,AvatarAppearance a,PoseStack pose,MultiBufferSource buffers,int light,float partial){
         if(!actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty())return false;
-        var settings=a.studio().motion();var f=motion(actor,a,partial);
+        var settings=a.studio().motion();var f=motion(actor,a,partial,false);
         int cloth=tint(settings.clothColor(),a.accessoryTone().color),trim=tint(settings.trimColor(),0xffd6bc83);
         UnaryOperator<Point> fit=p->torsoPoint(p,a);
         UnaryOperator<Point> drape=p->{
             Point q=torsoPoint(p,a);
-            float weight=clamp((p.y-1)/12,0,1);
-            if(p.z<0)weight*=.25f;
-            return new Point(q.x+f.side()*weight*.8f,q.y,q.z+f.back()*weight*1.4f);
+            var moved=StudioDrape.cloth(model(p),model(q),f);
+            // Leave intentional scarf/collar anchors in place; protect
+            // flowing outer fabric against the torso surface.
+            return point(p.y>1.5f&&Math.abs(p.z)>2.15f?StudioDrape.clearTorso(moved,model(p),a.studio().shape(),.26f,false):moved);
         };
         boolean drawn=draw(OUTFIT.get(a.outfit()),pose,buffers,light,cloth,trim,
             settings.enabled()||actor instanceof dev.anjo7778.sao.entity.CityNpc?drape:a.studio().shape().enabled()?fit:null);

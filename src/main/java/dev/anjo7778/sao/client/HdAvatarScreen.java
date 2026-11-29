@@ -152,7 +152,7 @@ public final class HdAvatarScreen extends Screen {
             }
             case 3->{
                 y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
-                palette(y+12,draft.hairTone(),a->update(old->old.withHairTone(a)));
+                palette(y+12,draft.hairTone(),a->update(old->old.withHairTone(a).withStudio(old.studio().withMotion(old.studio().motion().withPaletteHair()))));
             }
             case 4->{
                 y=choices(y,2,Outfit.values(),draft.outfit(),a->a.label,a->update(old->old.withOutfit(a)));

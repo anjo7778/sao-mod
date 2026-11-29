@@ -231,6 +231,7 @@ public final class EpicFightClientProbe {
                     require(EpicContourMesh.shapedReliefTriangles()>0,"Relief follows weighted contour surface");
                     require(EpicContourMesh.materialTriangles()>0,"Actual normal-perturbed skin triangles submitted");
                     require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
+                    require(AvatarGeometry.contactFrames()>0,"Hair rendered using actual head and torso pose frames");
                     c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                     StudioTextures.testBlink();StudioTextures.sync(c);
                     require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Actual painted eye texture selected by player");

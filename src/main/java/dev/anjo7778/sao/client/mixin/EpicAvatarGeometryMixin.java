@@ -55,12 +55,21 @@ public abstract class EpicAvatarGeometryMixin {
             var a=AvatarLooks.forActor(actor);
             if(!a.hasGeometry()||poses==null||poses.length<=9||poses[8]==null||poses[9]==null)return;
             boolean drawn=false;
+            // Capture the same posed torso transform used by the attachment
+            // renderer, before entering the separate head coordinate frame.
+            org.joml.Matrix4f bodyMatrix;
+            pose.pushPose();
+            try{
+                var matrix=new OpenMatrix4f();matrix.scale(new Vec3f(-1,-1,1)).mulFront(poses[8]);
+                MathUtils.mulStack(pose,matrix);pose.translate(0,-.4,0);
+                bodyMatrix=new org.joml.Matrix4f(pose.last().pose());
+            }finally{pose.popPose();}
             pose.pushPose();
             try{
                 var matrix=new OpenMatrix4f();
                 matrix.scale(new Vec3f(-1,-1,1)).mulFront(poses[9]).translate(0,.02f,0);
                 MathUtils.mulStack(pose,matrix);
-                drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light);
+                drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light,bodyMatrix,partial);
             }finally{pose.popPose();}
             pose.pushPose();
             try{

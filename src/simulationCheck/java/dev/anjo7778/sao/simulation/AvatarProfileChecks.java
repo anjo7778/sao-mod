@@ -105,6 +105,18 @@ public final class AvatarProfileChecks {
         Arrays.fill(normal,0xffeb80b8);map=new StudioMaterial.Maps(new StudioMaterial.Atlas(64,source),new StudioMaterial.Atlas(64,normal),null);
         var norm=map.at(surface,rect,22/64f,25/64f);require(norm.x()>.2f&&norm.z()>.5f&&!norm.flat());
         require(map.at(surface.toggle(),rect,22/64f,25/64f).flat());
+        var posed=StudioDrape.hair(new StudioShape.Point(4,-7.6f,2),1.4f,1.2f,new StudioMotion.Frame(1,1));
+        require(Math.abs(posed.y()+7.6f)<.00001f&&Math.abs(posed.z()-2)<.00001f);
+        var inside=new StudioShape.Point(0,5,1);
+        var outside=StudioDrape.clearTorso(inside,new StudioShape.Point(0,5,4),shape,.35f,true);
+        require(outside.z()>=2.34f);
+        require(StudioDrape.clearTorso(new StudioShape.Point(0,-6,0),inside,shape,.35f,true).equals(new StudioShape.Point(0,-6,0)));
+        var advancedMotion=new StudioStyle.Motion(true,1.2f,.9f,.5f,-1,0x445566,0x778899,17,false,true);
+        var motionProps=new Properties();style.withMotion(advancedMotion).write(motionProps);
+        require(StudioStyle.read(motionProps).motion().equals(advancedMotion));
+        require(!advancedMotion.withPaletteHair().sampleHair()&&!advancedMotion.toggle().hairPhysics());
+        var crown=new int[64*64];for(int y=0;y<8;y++)for(int x=8;x<16;x++)crown[y*64+x]=0xff2458a8;
+        require(new StudioMaterial.Atlas(64,crown).hairColor()==0xa85824);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
