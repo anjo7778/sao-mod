@@ -302,7 +302,7 @@ public final class NpcForgeWorkshop {
             var tag=result.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
             var design=new net.minecraft.nbt.CompoundTag();design.putString("set","sao:wayfarer");tag.put("sao_design",design);
             result.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
-            result.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Wayfarer ").append(result.getItem().getDescription()));
+            result.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Wayfarer ").append(result.getHoverName()));
         }
         var contents=copy(stock);var out=copy(output);
         for(var ingredient:input.items())if(!ingredient.isEmpty()&&!consume(contents,ingredient.getItem(),ingredient.getCount()))return false;
