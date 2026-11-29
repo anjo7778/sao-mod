@@ -20,7 +20,8 @@ public final class StudioSurface {
         public StudioShape.Point delta(Shape style,float x,float y,float z){
             float px=(x-centerX)*16,py=(top-y)*16+yOrigin,pz=(z-centerZ)*16;
             var p=StudioShape.point(style,kind,px,py,pz);
-            return new StudioShape.Point((p.x()-px)/16,-(p.y()-py)/16,(p.z()-pz)/16);
+            // Preserve exact canonical zero at unchanged pivots, including Y.
+            return new StudioShape.Point(canonical((p.x()-px)/16),canonical(-(p.y()-py)/16),canonical((p.z()-pz)/16));
         }
         public LimbMesh.Vertex normal(Shape style,float x,float y,float z,float nx,float ny,float nz){
             var v=new LimbMesh.Vertex((x-centerX)*16,(top-y)*16+yOrigin,(z-centerZ)*16,0,0,nx,-ny,nz);
@@ -28,6 +29,7 @@ public final class StudioSurface {
             return new LimbMesh.Vertex(x,y,z,0,0,result.nx(),-result.ny(),result.nz());
         }
     }
+    private static float canonical(float value){return value==0f?0f:value;}
     private static Bary at(int i,int j,int n){return new Bary((n-i-j)/(float)n,i/(float)n,j/(float)n);}
     /** Every original edge uses identical uniform subdivisions in either
      * winding; the original animated triangle is the interpolation domain. */
