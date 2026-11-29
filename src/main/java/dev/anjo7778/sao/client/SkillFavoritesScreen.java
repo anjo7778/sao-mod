@@ -24,7 +24,7 @@ public final class SkillFavoritesScreen extends Screen {
         top=Math.max(3,(height-(row*4+65))/2);int col=panelW/2;
         for(int i=0;i<8;i++){
             int slot=i,x=left+(i%2)*col,y=top+25+(i/2)*row;
-            addRenderableWidget(Button.builder(Component.literal(AincradType.fit(font,(i+1)+". "+slotName(slot),col-28)),b->step(slot))
+            addRenderableWidget(Button.builder(AincradType.fit(font,(i+1)+". "+slotName(slot),col-28),b->step(slot))
                 .bounds(x,y,col-23,17).build());
             addRenderableWidget(Button.builder(Component.literal("×"),b->{draft=draft.with(slot,null);rebuildWidgets();})
                 .bounds(x+col-21,y,18,17).build());
