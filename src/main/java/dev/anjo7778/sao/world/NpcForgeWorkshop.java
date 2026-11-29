@@ -149,6 +149,15 @@ public final class NpcForgeWorkshop {
         // Reserve raw materials for existing gathering-tool needs and the first steel blade.
         if(has(copy(output), SaoItems.STEEL_SWORD.get())&&!has(before,SaoItems.STEEL_BLOOM.get())){
             var pop=NpcPopulationData.get(level.getServer());
+            var shield=new ItemStack(Items.SHIELD);
+            if(!has(copy(output),Items.SHIELD)&&pop.roster(smith.currentFloor()).stream().anyMatch(s->pop.canBuyShield(s.profile(),shield,20))){
+                var plank=Items.OAK_PLANKS;var iron=Items.IRON_INGOT;
+                var grid=CraftingInput.of(3,3,List.of(new ItemStack(plank),new ItemStack(iron),new ItemStack(plank),
+                    new ItemStack(plank),new ItemStack(plank),new ItemStack(plank),ItemStack.EMPTY,new ItemStack(plank),ItemStack.EMPTY));
+                if(craftGoods(level,stock,output,grid,Items.SHIELD)){
+                    progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
+                }
+            }
             for(var option:List.of(Items.IRON_BOOTS,Items.IRON_HELMET,Items.IRON_LEGGINGS,Items.IRON_CHESTPLATE)){
                 if(has(copy(output),option))continue;
                 var sample=new ItemStack(option);
