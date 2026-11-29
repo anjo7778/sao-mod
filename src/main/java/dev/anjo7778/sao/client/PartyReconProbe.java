@@ -54,7 +54,6 @@ public final class PartyReconProbe {
     private static long began;
     private static String capturePending;
     private static Vec3 expectedCamera;
-    private static BlockPos expectedGround;
     private static boolean finished;
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==3)return;
@@ -81,6 +80,15 @@ public final class PartyReconProbe {
         if(stage!=2)return;
         if(capturePending!=null){
             captureAge++;
+            if(captureAge%80==0){
+                LOG.info("SAO_PARTY_CAPTURE_WAIT {} ticks={} camera={} expected={}",capturePending,captureAge,c.player.position(),expectedCamera);
+                action(c,p->{
+                    Vec3 center=Vec3.ZERO;int count=0;
+                    for(UUID id:group.members())if(p.serverLevel().getEntity(id) instanceof CityNpc npc){center=center.add(npc.position());count++;}
+                    require(count==group.members().size(),"Both physical members remain for capture");
+                    aim(p,center.scale(1.0/count));
+                });
+            }
             require(captureAge<400,"Camera did not receive real group projection "+capturePending);
             return;
         }
@@ -90,16 +98,24 @@ public final class PartyReconProbe {
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
         if(!ENABLED||stage!=2||capturePending==null||captureAge<40||pending!=null||group==null)return;
         var c=Minecraft.getInstance();
-        if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null||expectedGround==null
-            ||c.player.position().distanceTo(expectedCamera)>1||!c.level.hasChunkAt(expectedGround)
-            ||c.level.getBlockState(expectedGround).isAir())return;
-        int found=0;
+        if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null
+            ||c.player.position().distanceTo(expectedCamera)>3)return;
+        int found=0,ground=0;
         for(var entity:c.level.entitiesForRendering())if(entity instanceof CityNpc&&group.members().contains(entity.getUUID())
-            &&entity.distanceTo(c.player)<35)found++;
-        if(found!=group.members().size())return;
+            &&entity.distanceTo(c.player)<35){
+            found++;var feet=entity.blockPosition().below();
+            if(c.level.hasChunkAt(feet)&&!c.level.getBlockState(feet).getCollisionShape(c.level,feet).isEmpty())ground++;
+        }
+        if(found!=group.members().size()||ground==0)return;
         try{
             var dir=c.gameDirectory.toPath().resolve("party-recon-evidence");Files.createDirectories(dir);
-            try(var image=Screenshot.takeScreenshot(c.getMainRenderTarget())){image.writeToFile(dir.resolve(capturePending+".png"));}
+            try(var image=Screenshot.takeScreenshot(c.getMainRenderTarget())){
+                var samples=new HashSet<Integer>();
+                for(int y=55;y<96;y+=5)for(int x=5;x<96;x+=5)
+                    samples.add(image.getPixelRGBA(image.getWidth()*x/100,image.getHeight()*y/100)&0x00f0f0f0);
+                if(samples.size()<12)return;
+                image.writeToFile(dir.resolve(capturePending+".png"));
+            }
         }catch(Exception e){throw new IllegalStateException("Actual group capture",e);}
         capturePending=null;captureAge=0;
     }
@@ -253,7 +269,7 @@ public final class PartyReconProbe {
         require(at!=null,"Existing outdoor quarry ground");
         var mob=net.minecraft.world.entity.EntityType.HUSK.create(level);require(mob!=null,"Real hostile fixture");
         mob.setNoAi(true);mob.setPersistenceRequired();
-        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(RETREAT?100:48);
+        mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(RETREAT?120:48);
         mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         mob.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE).setBaseValue(4);
         mob.setHealth(mob.getMaxHealth());mob.moveTo(at.getX()+.5,at.getY(),at.getZ()+.5,180,0);
@@ -272,7 +288,7 @@ public final class PartyReconProbe {
             if(mob.getHealth()<mob.getMaxHealth()&&!h.contributors().isEmpty())actualHit=true;
             if(RETREAT&&actualHit&&!retaliated&&level.getGameTime()>=nextRetaliate){
                 var wounded=(CityNpc)level.getEntity(group.members().getLast());
-                if(wounded!=null&&wounded.distanceTo(mob)<2.8){
+                if(wounded!=null&&wounded.distanceTo(mob)<3.0&&wounded.hasLineOfSight(mob)){
                     if(nextRetaliate==0){
                         // Test a wounded member rather than wait for an
                         // uncontrolled low-probability damage history.
@@ -311,7 +327,6 @@ public final class PartyReconProbe {
         float pitch=(float)Math.toDegrees(Math.atan2(at.y-center.y-1,Math.hypot(tx,tz)));
         require(p.teleportTo(p.serverLevel(),at.x,at.y,at.z,Set.of(),yaw,pitch),"Observer camera");
         expectedCamera=p.position();
-        expectedGround=BlockPos.containing(center).below();
     }
     private static void action(Minecraft c,Consumer<ServerPlayer> a){
         var server=c.getSingleplayerServer();var id=c.player.getUUID();

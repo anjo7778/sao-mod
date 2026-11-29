@@ -443,6 +443,12 @@ public final class SwordCombat {
     }
     /** Called by the existing actual NPC quarry controller, not a second source of damage. */
     public static void npcStrike(CityNpc npc,ServerLevel level,Mob victim,HuntStyle style,NpcPopulationData pop){
+        npcStrike(npc,level,victim,style,pop,true,null,false);
+    }
+    /** Tactics delay new attacks only; already paid actions retain the
+     * original clock, hit validation, timing and stamina costs. */
+    public static void npcStrike(CityNpc npc,ServerLevel level,Mob victim,HuntStyle style,NpcPopulationData pop,
+                                 boolean mayStart,Vec3 formation,boolean group){
         var s=session(npc);advance(s,npc,level);
         long time=now(level);
         if(s.target!=null&&s.clock.claimHit(time)){
@@ -469,10 +475,17 @@ public final class SwordCombat {
         if(s.clock.phase()==Phase.WINDUP||s.clock.phase()==Phase.GUARD||s.clock.phase()==Phase.DODGE){
             npc.getNavigation().stop();return;
         }
+        if(group&&formation!=null&&npc.position().distanceToSqr(formation)>1.0){
+            if(npc.tickCount%10==0)npc.getNavigation().moveTo(formation.x,formation.y,formation.z,style.speed);
+            return;
+        }
         if(!target(npc,victim,level)){
-            if(s.clock.phase()==Phase.IDLE&&npc.tickCount%12==0&&s.clock.stamina()>=45
+            if(!group&&s.clock.phase()==Phase.IDLE&&npc.tickCount%12==0&&s.clock.stamina()>=45
                 &&Skill.SONIC_LEAP.unlocked(mastery(npc,level))&&begin(s,npc,victim,level,Skill.SONIC_LEAP))return;
-            if(npc.tickCount%10==0)npc.getNavigation().moveTo(victim,style.speed);
+            if(npc.tickCount%10==0){
+                if(formation!=null)npc.getNavigation().moveTo(formation.x,formation.y,formation.z,style.speed);
+                else npc.getNavigation().moveTo(victim,style.speed);
+            }
             return;
         }
         npc.getNavigation().stop();
@@ -484,12 +497,12 @@ public final class SwordCombat {
             if(choice==1&&s.clock.stamina()>=40&&tryDodge(s,npc,level,2))return;
             if(s.clock.guard(time)){s.capture(npc,level);return;}
         }
-        if(s.clock.phase()==Phase.IDLE&&npc.tickCount%4==0){
+        if(mayStart&&s.clock.phase()==Phase.IDLE&&npc.tickCount%4==0){
             // Prefer to finish an earned chain; trained adventurers sometimes choose Horizontal.
             boolean skill=s.clock.combo()==0&&s.clock.stamina()>=40&&npc.tickCount%12==0;
             if(!skill){begin(s,npc,victim,level,null);return;}
             var choices=java.util.Arrays.stream(Skill.values()).filter(k->k!=Skill.SONIC_LEAP
-                &&SwordSkillData.learned(npc,level,k)&&s.clock.stamina()>=k.move.cost+8
+                &&(!group||k.move.hits==1)&&SwordSkillData.learned(npc,level,k)&&s.clock.stamina()>=k.move.cost+8
                 &&s.clock.skillCooldown(k,now(level))==0).toList();
             Skill chosen=choices.isEmpty()?null:choices.get(Math.floorMod(npc.getUUID().hashCode()+npc.tickCount/12,choices.size()));
             if(!skill||chosen==null||!begin(s,npc,victim,level,chosen))begin(s,npc,victim,level,null);
