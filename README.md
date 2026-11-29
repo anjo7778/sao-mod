@@ -2,13 +2,15 @@
 
 A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **NeoForge**.
 
-Stage 1 introduces the experimental Aincrad world preset, circular floating terrain, saved progression and headless Minecraft GameTests, alongside the existing simulation primitives. See [Stage 1 status](docs/STAGE_1.md) and the [development roadmap](docs/ROADMAP.md). The preset is experimental. New v0.1.6 worlds include a castle skeleton with stone-brick ceiling ribs, supporting towers and daylight courtyards. Existing v0.1.3 terrain settings remain available to existing saves; create a fresh test world for the new architecture. New saves have an upper-floor realm and progression-checked prototype travel. A live guardian challenge now unlocks the next floor after a valid player kill. No autonomous NPC entities yet.
+The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.85 adds 46 attributed community NPC skins with persistent local appearances and explicit classic/slim rigs. See [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
 
 ## Current verified checkpoint — v0.2.85
 
-The autonomous equipment branch now passes the full build, **53 Minecraft GameTests**, existing graphical regressions, and a real two-adventurer field dungeon scenario: generate the shrine, defeat its guardian, collect individually assigned armor, split one funded bounty and walk home. See [the acceptance record](docs/STAGE_2.md#v0285--accepted-controlled-field-dungeon-loop) for the exact tested commit, evidence and remaining limits.
+The equipment checkpoint at `8c6ee627beefa2c4542ae555b926094b39900c0b` passes the full build, **53 Minecraft GameTests**, existing graphical regressions, and a real two-adventurer field dungeon scenario: generate the shrine, defeat its guardian, collect individually assigned armor, split one funded bounty and walk home. A second client process now reopens that saved world and verifies the same cleared shrine, empty registered barrel, exact owned/equipped armor and paid hunt receipt, with repeat payment rejected. See [the graceful-reopen acceptance record](docs/STAGE_2.md#v0285--accepted-graceful-dungeon-reopen) for the tested source and limits.
 
-Use [successful build #730](https://github.com/anjo7778/sao-mod/actions/runs/46305354204) for the tested `sao-0.2.85.jar`. Dungeon evidence is in [verification run #92](https://github.com/anjo7778/sao-mod/actions/runs/46305354429). This is a controlled encounter checkpoint; dungeon world restart, broad terrain/composition coverage and long-run balance remain unverified. The separate NPC skin branch still needs reconciliation before merging.
+Use [successful build #736](https://github.com/anjo7778/sao-mod/actions/runs/46316979461) for the tested equipment `sao-0.2.85.jar`. Dungeon save/reopen evidence is in [verification run #98](https://github.com/anjo7778/sao-mod/actions/runs/46316979502). Broad terrain/composition coverage, mid-encounter restart and crash consistency remain unverified.
+
+This source integrates the NPC skin library while preserving real armor rendering, artwork credits and separate player skin handling. **Combined-source verification is pending**: the workflow now requires the 46-skin audit and real skin write/reopen probe alongside the dungeon write/reopen probe. The pre-integration runs above do not accept the merged code.
 
 The versioned sections below retain the project's development history.
 
@@ -213,7 +215,7 @@ Full-model turn offsets between selected combination strikes, with no added rota
 
 ## Extended foundation candidate
 
-Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. Full NPC appearance and character creation remain pending. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.
+Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. The bundled NPC skin library now supplies persistent local shared appearances; broader NPC customization remains separate work. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.
 
 
 The Stage 1B NPC avatar candidate persists built-in cosmetic choices by roster UUID, preserving the original base skins. Existing worlds migrate without changing NPC progression or equipment. Full character creation, new ancestry catalogs, curated skin packs and graphical acceptance remain separate tasks.
@@ -265,3 +267,6 @@ v0.2.82 candidate improves group combat on real uneven terrain with reachable, c
 
 
 v0.2.82 accepted cooperative melee and wounded-member retreat in real client tests. v0.2.83 candidate settles one treasury-funded group hunt bounty among confirmed contributors in the existing spendable wallet, with conserved Col and no duplicate solo reward. Party item loot and XP remain pending. Actual community/owner-supplied NPC skin artwork is the next prioritized Phase 2 content slice; local renderer support already exists, but the curated assets and visual verification are still pending.
+
+
+v0.2.85 adds a bundled, attributed library of 46 community NPC skins (41 classic, five explicit slim adaptations). Nearby NPCs keep personal appearances across resource-pack expansion and normal save/reopen; occupation and equipment do not choose skins. NPC relief work is queued outside render callbacks with bounded caches. No in-game account or asset downloads are required. See [NPC skin library and verification](docs/NPC_SKIN_LIBRARY.md), [artwork credits](docs/NPC_SKIN_CREDITS.md), and [local-pack instructions](docs/HD_AVATARS.md).

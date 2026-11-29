@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "date": "2026-11-29",
+  "result": "passed",
+  "scope": "NPC skin rendering, explicit rigs, resource reload, missing-asset restoration, local persistence and custom player-skin isolation; excludes NPC AI/combat acceptance",
+  "skins_visually_reviewed": 46,
+  "evidence": [
+    {
+      "file": "batch-00-back.png",
+      "sha256": "3f9338154bc93032627ff0861fd216e517a087a87168d1f4931c053081b4b082",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-00-front.png",
+      "sha256": "1ee22f9e8a9ad6bedbc0a40f21fd14b761941f23929fe18b92e139c6a73a1a59",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-01-back.png",
+      "sha256": "140204850cf8de1163a63224b3c4ae43a95d4a356f94896b5e0152dfbb3db518",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-01-front.png",
+      "sha256": "7a76bf28794b2bc5322bd5023328293bf626d3962af9668cfaacb2de9d39cd50",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-02-back.png",
+      "sha256": "9376f5093cfcc512f68177f8c0b84b0f28225c27354c5f4a288de10b18e84267",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-02-front.png",
+      "sha256": "c35fbd9caf1a8885ae0037309aeafeaa727afb52e28f2ea9c8d7514c6c05a1de",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-03-back.png",
+      "sha256": "3be7faef11e117bce8381c74bbc8e766448f2781c31ab49b19b4511b1dd7bd5b",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-03-front.png",
+      "sha256": "720aed8433f29e0d92ce0239320d0a4f8b101151bbf150805d6237afc6c7ce10",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-04-back.png",
+      "sha256": "70579c47cad9a55f398582b5bad0e0526f86a16715d377c8c5bf3b34b2875e2c",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-04-front.png",
+      "sha256": "ad6420fa8353cb08d8cceaf35a104330445ec8bb2b8bf341720277fc25239fc9",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-05-back.png",
+      "sha256": "4c2a2ef456294b5579985163da8119a21dfb6bef932ab8efd8b168f3a178e6d4",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-05-front.png",
+      "sha256": "6eccf8b3bf2d85a81eb15146f17ceb96fd1815a4bcb6c57f14d64aa4c402f293",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-06-back.png",
+      "sha256": "7d40ad239a78242fe0d44fa2f2ba6b561be0240950db8348cd08f1effeed3a62",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-06-front.png",
+      "sha256": "c9c8747d887549b90c159fdec6fb51cdc855d03d551037d2214f8f76e6541158",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-07-back.png",
+      "sha256": "cafa0a47a66442cbfb749e8f4f995f09a9f3e1b9eafcbcb7bcd26f78ec6af6e9",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "batch-07-front.png",
+      "sha256": "4f2a86448afd517bc9184eca796645227bc80360040d79c6667396c841e384a3",
+      "review": "passed: no blank limbs, missing faces, obvious UV displacement or incorrect arm width in the front/back test fixture"
+    },
+    {
+      "file": "player-1024-isolation-resumed.png",
+      "sha256": "5ab7b9179bd1604268004e3b21633292a0cab3b0e90b50efcfa6a679772bca66",
+      "review": "passed: imported player texture retained after NPC rendering, resource reload and actual client restart"
+    }
+  ]
+}

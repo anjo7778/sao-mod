@@ -43,14 +43,28 @@ public final class AvatarProfileChecks {
         var slots=new TreeSet<Integer>(List.of(0,19,2047));
         var random=new Random(97);
         var covered=new HashSet<Integer>();
+        var distribution=new HashMap<Integer,Integer>();
+        var small=new TreeSet<Integer>(List.of(0,1,2,3,4,5,6,7));
+        var smallDistribution=new int[small.size()];
         for(int i=0;i<20000;i++){
             var id=new UUID(random.nextLong(),random.nextLong());
             int slot=NpcAvatarDefaults.sharedSkinSlot(id);
             require(slot>=0&&slot<2048);covered.add(slot);
-            require(NpcAvatarDefaults.availableSharedSlot(id,slots).equals(slots.ceiling(slot)==null?slots.first():slots.ceiling(slot)));
+            int chosen=NpcAvatarDefaults.availableSharedSlot(id,slots);
+            require(slots.contains(chosen));
+            require(chosen==NpcAvatarDefaults.availableSharedSlot(id,new TreeSet<>(slots)));
+            distribution.merge(chosen,1,Integer::sum);
+            smallDistribution[NpcAvatarDefaults.availableSharedSlot(id,small)]++;
             require(NpcAvatarDefaults.availableSharedSlot(id,new TreeSet<Integer>())==null);
         }
         require(covered.size()>2000);
+        // Sparse and short libraries must use every installed skin with comparable frequency.
+        require(distribution.size()==3);
+        for(int frequency:distribution.values())require(frequency>6000&&frequency<7300);
+        for(int frequency:smallDistribution)require(frequency>2200&&frequency<2800);
+        var sequential=new int[8];
+        for(int i=0;i<20000;i++)sequential[NpcAvatarDefaults.sharedSkinIndex(new UUID(37,i),8)]++;
+        for(int frequency:sequential)require(frequency>2200&&frequency<2800);
         require(outfits.equals(EnumSet.allOf(Outfit.class)));
         require(AvatarProfileCodec.renderFallback("2;sao:future;sao:missing;STANDARD;SKIN;SKIN;GOLD;GOLD;NORMAL").equals(AvatarAppearance.DEFAULT));
         require(AvatarProfileCodec.renderFallback("x".repeat(257)).equals(AvatarAppearance.DEFAULT));
