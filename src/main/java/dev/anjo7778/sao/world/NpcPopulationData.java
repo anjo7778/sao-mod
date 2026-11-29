@@ -192,6 +192,34 @@ public final class NpcPopulationData extends SavedData {
         setDirty();
     }
     public List<ItemStack> spareArmor(UUID id){return spareArmor.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
+    private static boolean prefersShield(Profile profile){
+        return HuntContract.melee(profile)&&profile.personality().courage()<75
+            &&(profile.personality().courage()<45||Math.floorMod(profile.id().hashCode(),3)==0);
+    }
+    public ItemStack shield(Profile profile){
+        if(!prefersShield(profile))return ItemStack.EMPTY;
+        return extraGear.getOrDefault(profile.id(),List.of()).stream().filter(NpcPopulationData::usableShield)
+            .max(Comparator.comparingDouble(NpcPopulationData::shieldValue)).map(ItemStack::copy).orElse(ItemStack.EMPTY);
+    }
+    private static boolean usableShield(ItemStack stack){return stack.getItem() instanceof net.minecraft.world.item.ShieldItem&&NpcGearRules.equipment(stack)&&stack.getMaxDamage()>0;}
+    private static double shieldValue(ItemStack stack){return 10.0*(stack.getMaxDamage()-stack.getDamageValue())/stack.getMaxDamage()+NpcGearRules.enchantmentWeight(stack);}
+    public boolean canBuyShield(Profile profile,ItemStack stack,int price){
+        return prefersShield(profile)&&usableShield(stack)&&stack.getDamageValue()==0&&price==20
+            &&extraGear.getOrDefault(profile.id(),List.of()).size()<MAX_EXTRA_GEAR
+            &&wallet(profile).col()-price>=NpcEquipmentChoice.reserve(profile.ambition())
+            &&(shield(profile).isEmpty()||shieldValue(stack)>shieldValue(shield(profile))+2);
+    }
+    /** Only the actual successful SAO block consumes shield durability. */
+    public boolean wearShield(Profile profile,ItemStack expected,int amount){
+        var bag=extraGear.get(profile.id());
+        if(amount<1||bag==null||!usableShield(expected)||!ItemStack.matches(shield(profile),expected))return false;
+        for(int i=0;i<bag.size();i++)if(ItemStack.matches(bag.get(i),expected)){
+            var after=expected.copy();after.setDamageValue(Math.min(after.getMaxDamage(),after.getDamageValue()+amount));
+            if(after.getDamageValue()>=after.getMaxDamage())bag.remove(i);else bag.set(i,after);
+            setDirty();return true;
+        }
+        return false;
+    }
     public List<ItemStack> extraGear(UUID id){return extraGear.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
     /** Called only by a validated actual drops event. Caller consumes the exact drop after success. */
     boolean acceptGearDrop(long floor,UUID id,ItemStack stack){
@@ -284,7 +312,7 @@ public final class NpcPopulationData extends SavedData {
             int best=-1;
             for(int i=0;i<bag.size();i++){
                 var item=bag.get(i);
-                if(NpcGearRules.resalePrice(item)<=0)continue;
+                if(NpcGearRules.resalePrice(item)<=0||usableShield(item)&&ItemStack.matches(item,shield(p)))continue;
                 if(best<0||NpcGearRules.resalePrice(item)<NpcGearRules.resalePrice(bag.get(best)))best=i;
             }
             if(best>=0)return new ResaleItem(kind,best,bag.get(best).copy());
@@ -330,13 +358,16 @@ public final class NpcPopulationData extends SavedData {
             ||NpcRoutine.resting(b.profile(),time)||b.needs().health()<35||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK)return false;
         boolean blade=item.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get());
         boolean armor=NpcArmorChoice.slot(item)!=null;
+        boolean shield=usableShield(item);
+        if(shield&&!canBuyShield(b.profile(),item,price))return false;
         if(armor&&!canBuyArmor(b.profile(),item,price))return false;
-        if(!blade&&!armor&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
+        if(!blade&&!armor&&!shield&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
         if(blade&&!canUpgradeBlade(b.profile(),item,price))return false;
         var w=AdventurerMarket.buyGoods(wallet(b.profile()),price,epoch);
         int received=goodsReceipts(seller);
         if(w==null||received>AdventurerMarket.MAX-price)return false;
         wallets.put(buyer,w);goodsReceipts.put(seller,received+price);
+        if(shield)extraGear.computeIfAbsent(buyer,k->new ArrayList<>()).add(item.copy());
         if(armor){
             var slot=NpcArmorChoice.slot(item);
             var old=ownedArmor.computeIfAbsent(buyer,k->new EnumMap<>(EquipmentSlot.class)).put(slot,item.copy());
