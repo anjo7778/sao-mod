@@ -10,6 +10,7 @@ import dev.anjo7778.sao.simulation.StudioShape;
 import dev.anjo7778.sao.simulation.StudioStyle.Shape;
 import dev.anjo7778.sao.simulation.StudioSurface;
 import dev.anjo7778.sao.simulation.StudioArmorTopology;
+import dev.anjo7778.sao.simulation.StudioMaterial;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -46,7 +47,8 @@ public final class EpicContourMesh {
     private static Fit pendingFit,activeFit;
     private static final Map<SkinnedMesh,List<StudioArmorTopology.Region>> ARMOR_TOPOLOGY=new WeakHashMap<>();
     private static final EnumMap<EquipmentSlot,Long> ARMOR_COUNTS=new EnumMap<>(EquipmentSlot.class);
-    private static long povArmorTriangles;
+    private static long povArmorTriangles,materialTriangles;
+    public static long materialTriangles(){return materialTriangles;}
     public static long armorTriangles(EquipmentSlot slot){return ARMOR_COUNTS.getOrDefault(slot,0L);}
     public static long povArmorTriangles(){return povArmorTriangles;}
     private record Fit(boolean torso,boolean arms,boolean legs,Set<EquipmentSlot> slots){
@@ -230,6 +232,30 @@ public final class EpicContourMesh {
         }
         out.add(a);out.add(b);out.add(c);
     }
+    /** Tangent axes from the actual posed surface and its original UVs.
+     * Mirrored islands preserve handedness; relief walls keep geometric normals. */
+    private static int pushMapped(List<Output> out,Output a,Output b,Output c,boolean wall,StudioMaterial.Maps maps,
+            StudioMaterial.Settings settings,boolean slim,boolean preserveFace){
+        if(wall||maps==null){push(out,a,b,c,wall);return 0;}
+        float u1=b.u-a.u,v1=b.v-a.v,u2=c.u-a.u,v2=c.v-a.v,det=u1*v2-u2*v1;
+        var rect=StudioMaterial.faceAt(slim,(a.u+b.u+c.u)/3,(a.v+b.v+c.v)/3);
+        if(Math.abs(det)<1e-10f||rect==null||preserveFace&&rect.face()){push(out,a,b,c,false);return 0;}
+        Vector3f e1=new Vector3f(b.position).sub(a.position),e2=new Vector3f(c.position).sub(a.position);
+        Vector3f t=new Vector3f(e1).mul(v2).fma(-v1,e2).div(det);
+        Vector3f bt=new Vector3f(e2).mul(u1).fma(-u2,e1).div(det);
+        if(t.lengthSquared()<1e-10f||bt.lengthSquared()<1e-10f||!t.isFinite()||!bt.isFinite()){push(out,a,b,c,false);return 0;}
+        Output A=mapped(a,t,bt,maps.at(settings,rect,a.u,a.v)),B=mapped(b,t,bt,maps.at(settings,rect,b.u,b.v)),C=mapped(c,t,bt,maps.at(settings,rect,c.u,c.v));
+        push(out,A,B,C,false);return A!=a||B!=b||C!=c?1:0;
+    }
+    private static Output mapped(Output v,Vector3f tangent,Vector3f bitangent,StudioMaterial.Normal map){
+        if(map.flat())return v;
+        Vector3f n=v.normal,t=new Vector3f(tangent).fma(-tangent.dot(n),n);
+        if(t.lengthSquared()<1e-10f)return v;t.normalize();
+        Vector3f b=new Vector3f(n).cross(t);if(b.dot(bitangent)<0)b.negate();
+        Vector3f result=new Vector3f(n).mul(map.z()).fma(map.x(),t).fma(map.y(),b);
+        if(result.lengthSquared()<1e-10f||!result.isFinite())return v;
+        return new Output(v.position,result.normalize(),v.u,v.v);
+    }
     private static List<SkinReliefRenderer.Bound> bind(SkinnedMesh mesh,String name,Part part,boolean near){
         var vertices=mesh.getPart(name).getVertices();float[] uv=mesh.uvs();
         List<SkinReliefRenderer.Source> source=new ArrayList<>();
@@ -248,10 +274,14 @@ public final class EpicContourMesh {
         lastActor=null;lastStack=null;pendingArmorPlan=null;pendingArmorShape=null;pendingFit=null;pendingPov=false;
         if(actor==null||!SkinReliefRenderer.appearanceAllowed(actor)||poses==null||alpha<.99f)return false;
         var appearance=AvatarLooks.current();Shape shape=appearance.studio().shape();
-        if(!shape.enabled()||failedGeneration==SkinReliefRenderer.generation())return false;
+        var settings=appearance.studio().surface();
+        boolean slim=actor.getSkin().model()==PlayerSkin.Model.SLIM;
+        var maps=settings.enabled()&&settings.strength()>0&&SkinReliefRenderer.near(actor)?HdAvatarSkins.surfaceMaps():null;
+        boolean preserveFace=appearance.studio().eyes().enabled();
+        if((!shape.enabled()&&maps==null)||failedGeneration==SkinReliefRenderer.generation())return false;
         if(mesh!=(actor.getSkin().model()==PlayerSkin.Model.SLIM?Meshes.ALEX:Meshes.BIPED).get())return false;
         List<Output> output=new ArrayList<>();EnumSet<Part> completed=EnumSet.noneOf(Part.class);
-        int shaped=0,reliefCount=0;Plan fitPlan=null;Fit fit=null;
+        int shaped=0,reliefCount=0,mappedCount=0;Plan fitPlan=null;Fit fit=null;
         try{
             if(generation!=SkinReliefRenderer.generation()){generation=SkinReliefRenderer.generation();RELIEF.clear();}
             var plan=PLANS.computeIfAbsent(mesh,EpicContourMesh::plan);
@@ -267,12 +297,13 @@ public final class EpicContourMesh {
                 // this call; never reveal a hidden head, torso or legs.
                 if(part.getVanillaPartTransform()!=null)throw new IllegalArgumentException("External part transform");
                 String base=baseName(name);
-                var frame=(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
-                var grid=frame==null?ONE:frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
+                var frame=shape.enabled()&&(clear(actor,name)||fit.allows(base))?plan.frames.get(base):null;
+                var partMaps=clear(actor,name)?maps:null;
+                var grid=frame==null?(partMaps==null?ONE:TWO):frame.kind()==StudioShape.Kind.TORSO?FOUR:TWO;
                 var vertices=part.getVertices();if(vertices.size()%3!=0)throw new IllegalArgumentException("Nontriangular source");
                 for(int i=0;i<vertices.size();i+=3){
                     Source a=source(mesh,vertices.get(i),total,normals,sources),bb=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);
-                    for(var tri:grid)push(output,point(a,bb,c,tri.a(),frame,shape),point(a,bb,c,tri.b(),frame,shape),point(a,bb,c,tri.c(),frame,shape),false);
+                    for(var tri:grid)mappedCount+=pushMapped(output,point(a,bb,c,tri.a(),frame,shape),point(a,bb,c,tri.b(),frame,shape),point(a,bb,c,tri.c(),frame,shape),false,partMaps,settings,slim,preserveFace);
                     if(frame!=null)shaped+=grid.size();
                 }
                 Part layer=overlay(name);Relief style=appearance.relief();
@@ -284,12 +315,12 @@ public final class EpicContourMesh {
                     Source a=source(mesh,vertices.get(i),total,normals,sources),bb=source(mesh,vertices.get(i+1),total,normals,sources),c=source(mesh,vertices.get(i+2),total,normals,sources);
                     for(var tri:entry.triangles()){
                         boolean wall=tri.a().height()!=1||tri.b().height()!=1||tri.c().height()!=1;
-                        push(output,relief(a,bb,c,tri.a(),frame,shape,layer,style),relief(a,bb,c,tri.b(),frame,shape,layer,style),relief(a,bb,c,tri.c(),frame,shape,layer,style),wall);
+                        mappedCount+=pushMapped(output,relief(a,bb,c,tri.a(),frame,shape,layer,style),relief(a,bb,c,tri.b(),frame,shape,layer,style),relief(a,bb,c,tri.c(),frame,shape,layer,style),wall,partMaps,settings,slim,preserveFace);
                     }
                 }
                 if(output.size()>before){completed.add(layer);reliefCount+=(output.size()-before)/3;}
             }
-            if(shaped==0||output.isEmpty())return false;
+            if((shaped==0&&mappedCount==0)||output.isEmpty())return false;
         }catch(RuntimeException|LinkageError ex){
             failedGeneration=SkinReliefRenderer.generation();
             LogUtils.getLogger().warn("Weighted Studio mesh unavailable for current skin; retaining Epic Fight's original draw",ex);return false;
@@ -298,7 +329,7 @@ public final class EpicContourMesh {
         for(var v:output)out.addVertex(matrix,v.position.x,v.position.y,v.position.z).setColor(r,g,b,alpha)
             .setUv(v.u,v.v).setOverlay(overlay).setLight(light).setNormal(matrix,v.normal.x,v.normal.y,v.normal.z);
         for(Part part:completed)SkinReliefRenderer.noteEpic(part);
-        shapedReliefTriangles+=reliefCount;
+        shapedReliefTriangles+=reliefCount;materialTriangles+=mappedCount;
         if(pov)povTriangles+=shaped;else worldTriangles+=shaped;
         lastActor=actor;lastStack=stack;pendingArmorPlan=fitPlan;pendingArmorShape=fitPlan==null?null:shape;pendingFit=fit;pendingPov=pov;
         return true;

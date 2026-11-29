@@ -187,6 +187,7 @@ public final class EpicFightClientProbe {
                     require(AvatarGeometry.scaleFrames()>avatarScaleBefore,"Body proportion visual transformation rendered");
                     require(HdAvatarSkins.size()==1024,"HD skin remains intact");
                     require(HdAvatarSkins.model()==net.minecraft.client.resources.PlayerSkin.Model.WIDE,"Cancel restores classic PNG");
+                    require(HdAvatarSkins.surfaceMaps()!=null&&!HdAvatarSkins.surfaceMaps().authored(),"Cancel restores original map-free asset");
                     require(SkinReliefRenderer.epicParts().size()==6,"Actual classic relief submitted for all six overlay parts");
                     require(SkinReliefRenderer.connectedSubmitted()>0,"Solid relief wall geometry submitted");
                     LOG.info("SAO_STUDIO_PROJECT_PREVIEW_OK");
@@ -205,6 +206,8 @@ public final class EpicFightClientProbe {
                     try{
                         var project=StudioAppearanceProject.read(c.gameDirectory.toPath().resolve("hd-probe.appearance.json"));
                         var previous=AvatarLooks.current();
+                        HdAvatarSkins.previewProject(c,project);HdAvatarSkins.commitPreview(c);HdAvatarSkins.reload(c);
+                        require(HdAvatarSkins.surfaceMaps()!=null&&HdAvatarSkins.surfaceMaps().normal()!=null&&HdAvatarSkins.surfaceMaps().material()!=null,"Both embedded maps survive real avatar reload");
                         var styled=previous.withStudio(project.studio().withArmorFit(true)).withRelief(project.relief());
                         AvatarLooks.save(c,styled);AvatarLooks.reload(c);
                         require(styled.equals(AvatarLooks.current()),"Studio style persists");
@@ -217,6 +220,7 @@ public final class EpicFightClientProbe {
                 if(avatarPhase==4){
                     require(EpicContourMesh.worldTriangles()>0,"Original Epic Fight weighted skin draw replaced");
                     require(EpicContourMesh.shapedReliefTriangles()>0,"Relief follows weighted contour surface");
+                    require(EpicContourMesh.materialTriangles()>0,"Actual normal-perturbed skin triangles submitted");
                     require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
                     c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
                     StudioTextures.testBlink();StudioTextures.sync(c);
@@ -263,7 +267,7 @@ public final class EpicFightClientProbe {
                         AvatarLooks.reload(c);StudioTextures.sync(c);
                         require(HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Original PNG restored when Studio effects disabled");
                     }catch(Exception e){throw new IllegalStateException("Studio restore probe",e);}
-                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK weighted={} pov={} relief={} armor={}",EpicContourMesh.worldTriangles(),EpicContourMesh.povTriangles(),EpicContourMesh.shapedReliefTriangles(),EpicContourMesh.armorTriangles());
+                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK weighted={} pov={} relief={} armor={} normals={}",EpicContourMesh.worldTriangles(),EpicContourMesh.povTriangles(),EpicContourMesh.shapedReliefTriangles(),EpicContourMesh.armorTriangles(),EpicContourMesh.materialTriangles());
                     LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");
@@ -280,6 +284,7 @@ public final class EpicFightClientProbe {
                 try{
                     var file=c.gameDirectory.toPath().resolve("hd-probe.png");
                     try(var img=new com.mojang.blaze3d.platform.NativeImage(1024,1024,false)){
+                        for(int y=0;y<1024;y++)for(int x=0;x<1024;x++)img.setPixelRGBA(x,y,0);
                         // Authored synthetic HD fixture: distinguishable face,
                         // dark fabric, raised burgundy trim, and six transparent
                         // outer cutouts. No third-party or user's private art.
@@ -298,12 +303,15 @@ public final class EpicFightClientProbe {
                     }
                     String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
                     var project=c.gameDirectory.toPath().resolve("hd-probe.appearance.json");
+                    String normal=surfaceFixture(c,"hd-probe-normal.png",0xffed80ba),material=surfaceFixture(c,"hd-probe-material.png",0xffa0408d);
                     java.nio.file.Files.writeString(project,
                         "{\"schema\":\"hd-skin-studio\",\"version\":2,\"mode\":\"cinematic\","
                         +"\"sourcePNG\":\"data:image/png;base64,"+encoded+"\","
+                        +"\"normalPNG\":\"data:image/png;base64,"+normal+"\",\"materialMapPNG\":\"data:image/png;base64,"+material+"\","
+
                         +"\"eyeCalibration\":{\"boxes\":[[0.11,0.41,0.21,0.23],[0.59,0.41,0.21,0.23]],\"tones\":[[0.22,0.78],[0.72,0.78]]},"
                         +"\"settings\":{\"body\":\"slim\",\"layers\":true,\"relief\":true,\"connectedLayers\":true,\"depth\":\"0.35\","
-                        +"\"bodyContour\":true,\"chestProjection\":\"1.15\",\"faceOn\":true,\"blink\":true,\"eyeMode\":\"painted\",\"eyeLayer\":\"base\",\"gradeOn\":false,\"hairStyle\":\"long\",\"cape\":true,\"wind\":\"0.65\"}}");
+                        +"\"bodyContour\":true,\"chestProjection\":\"1.15\",\"faceOn\":true,\"blink\":true,\"eyeMode\":\"painted\",\"eyeLayer\":\"base\",\"gradeOn\":false,\"hairStyle\":\"long\",\"cape\":true,\"wind\":\"0.65\",\"pbr\":true,\"normalStrength\":\"0.8\"}}");
                     java.nio.file.Files.writeString(c.gameDirectory.toPath().resolve("invalid-hd-probe.appearance.json"),
                         "{\"schema\":\"hd-skin-studio\",\"version\":999}");
                     HdAvatarSkins.importSkin(c,file,net.minecraft.client.resources.PlayerSkin.Model.WIDE);
@@ -933,6 +941,14 @@ public final class EpicFightClientProbe {
     private static void sequence(Minecraft c,String name,int tick){
         var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("frames").resolve(name);
         writeFramebuffer(c,dir.resolve(String.format(java.util.Locale.ROOT,"%04d.png",tick)));
+    }
+    private static String surfaceFixture(Minecraft c,String name,int rgba)throws java.io.IOException{
+        var path=c.gameDirectory.toPath().resolve(name);
+        try(var image=new com.mojang.blaze3d.platform.NativeImage(128,128,false)){
+            for(int y=0;y<128;y++)for(int x=0;x<128;x++)image.setPixelRGBA(x,y,rgba);
+            image.writeToFile(path);
+        }
+        return java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(path));
     }
     private static void paintStudioFixture(com.mojang.blaze3d.platform.NativeImage img,int x,int y,int w,int h,int d,int part,boolean overlay){
         int[][] faces={{x+d,y,w,d},{x+d+w,y,w,d},{x,y+d,d,h},{x+d,y+d,w,h},{x+d+w,y+d,d,h},{x+2*d+w,y+d,w,h}};
