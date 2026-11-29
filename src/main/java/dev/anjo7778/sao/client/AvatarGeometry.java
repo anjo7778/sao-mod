@@ -4,6 +4,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.anjo7778.sao.simulation.AvatarAppearance;
+import dev.anjo7778.sao.simulation.StudioStyle;
+import dev.anjo7778.sao.simulation.StudioShape;
+import dev.anjo7778.sao.simulation.StudioMotion;
+import net.minecraft.client.model.geom.ModelPart;
+import java.util.WeakHashMap;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 import dev.anjo7778.sao.simulation.AvatarAppearance.*;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -24,7 +31,10 @@ public final class AvatarGeometry {
     private static final EnumMap<Ancestry,List<Quad>> HEAD=new EnumMap<>(Ancestry.class);
     private static final EnumMap<Ancestry,List<Quad>> TAIL=new EnumMap<>(Ancestry.class);
     private static final EnumMap<Outfit,List<Quad>> OUTFIT=new EnumMap<>(Outfit.class);
-    private static final List<Quad> WINGS;
+    private static final List<Quad> WINGS,COLLAR,BELT,CAPE,CUFF,SLIM_CUFF,BOOTS;
+    private static final Map<LivingEntity,StudioMotion> MOTION=new WeakHashMap<>();
+    private static long secondaryFrames;
+    public static long secondaryFrames(){return secondaryFrames;}
     private record Point(float x,float y,float z){}
     private record Quad(Point[] p,float nx,float ny,float nz,int accent,float shade){}
     private static int nativeFrames,epicFrames,scaleFrames;
@@ -200,8 +210,30 @@ public final class AvatarGeometry {
         for(var a:Ancestry.values()){HEAD.put(a,ears(a));TAIL.put(a,tail(a));}
         for(var o:Outfit.values())OUTFIT.put(o,outfit(o));
         WINGS=wings();
+        COLLAR=new Builder().box(-3.25f,-.2f,-2.68f,-2.05f,1.55f,-1.94f,0)
+            .box(2.05f,-.2f,-2.68f,3.25f,1.55f,-1.94f,0)
+            .box(-3.25f,-.2f,1.95f,3.25f,1.05f,2.65f,0).build();
+        BELT=new Builder().box(-4.27f,10.1f,-2.48f,4.27f,11.05f,2.48f,0)
+            .box(-.68f,10f,-2.72f,.68f,11.16f,-2.45f,1).build();
+        // Shared continuous edges between short tapered cape sections.
+        var cape=new Builder();
+        for(int i=0;i<4;i++){
+            float w0=3.45f+i*.23f,w1=w0+.23f,y=i*3.5f+.5f,z=2.85f+i*.23f;
+            cape.taper(0,y,z,w0,.20f,0,y+3.5f,z+.23f,w1,.20f,0);
+        }
+        CAPE=cape.build();
+        CUFF=new Builder().box(-2.27f,7.0f,-2.31f,2.27f,8.65f,2.31f,0)
+            .box(-.42f,7.3f,-2.48f,.42f,8.35f,-2.29f,1).build();
+        SLIM_CUFF=new Builder().box(-1.77f,7.0f,-2.31f,1.77f,8.65f,2.31f,0)
+            .box(-.42f,7.3f,-2.48f,.42f,8.35f,-2.29f,1).build();
+        BOOTS=new Builder().box(-2.25f,9.4f,-2.35f,2.25f,12.14f,2.25f,0)
+            .box(-2.32f,11.75f,-2.58f,2.32f,12.20f,2.32f,2)
+            .box(-.65f,9.6f,-2.53f,.65f,10.25f,-2.34f,1).build();
     }
     private static boolean draw(List<Quad> mesh,PoseStack pose,MultiBufferSource buffers,int light,int base,int accent){
+        return draw(mesh,pose,buffers,light,base,accent,null);
+    }
+    private static boolean draw(List<Quad> mesh,PoseStack pose,MultiBufferSource buffers,int light,int base,int accent,UnaryOperator<Point> deform){
         if(mesh==null||mesh.isEmpty())return false;
         VertexConsumer out=buffers.getBuffer(RenderType.entityCutoutNoCull(SURFACE));
         var transform=pose.last();
@@ -209,25 +241,101 @@ public final class AvatarGeometry {
             int color=q.accent==1?accent:q.accent==2?0xff29262c:base;
             int r=(int)(((color>>>16)&255)*q.shade),g=(int)(((color>>>8)&255)*q.shade),b=(int)((color&255)*q.shade);
             int tint=0xff000000|(r<<16)|(g<<8)|b;
+            Point[] points=q.p;
+            float nx=q.nx,ny=q.ny,nz=q.nz;
+            if(deform!=null){
+                points=new Point[]{deform.apply(q.p[0]),deform.apply(q.p[1]),deform.apply(q.p[2]),deform.apply(q.p[3])};
+                var aa=points[0];var bb=points[1];var cc=points[2];
+                float ux=bb.x-aa.x,uy=bb.y-aa.y,uz=bb.z-aa.z,vx=cc.x-aa.x,vy=cc.y-aa.y,vz=cc.z-aa.z;
+                float xx=uy*vz-uz*vy,yy=uz*vx-ux*vz,zz=ux*vy-uy*vx,len=(float)Math.sqrt(xx*xx+yy*yy+zz*zz);
+                if(len>.00001f){nx=xx/len;ny=yy/len;nz=zz/len;if(nx*q.nx+ny*q.ny+nz*q.nz<0){nx=-nx;ny=-ny;nz=-nz;}}
+            }
             for(int i=0;i<4;i++){
-                var p=q.p[i];
+                var p=points[i];
                 out.addVertex(transform,p.x/16,p.y/16,p.z/16).setColor(tint)
                     .setUv(i==2||i==3?.9f:.1f,i==1||i==2?.9f:.1f)
-                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(transform,q.nx,q.ny,q.nz);
+                    .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(transform,nx,ny,nz);
             }
         }
         return true;
     }
+    private static int tint(int custom,int fallback){return custom<0?fallback:0xff000000|custom;}
+    private static float clamp(float x,float lo,float hi){return Math.max(lo,Math.min(hi,x));}
+    private static StudioMotion.Frame motion(LivingEntity actor,AvatarAppearance a,float partial){
+        if(!a.studio().motion().enabled()&&!(actor instanceof dev.anjo7778.sao.entity.CityNpc))return new StudioMotion.Frame(0,0);
+        double dx=actor.getX()-actor.xo,dz=actor.getZ()-actor.zo;
+        if(dx*dx+dz*dz>1.44){dx=dz=0;}
+        double yaw=Math.toRadians(actor.yBodyRot);
+        float side=(float)(Math.cos(yaw)*dx+Math.sin(yaw)*dz);
+        float speed=(float)Math.hypot(dx,dz);
+        float turn=net.minecraft.util.Mth.wrapDegrees(actor.yBodyRot-actor.yBodyRotO);
+        float wind=(float)Math.sin((actor.tickCount+(actor.getUUID().hashCode()&31))*.15f)*.12f;
+        float gain=a.studio().motion().enabled()?a.studio().motion().sway():.22f;
+        return MOTION.computeIfAbsent(actor,k->new StudioMotion()).update(actor.tickCount,
+            (side*2.4f-turn*.022f+wind)*gain,Math.min(1,speed*3.2f)*gain,partial);
+    }
+    private static Point torsoPoint(Point p,AvatarAppearance a){
+        var shape=a.studio().shape();
+        if(!shape.enabled())return p;
+        if(insideEpicLayers()){
+            // Epic Fight contour is outward-only. Do not fit accessories to a
+            // waist or shoulder deformation that its base mesh doesn't have.
+            float depth=p.z<0?StudioShape.epicChest(shape,false,(p.x+24)/64,(p.y+20)/64):0;
+            return new Point(p.x,p.y,p.z-depth);
+        }
+        var v=StudioShape.point(shape,StudioShape.Kind.TORSO,p.x,p.y,p.z);return new Point(v.x(),v.y(),v.z());
+    }
     /** Caller supplies a head-local, vanilla-model-coordinate matrix. */
     public static boolean renderHead(LivingEntity actor,AvatarAppearance a,PoseStack pose,MultiBufferSource buffers,int light){
         if(!actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty())return false;
-        return draw(HAIR.get(a.hair()),pose,buffers,light,a.hairTone().color,a.accessoryTone().color)
-            |draw(HEAD.get(a.ancestry()),pose,buffers,light,a.accessoryTone().color,0xffe4c4b5);
+        var settings=a.studio().motion();var f=motion(actor,a,.5f);
+        boolean moving=settings.enabled();
+        UnaryOperator<Point> hairTransform=moving?p->{
+            float weight=clamp((p.y+7.6f)/13f,0,1);
+            float y=p.y<=-7.6f?p.y:-7.6f+(p.y+7.6f)*settings.length();
+            float z=p.z+(p.z>0?f.back()*weight*1.8f:0);
+            return new Point(p.x+(p.x>0?1:-1)*Math.max(0,Math.abs(p.x)-3f)*(settings.volume()-1)+f.side()*weight*1.4f,y,z);
+        }:null;
+        boolean hair=draw(HAIR.get(a.hair()),pose,buffers,light,tint(settings.hairColor(),a.hairTone().color),
+            tint(settings.trimColor(),a.accessoryTone().color),hairTransform);
+        if(hair&&moving)secondaryFrames++;
+        return hair|draw(HEAD.get(a.ancestry()),pose,buffers,light,a.accessoryTone().color,0xffe4c4b5);
+    }
+    /** Native cuff/boot accessories follow the real part and its distal flexion. */
+    public static boolean renderLimb(LivingEntity actor,AvatarAppearance a,ModelPart part,boolean arm,boolean right,boolean slim,PoseStack pose,MultiBufferSource buffers,int light){
+        var settings=a.studio().motion();
+        if(!part.visible||part.skipDraw||!settings.has(arm?StudioStyle.CUFFS:StudioStyle.BOOTS))return false;
+        if(arm?!actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty():
+            !actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()||!actor.getItemBySlot(EquipmentSlot.FEET).isEmpty())return false;
+        float center=arm?(right?-1:1)*(slim?.5f:1):0;
+        pose.pushPose();
+        try{
+            part.translateAndRotate(pose);
+            return draw(arm?(slim?SLIM_CUFF:CUFF):BOOTS,pose,buffers,light,
+                tint(settings.clothColor(),a.accessoryTone().color),tint(settings.trimColor(),0xffd6bc83),p->{
+                    var v=ArticulatedRig.attachment(part,new dev.anjo7778.sao.simulation.LimbMesh.Vertex(p.x+center,p.y,p.z,0,0,0,1,0));
+                    return new Point(v.x(),v.y(),v.z());
+                });
+        }finally{pose.popPose();}
     }
     /** Caller supplies a torso-local matrix. Tails sway without changing collision. */
     public static boolean renderBody(LivingEntity actor,AvatarAppearance a,PoseStack pose,MultiBufferSource buffers,int light,float partial){
         if(!actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty())return false;
-        boolean drawn=draw(OUTFIT.get(a.outfit()),pose,buffers,light,a.accessoryTone().color,0xffd6bc83);
+        var settings=a.studio().motion();var f=motion(actor,a,partial);
+        int cloth=tint(settings.clothColor(),a.accessoryTone().color),trim=tint(settings.trimColor(),0xffd6bc83);
+        UnaryOperator<Point> fit=p->torsoPoint(p,a);
+        UnaryOperator<Point> drape=p->{
+            Point q=torsoPoint(p,a);
+            float weight=clamp((p.y-1)/12,0,1);
+            if(p.z<0)weight*=.25f;
+            return new Point(q.x+f.side()*weight*.8f,q.y,q.z+f.back()*weight*1.4f);
+        };
+        boolean drawn=draw(OUTFIT.get(a.outfit()),pose,buffers,light,cloth,trim,
+            settings.enabled()||actor instanceof dev.anjo7778.sao.entity.CityNpc?drape:a.studio().shape().enabled()?fit:null);
+        if(settings.has(StudioStyle.COLLAR))drawn|=draw(COLLAR,pose,buffers,light,cloth,trim,fit);
+        if(settings.has(StudioStyle.BELT))drawn|=draw(BELT,pose,buffers,light,cloth,trim,fit);
+        if(settings.has(StudioStyle.CAPE))drawn|=draw(CAPE,pose,buffers,light,cloth,trim,drape);
+        if(drawn&&settings.enabled())secondaryFrames++;
         if(a.ancestry()==Ancestry.AVIAN)drawn|=draw(WINGS,pose,buffers,light,a.accessoryTone().color,0xffdedbe2);
         if(actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()&&a.ancestry()!=Ancestry.HUMAN){
             pose.pushPose();

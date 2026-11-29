@@ -2,6 +2,8 @@ package dev.anjo7778.sao.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.anjo7778.sao.entity.CityNpc;
+import dev.anjo7778.sao.simulation.SkinReliefMesh.Part;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
@@ -35,9 +37,25 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             float swing,float amount,float partial,float age,float yaw,float pitch){
             var camera=Minecraft.getInstance().getCameraEntity();
             if(actor.isInvisible()||camera==null||actor.distanceToSqr(camera)>24*24)return;
-            var a=actor.appearance();
+            var a=actor.appearance();var model=getParentModel();
+            if(actor.distanceToSqr(camera)<=9*9){
+                var entry=NpcSkinCatalog.entry(actor.getUUID());
+                if(entry!=null){
+                    if(actor.getItemBySlot(EquipmentSlot.HEAD).isEmpty())
+                        SkinReliefRenderer.npcPart(actor,Part.HAT,model.hat,pose,buffers,light,entry,a.relief());
+                    if(actor.getItemBySlot(EquipmentSlot.CHEST).isEmpty()){
+                        SkinReliefRenderer.npcPart(actor,Part.JACKET,model.jacket,pose,buffers,light,entry,a.relief());
+                        SkinReliefRenderer.npcPart(actor,Part.RIGHT_SLEEVE,model.rightSleeve,pose,buffers,light,entry,a.relief());
+                        SkinReliefRenderer.npcPart(actor,Part.LEFT_SLEEVE,model.leftSleeve,pose,buffers,light,entry,a.relief());
+                    }
+                    if(actor.getItemBySlot(EquipmentSlot.LEGS).isEmpty()&&actor.getItemBySlot(EquipmentSlot.FEET).isEmpty()){
+                        SkinReliefRenderer.npcPart(actor,Part.RIGHT_PANTS,model.rightPants,pose,buffers,light,entry,a.relief());
+                        SkinReliefRenderer.npcPart(actor,Part.LEFT_PANTS,model.leftPants,pose,buffers,light,entry,a.relief());
+                    }
+                }
+            }
             if(!a.hasGeometry())return;
-            var model=getParentModel();boolean drawn=false;
+            boolean drawn=false;
             pose.pushPose();
             try{model.head.translateAndRotate(pose);drawn|=AvatarGeometry.renderHead(actor,a,pose,buffers,light);}
             finally{pose.popPose();}

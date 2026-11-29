@@ -49,7 +49,7 @@ public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit o
         Objects.requireNonNull(body);Objects.requireNonNull(hair);Objects.requireNonNull(ancestry);
         Objects.requireNonNull(outfit);Objects.requireNonNull(hairTone);Objects.requireNonNull(accessoryTone);Objects.requireNonNull(relief);Objects.requireNonNull(studio);
     }
-    public boolean hasGeometry(){return hair!=Hair.SKIN||ancestry!=Ancestry.HUMAN||outfit!=Outfit.SKIN;}
+    public boolean hasGeometry(){return hair!=Hair.SKIN||ancestry!=Ancestry.HUMAN||outfit!=Outfit.SKIN||studio.motion().accessories()!=0;}
     public AvatarAppearance withBody(Body b){return new AvatarAppearance(b,hair,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
     public AvatarAppearance withHair(Hair h){return new AvatarAppearance(body,h,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
     public AvatarAppearance withAncestry(Ancestry a){return new AvatarAppearance(body,hair,a,outfit,hairTone,accessoryTone,relief,studio);}

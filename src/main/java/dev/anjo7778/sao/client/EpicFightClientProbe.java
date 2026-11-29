@@ -194,6 +194,30 @@ public final class EpicFightClientProbe {
                     capture(c,"avatar-relief-slim");
                     capture(c,"avatar-epic-fight-world");
                     LOG.info("SAO_EF_SKIN_RELIEF_OK classic=6 slim=6");
+                    try{
+                        var project=StudioAppearanceProject.read(c.gameDirectory.toPath().resolve("hd-probe.appearance.json"));
+                        var previous=AvatarLooks.current();
+                        var styled=previous.withStudio(project.studio()).withRelief(project.relief());
+                        AvatarLooks.save(c,styled);AvatarLooks.reload(c);
+                        require(styled.equals(AvatarLooks.current()),"Studio style persists");
+                        require(styled.studio().eyes().calibrated()&&styled.studio().shape().enabled(),"Studio parsed both calibrated eyes and shape");
+                        StudioTextures.testBlink();StudioTextures.sync(c);
+                        require(!HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Actual derived Studio texture selected");
+                    }catch(Exception e){throw new IllegalStateException("Studio full profile probe",e);}
+                    avatarPhase=4;ticks=0;return;
+                }
+                if(avatarPhase==4){
+                    require(EpicSkinRelief.contourTriangles()>0,"Actual weighted chest contour submitted");
+                    require(AvatarGeometry.secondaryFrames()>0,"Secondary attachment render submitted");
+                    StudioTextures.testBlink();StudioTextures.sync(c);
+                    require(!HdAvatarSkins.baseTexture().equals(c.player.getSkin().texture()),"Actual painted eye texture selected by player");
+                    capture(c,"avatar-studio-contour-blink");
+                    try{
+                        AvatarLooks.save(c,AvatarLooks.current().withStudio(dev.anjo7778.sao.simulation.StudioStyle.DEFAULT));
+                        AvatarLooks.reload(c);StudioTextures.sync(c);
+                        require(HdAvatarSkins.baseTexture().equals(HdAvatarSkins.texture()),"Original PNG restored when Studio effects disabled");
+                    }catch(Exception e){throw new IllegalStateException("Studio restore probe",e);}
+                    LOG.info("SAO_STUDIO_CONTOUR_TEXTURE_OK");
                     LOG.info("SAO_EF_APPEARANCE_OK persistent 3D geometry and HD skin");
                     previousPose=Access.pose(c);
                     capture(c,"01-epic-fight-idle");
@@ -217,6 +241,11 @@ public final class EpicFightClientProbe {
                         for(int[] box:boxes)for(int y=box[1]*16;y<(box[1]+box[3])*16;y++)
                             for(int x=box[0]*16;x<(box[0]+box[2])*16;x++)
                                 if((x/32+y/32)%4==0)img.setPixelRGBA(x,y,0);
+                        // Original face remains painted; synthetic calibration has two distinct eyes.
+                        for(int y=128;y<256;y++)for(int x=128;x<256;x++)img.setPixelRGBA(x,y,0xffb7c9e9);
+                        for(int sx:new int[]{143,205})for(int y=182;y<209;y++)for(int x=sx;x<sx+25;x++)
+                            img.setPixelRGBA(x,y,x<sx+6?0xfffafafa:x<sx+19?0xffaa2020:0xff141414);
+                        for(int y=128;y<256;y++)for(int x=640;x<768;x++)if(y>167)img.setPixelRGBA(x,y,0);
                         img.writeToFile(file);
                     }
                     String encoded=java.util.Base64.getEncoder().encodeToString(java.nio.file.Files.readAllBytes(file));
@@ -224,7 +253,9 @@ public final class EpicFightClientProbe {
                     java.nio.file.Files.writeString(project,
                         "{\"schema\":\"hd-skin-studio\",\"version\":2,\"mode\":\"cinematic\","
                         +"\"sourcePNG\":\"data:image/png;base64,"+encoded+"\","
-                        +"\"settings\":{\"body\":\"slim\",\"layers\":true,\"relief\":true,\"connectedLayers\":true,\"depth\":\"0.35\"}}");
+                        +"\"eyeCalibration\":{\"boxes\":[[0.11,0.41,0.21,0.23],[0.59,0.41,0.21,0.23]],\"tones\":[[0.22,0.78],[0.72,0.78]]},"
+                        +"\"settings\":{\"body\":\"slim\",\"layers\":true,\"relief\":true,\"connectedLayers\":true,\"depth\":\"0.35\","
+                        +"\"bodyContour\":true,\"chestProjection\":\"1.15\",\"faceOn\":true,\"blink\":true,\"eyeMode\":\"painted\",\"eyeLayer\":\"base\",\"gradeOn\":false,\"hairStyle\":\"long\",\"cape\":true,\"wind\":\"0.65\"}}");
                     java.nio.file.Files.writeString(c.gameDirectory.toPath().resolve("invalid-hd-probe.appearance.json"),
                         "{\"schema\":\"hd-skin-studio\",\"version\":999}");
                     HdAvatarSkins.importSkin(c,file,net.minecraft.client.resources.PlayerSkin.Model.WIDE);

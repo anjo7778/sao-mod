@@ -17,12 +17,15 @@ import java.util.*;
  * no account lookups, and no file decoding on the render path. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class NpcSkinCatalog {
-    private record Catalog(Map<UUID,ResourceLocation> exact,Map<Integer,ResourceLocation> pool){}
+    record Entry(ResourceLocation texture,SkinReliefRenderer.Prepared relief){}
+    private record Catalog(Map<UUID,Entry> exact,Map<Integer,Entry> pool){}
     private static volatile Catalog valid=new Catalog(Map.of(),Map.of());
+    private static volatile long generation;
+    static long generation(){return generation;}
     private NpcSkinCatalog(){}
     @SubscribeEvent public static void register(RegisterClientReloadListenersEvent event){
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
-            var exact=new HashMap<UUID,ResourceLocation>();var pool=new HashMap<Integer,ResourceLocation>();
+            var exact=new HashMap<UUID,Entry>();var pool=new HashMap<Integer,Entry>();
             var entries=resources.listResources("textures/npc",id->id.getNamespace().equals("sao")&&id.getPath().endsWith(".png"));
             int inspected=0;
             for(var e:new TreeMap<ResourceLocation,net.minecraft.server.packs.resources.Resource>(entries).entrySet()){
@@ -36,16 +39,18 @@ public final class NpcSkinCatalog {
                         int scale=size/64;boolean face=false,torso=false;
                         for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)face|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)torso|=(img.getPixelRGBA(x,y)>>>24)>=128;
-                        if(face&&torso){if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),e.getKey());
-                            else exact.put(UUID.fromString(key),e.getKey());}
+                        if(face&&torso){var entry=new Entry(e.getKey(),SkinReliefRenderer.prepareNpc(img));
+                            if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),entry);
+                            else exact.put(UUID.fromString(key),entry);}
                     }
                 }catch(Exception ex){LogUtils.getLogger().warn("Invalid local NPC skin {}",e.getKey(),ex);}
             }
-            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool));
+            valid=new Catalog(Map.copyOf(exact),Map.copyOf(pool));generation++;
         });
     }
-    static ResourceLocation skin(UUID id){
+    static Entry entry(UUID id){
         var current=valid;var exact=current.exact().get(id);if(exact!=null)return exact;
         return current.pool().get(NpcAvatarDefaults.skinSlot(id));
     }
+    static ResourceLocation skin(UUID id){var e=entry(id);return e==null?null:e.texture();}
 }

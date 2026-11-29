@@ -50,6 +50,11 @@ public final class AvatarAppearanceLayer extends RenderLayer<AbstractClientPlaye
         pose.pushPose();
         try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
         finally{pose.popPose();}
+        boolean slim=actor.getSkin().model()==net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+        drawn|=AvatarGeometry.renderLimb(actor,a,model.rightArm,true,true,slim,pose,buffers,light);
+        drawn|=AvatarGeometry.renderLimb(actor,a,model.leftArm,true,false,slim,pose,buffers,light);
+        drawn|=AvatarGeometry.renderLimb(actor,a,model.rightLeg,false,true,slim,pose,buffers,light);
+        drawn|=AvatarGeometry.renderLimb(actor,a,model.leftLeg,false,false,slim,pose,buffers,light);
         if(drawn)AvatarGeometry.noteNative();
     }
 }

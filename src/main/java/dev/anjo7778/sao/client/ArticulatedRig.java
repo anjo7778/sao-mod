@@ -58,6 +58,11 @@ public final class ArticulatedRig {
         var source=a.mesh.vertices().get(index);
         return LimbMesh.transform(source.y(),a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist).apply(ContourRig.vertex(part,source));
     }
+    static Vertex attachment(ModelPart part,Vertex vertex){
+        var a=ACTIVE.get(part);var shaped=ContourRig.vertex(part,vertex);
+        if(a==null)return shaped;
+        return LimbMesh.transform(vertex.y(),a.mesh.joint(),a.bend,a.mesh.wrist(),a.wrist).apply(shaped);
+    }
     public static boolean rendered(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.drawn;}
     public static boolean handAttached(ModelPart part){var a=ACTIVE.get(part);return a!=null&&a.attached;}
     public static float flexion(ModelPart part){var a=ACTIVE.get(part);return a==null?0:a.bend;}

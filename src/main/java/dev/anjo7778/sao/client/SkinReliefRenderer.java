@@ -5,6 +5,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.simulation.SkinReliefMesh;
+import dev.anjo7778.sao.simulation.AvatarAppearance.Relief;
+import net.minecraft.resources.ResourceLocation;
 import dev.anjo7778.sao.simulation.SkinReliefMesh.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.geom.ModelPart;
@@ -27,7 +29,10 @@ public final class SkinReliefRenderer {
     private static Prepared active;
     private static long generation;
     private static final Map<ModelPart,NativeSurface> NATIVE=new WeakHashMap<>();
-    private static int nativeFrames,epicFrames,submitted,connectedSubmitted;
+    private static int nativeFrames,epicFrames,submitted,connectedSubmitted,npcFrames;
+    private static final Map<Prepared,Map<ModelPart,NativeSurface>> NPC_NATIVE=new IdentityHashMap<>();
+    private static long npcGeneration=-1;
+    public static int npcFrames(){return npcFrames;}
     private static final EnumSet<Part> EPIC_PARTS=EnumSet.noneOf(Part.class);
     private SkinReliefRenderer(){}
     public static Prepared prepare(NativeImage image,boolean slim){
@@ -37,6 +42,11 @@ public final class SkinReliefRenderer {
         // Per-part complexity fallback, not a global skin-resolution reduction.
         for(Part part:Part.values())if(high.get(part).size()>2048)high.put(part,medium.get(part));
         return new Prepared(high,SkinReliefMesh.build(image.getWidth(),slim,1,alpha));
+    }
+    public static Prepared prepareNpc(NativeImage image){
+        var low=SkinReliefMesh.build(image.getWidth(),false,1,(x,y)->image.getPixelRGBA(x,y)>>>24);
+        for(Part part:Part.values())if(low.get(part).size()>1024)low.put(part,List.of());
+        return new Prepared(low,low);
     }
     public static void activate(Prepared p){active=p;generation++;NATIVE.clear();EPIC_PARTS.clear();}
     public static long generation(){return generation;}
@@ -75,8 +85,11 @@ public final class SkinReliefRenderer {
      * and emit the cutout relief with the unmodified HD texture. */
     public static void draw(Part part,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
+        drawStyle(part,pose,out,light,faces,p0,p1,p2,n0,n1,n2,AvatarLooks.current().relief());
+    }
+    private static void drawStyle(Part part,PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+            Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,Relief style){
         if(faces.isEmpty())return;
-        var style=AvatarLooks.current().relief();
         float depth=style.pixels;
         boolean connected=style==dev.anjo7778.sao.simulation.AvatarAppearance.Relief.CONNECTED;
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
@@ -140,12 +153,28 @@ public final class SkinReliefRenderer {
             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(matrix,n.x,n.y,n.z);
     }
     public static void nativePart(LivingEntity actor,Part part,ModelPart model,PoseStack pose,MultiBufferSource buffers,int light){
-        if(!allowed(actor)||!has(part)||!model.visible||model.skipDraw)return;
+        if(!allowed(actor)||!has(part))return;
+        renderNative(actor,part,model,pose,buffers,light,active,HdAvatarSkins.texture(),AvatarLooks.current().relief(),near(actor),NATIVE,false);
+    }
+    static void npcPart(LivingEntity actor,Part part,ModelPart model,PoseStack pose,MultiBufferSource buffers,int light,
+            NpcSkinCatalog.Entry entry,Relief relief){
+        if(entry==null||relief==Relief.OFF||actor.isInvisible())return;
+        if(npcGeneration!=NpcSkinCatalog.generation()){npcGeneration=NpcSkinCatalog.generation();NPC_NATIVE.clear();}
+        var prepared=entry.relief();
+        if(prepared.low.get(part).isEmpty())return;
+        var cache=NPC_NATIVE.computeIfAbsent(prepared,k->new WeakHashMap<>());
+        // Compact solid seams on nearby custom NPC textures; distant NPCs
+        // retain the ordinary skin and never allocate new GPU textures.
+        renderNative(actor,part,model,pose,buffers,light,prepared,entry.texture(),relief==Relief.NORMAL?Relief.CONNECTED:relief,false,cache,true);
+    }
+    private static void renderNative(LivingEntity actor,Part part,ModelPart model,PoseStack pose,MultiBufferSource buffers,int light,
+            Prepared prepared,ResourceLocation texture,Relief style,boolean high,Map<ModelPart,NativeSurface> cache,boolean npc){
+        if(!model.visible||model.skipDraw)return;
         var rig=ArticulatedRig.reliefSource(model);
         boolean articulated=rig!=null;
         if(rig==null)rig=ContourRig.source(model);
         Object sourceKey=rig;
-        NativeSurface surface=NATIVE.get(model);
+        NativeSurface surface=cache.get(model);
         if(surface==null||surface.articulated!=articulated||surface.sourceKey!=sourceKey){
             try{
                 Collector collector=new Collector();
@@ -159,11 +188,11 @@ public final class SkinReliefRenderer {
                 }
                 List<Source> source=new ArrayList<>();
                 for(int i=0;i<samples.size();i+=3)source.add(new Source(uv(samples.get(i)),uv(samples.get(i+1)),uv(samples.get(i+2))));
-                surface=new NativeSurface(List.copyOf(samples),articulated,sourceKey,bind(part,source,true),bind(part,source,false));NATIVE.put(model,surface);
-            }catch(RuntimeException ex){LOG.warn("Unsupported native skin relief part {}",part,ex);NATIVE.put(model,new NativeSurface(List.of(),articulated,sourceKey,List.of(),List.of()));return;}
+                surface=new NativeSurface(List.copyOf(samples),articulated,sourceKey,npc?List.of():bindPatches(prepared.high.get(part),source),bindPatches(prepared.low.get(part),source));cache.put(model,surface);
+            }catch(RuntimeException ex){LOG.warn("Unsupported native skin relief part {}",part,ex);cache.put(model,new NativeSurface(List.of(),articulated,sourceKey,List.of(),List.of()));return;}
         }
-        var list=near(actor)?surface.high:surface.low;if(list.isEmpty())return;
-        var out=consumer(buffers);int before=submitted;
+        var list=high?surface.high:surface.low;if(list.isEmpty())return;
+        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));int before=submitted;
         pose.pushPose();
         try{
             model.translateAndRotate(pose);
@@ -176,10 +205,10 @@ public final class SkinReliefRenderer {
                     b=sample(ArticulatedRig.reliefVertex(model,base+(second?2:1)));
                     c=sample(ArticulatedRig.reliefVertex(model,base+(second?3:2)));
                 }
-                draw(part,pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c));
+                drawStyle(part,pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c),style);
             }
         }finally{pose.popPose();}
-        if(submitted>before)nativeFrames++;
+        if(submitted>before){if(npc)npcFrames++;else nativeFrames++;}
     }
     private static Sample sample(dev.anjo7778.sao.simulation.LimbMesh.Vertex v){
         return new Sample(v.x()/16f,v.y()/16f,v.z()/16f,v.u(),v.v(),v.nx(),v.ny(),v.nz());

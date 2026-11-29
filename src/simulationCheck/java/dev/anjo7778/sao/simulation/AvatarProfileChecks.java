@@ -58,6 +58,12 @@ public final class AvatarProfileChecks {
         require(deformed.u()==v.u()&&deformed.v()==v.v()&&Float.isFinite(deformed.nz()));
         require(Math.abs(deformed.nx()*deformed.nx()+deformed.ny()*deformed.ny()+deformed.nz()*deformed.nz()-1)<.001f);
         var grid=SkinReliefMesh.torsoGrid(false);require(grid.size()==384&&grid.getFirst().u0()==20/64f&&grid.getLast().v1()==32/64f);
+        var spring=new StudioMotion();var f=spring.update(1,1,1,1);
+        require(f.side()>0&&f.back()>0);
+        require(f.equals(spring.update(1,-1,0,1)));
+        for(int i=2;i<100;i++){var next=spring.update(i,0,0,1);require(Math.abs(next.side())<=1&&next.back()>=0&&next.back()<=1);}
+        require(Math.abs(spring.update(100,0,0,1).side())<.001f);
+        require(spring.update(500,0,0,1).equals(new StudioMotion.Frame(0,0)));
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);
