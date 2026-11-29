@@ -27,7 +27,10 @@ public final class AdventurerMarket {
         }
     }
     /** Starting capital plus explicitly earned guild commissions, keyed by lifetime scouting count. */
-    public record Wallet(int supplyOrders,int repairOrders,long lastEpoch,int observedOrders,int earned,int claimedThrough,int huntKills,int paidHunts,int goodsOrders,int goodsSpent,int materialEarned,int partyEarned){
+    public record Wallet(int supplyOrders,int repairOrders,long lastEpoch,int observedOrders,int earned,int claimedThrough,int huntKills,int paidHunts,int goodsOrders,int goodsSpent,int materialEarned,int partyEarned,int resaleEarned){
+        public Wallet(int supplyOrders,int repairOrders,long lastEpoch,int observedOrders,int earned,int claimedThrough,int huntKills,int paidHunts,int goodsOrders,int goodsSpent,int materialEarned,int partyEarned){
+            this(supplyOrders,repairOrders,lastEpoch,observedOrders,earned,claimedThrough,huntKills,paidHunts,goodsOrders,goodsSpent,materialEarned,partyEarned,0);
+        }
         public Wallet(int supplyOrders,int repairOrders,long lastEpoch,int observedOrders,int earned,int claimedThrough,int huntKills,int paidHunts,int goodsOrders,int goodsSpent,int materialEarned){
             this(supplyOrders,repairOrders,lastEpoch,observedOrders,earned,claimedThrough,huntKills,paidHunts,goodsOrders,goodsSpent,materialEarned,0);
         }
@@ -45,14 +48,14 @@ public final class AdventurerMarket {
         }
         public Wallet {
             long spent=(long)supplyOrders*Service.SUPPLIES.price()+(long)repairOrders*Service.REPAIR.price()+goodsSpent;
-            if(supplyOrders<0||repairOrders<0||goodsOrders<0||goodsSpent<0||goodsSpent>MAX||(goodsOrders==0)!=(goodsSpent==0)||goodsSpent<goodsOrders||earned<0||earned>MAX||materialEarned<0||materialEarned>MAX||partyEarned<0||partyEarned>MAX||claimedThrough<0
+            if(supplyOrders<0||repairOrders<0||goodsOrders<0||goodsSpent<0||goodsSpent>MAX||(goodsOrders==0)!=(goodsSpent==0)||goodsSpent<goodsOrders||earned<0||earned>MAX||materialEarned<0||materialEarned>MAX||partyEarned<0||partyEarned>MAX||resaleEarned<0||resaleEarned>MAX||claimedThrough<0
                 ||huntKills<0||paidHunts<0||paidHunts>huntKills
                 ||earned%SCOUT_COMMISSION!=0||earned/SCOUT_COMMISSION<paidHunts||earned/SCOUT_COMMISSION-paidHunts>claimedThrough
-                ||spent>(long)STARTING_COL+earned+materialEarned+partyEarned||lastEpoch< -1||observedOrders<0
+                ||spent>(long)STARTING_COL+earned+materialEarned+partyEarned+resaleEarned||lastEpoch< -1||observedOrders<0
                 ||observedOrders>(long)supplyOrders+repairOrders+goodsOrders||(((long)supplyOrders+repairOrders+goodsOrders==0)!=(lastEpoch==-1)))
                 throw new IllegalArgumentException("Invalid wallet");
         }
-        public int col(){return STARTING_COL+earned+materialEarned+partyEarned-supplyOrders*Service.SUPPLIES.price()-repairOrders*Service.REPAIR.price()-goodsSpent;}
+        public int col(){return STARTING_COL+earned+materialEarned+partyEarned+resaleEarned-supplyOrders*Service.SUPPLIES.price()-repairOrders*Service.REPAIR.price()-goodsSpent;}
         public int orders(){return supplyOrders+repairOrders+goodsOrders;}
     }
     public static final Wallet NEW_WALLET=new Wallet(0,0,-1,0);
@@ -89,7 +92,7 @@ public final class AdventurerMarket {
         // Never credit historical completions or replay a paid/unfunded completion.
         if(before<0||after!=(long)before+1||after<=w.claimedThrough())return null;
         int paid=treasury.col()>=SCOUT_COMMISSION&&w.earned()<=MAX-SCOUT_COMMISSION?SCOUT_COMMISSION:0;
-        var next=new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),w.earned()+paid,after,w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned());
+        var next=new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),w.earned()+paid,after,w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned(),w.resaleEarned());
         return new Commission(next,paid==0?treasury:new Treasury(treasury.supplyReleased(),treasury.repairReleased(),treasury.commissions()+1,treasury.partyCommissions()),paid);
     }
     /** The caller must atomically close an exact quarry contract; this never grants a free payout. */
@@ -97,7 +100,7 @@ public final class AdventurerMarket {
         if(w.huntKills()==Integer.MAX_VALUE)throw new IllegalStateException("Hunt counter exhausted");
         int paid=treasury.col()>=HuntContract.REWARD&&w.earned()<=MAX-HuntContract.REWARD?HuntContract.REWARD:0;
         var next=new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),w.earned()+paid,w.claimedThrough(),
-            w.huntKills()+1,w.paidHunts()+(paid>0?1:0),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned());
+            w.huntKills()+1,w.paidHunts()+(paid>0?1:0),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned(),w.resaleEarned());
         return new Commission(next,paid==0?treasury:new Treasury(treasury.supplyReleased(),treasury.repairReleased(),treasury.commissions()+1,treasury.partyCommissions()),paid);
     }
     public record PartyCommission(java.util.Map<java.util.UUID,Wallet> wallets,Treasury treasury,int paid){
@@ -116,7 +119,7 @@ public final class AdventurerMarket {
             int share=HuntContract.REWARD/ids.size()+(i<HuntContract.REWARD%ids.size()?1:0);
             if(w.partyEarned()>MAX-share)return new PartyCommission(contributors,treasury,0);
             result.put(id,new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),w.earned(),w.claimedThrough(),
-                w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned()+share));
+                w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned()+share,w.resaleEarned()));
         }
         return new PartyCommission(result,new Treasury(treasury.supplyReleased(),treasury.repairReleased(),treasury.commissions(),treasury.partyCommissions()+1),HuntContract.REWARD);
     }
@@ -145,13 +148,13 @@ public final class AdventurerMarket {
         if(epoch<=w.lastEpoch()||!canBuy(n,w,shop))return null;
         var service=shop.service();
         var next=new Wallet(w.supplyOrders()+(service==Service.SUPPLIES?1:0),w.repairOrders()+(service==Service.REPAIR?1:0),
-            epoch,w.observedOrders()+(observed?1:0),w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned());
+            epoch,w.observedOrders()+(observed?1:0),w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned(),w.resaleEarned());
         return new Sale(next,new Shop(service,shop.sold()+1,shop.restocked()),service.apply(n));
     }
     /** A real item transaction uses this same wallet, not a second source of currency. */
     public static Wallet buyGoods(Wallet w,int price,long epoch){
         if(price<=0||price>MAX||epoch<=w.lastEpoch()||w.col()<price||w.goodsSpent()>MAX-price||w.goodsOrders()==Integer.MAX_VALUE)return null;
-        return new Wallet(w.supplyOrders(),w.repairOrders(),epoch,w.observedOrders()+1,w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders()+1,w.goodsSpent()+price,w.materialEarned(),w.partyEarned());
+        return new Wallet(w.supplyOrders(),w.repairOrders(),epoch,w.observedOrders()+1,w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders()+1,w.goodsSpent()+price,w.materialEarned(),w.partyEarned(),w.resaleEarned());
     }
     /** Provisional wholesale rates: 2 Col per raw iron, 1 per coal or log.
      * Quote is for actual transferred units, never for an attempted delivery. */
@@ -168,7 +171,12 @@ public final class AdventurerMarket {
         int paid=Math.min(quote,Math.min(available,MAX-w.materialEarned()));
         if(paid==0)return new MaterialPayment(w,0);
         return new MaterialPayment(new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),
-            w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned()+paid,w.partyEarned()),paid);
+            w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned()+paid,w.partyEarned(),w.resaleEarned()),paid);
+    }
+    /** Buyback is paid exclusively from actual smith receipts. No partial payout. */
+    public static Wallet creditResale(Wallet w,int price,int available){
+        if(price<=0||price>available||available>MAX||w.resaleEarned()>MAX-price)return null;
+        return new Wallet(w.supplyOrders(),w.repairOrders(),w.lastEpoch(),w.observedOrders(),w.earned(),w.claimedThrough(),w.huntKills(),w.paidHunts(),w.goodsOrders(),w.goodsSpent(),w.materialEarned(),w.partyEarned(),w.resaleEarned()+price);
     }
     public static Needs wear(Needs n,int amount){
         if(amount<0)throw new IllegalArgumentException("Negative wear");
