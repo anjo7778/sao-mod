@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /** Versioned cosmetic choices. No combat, reach, health or entity size changes.
  * Enum names are stable on-disk IDs; never rename existing IDs. */
-public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit outfit, Tone hairTone, Tone accessoryTone, Relief relief) {
+public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit outfit, Tone hairTone, Tone accessoryTone, Relief relief, StudioStyle studio) {
     public enum Body {
         STANDARD("Standard",1,1,1), LITHE("Lithe",.91f,1.02f,.92f),
         TALL("Tall",.96f,1.10f,.96f), STURDY("Sturdy",1.12f,.97f,1.08f),
@@ -42,17 +42,21 @@ public record AvatarAppearance(Body body, Hair hair, Ancestry ancestry, Outfit o
     public AvatarAppearance(Body body,Hair hair,Ancestry ancestry,Outfit outfit,Tone hairTone,Tone accessoryTone){
         this(body,hair,ancestry,outfit,hairTone,accessoryTone,Relief.NORMAL);
     }
+    public AvatarAppearance(Body body,Hair hair,Ancestry ancestry,Outfit outfit,Tone hairTone,Tone accessoryTone,Relief relief){
+        this(body,hair,ancestry,outfit,hairTone,accessoryTone,relief,StudioStyle.DEFAULT);
+    }
     public AvatarAppearance {
         Objects.requireNonNull(body);Objects.requireNonNull(hair);Objects.requireNonNull(ancestry);
-        Objects.requireNonNull(outfit);Objects.requireNonNull(hairTone);Objects.requireNonNull(accessoryTone);Objects.requireNonNull(relief);
+        Objects.requireNonNull(outfit);Objects.requireNonNull(hairTone);Objects.requireNonNull(accessoryTone);Objects.requireNonNull(relief);Objects.requireNonNull(studio);
     }
     public boolean hasGeometry(){return hair!=Hair.SKIN||ancestry!=Ancestry.HUMAN||outfit!=Outfit.SKIN;}
-    public AvatarAppearance withBody(Body b){return new AvatarAppearance(b,hair,ancestry,outfit,hairTone,accessoryTone,relief);}
-    public AvatarAppearance withHair(Hair h){return new AvatarAppearance(body,h,ancestry,outfit,hairTone,accessoryTone,relief);}
-    public AvatarAppearance withAncestry(Ancestry a){return new AvatarAppearance(body,hair,a,outfit,hairTone,accessoryTone,relief);}
-    public AvatarAppearance withOutfit(Outfit o){return new AvatarAppearance(body,hair,ancestry,o,hairTone,accessoryTone,relief);}
-    public AvatarAppearance withHairTone(Tone t){return new AvatarAppearance(body,hair,ancestry,outfit,t,accessoryTone,relief);}
-    public AvatarAppearance withAccessoryTone(Tone t){return new AvatarAppearance(body,hair,ancestry,outfit,hairTone,t,relief);}
-    public AvatarAppearance withRelief(Relief r){return new AvatarAppearance(body,hair,ancestry,outfit,hairTone,accessoryTone,r);}
+    public AvatarAppearance withBody(Body b){return new AvatarAppearance(b,hair,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
+    public AvatarAppearance withHair(Hair h){return new AvatarAppearance(body,h,ancestry,outfit,hairTone,accessoryTone,relief,studio);}
+    public AvatarAppearance withAncestry(Ancestry a){return new AvatarAppearance(body,hair,a,outfit,hairTone,accessoryTone,relief,studio);}
+    public AvatarAppearance withOutfit(Outfit o){return new AvatarAppearance(body,hair,ancestry,o,hairTone,accessoryTone,relief,studio);}
+    public AvatarAppearance withHairTone(Tone t){return new AvatarAppearance(body,hair,ancestry,outfit,t,accessoryTone,relief,studio);}
+    public AvatarAppearance withAccessoryTone(Tone t){return new AvatarAppearance(body,hair,ancestry,outfit,hairTone,t,relief,studio);}
+    public AvatarAppearance withRelief(Relief r){return new AvatarAppearance(body,hair,ancestry,outfit,hairTone,accessoryTone,r,studio);}
+    public AvatarAppearance withStudio(StudioStyle s){return new AvatarAppearance(body,hair,ancestry,outfit,hairTone,accessoryTone,relief,s);}
     public static <E extends Enum<E>> E step(E value,int delta){var options=value.getDeclaringClass().getEnumConstants();return options[Math.floorMod(value.ordinal()+delta,options.length)];}
 }

@@ -26,6 +26,14 @@ public final class AvatarProfileChecks {
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","999");rejects(p);
         p=AvatarProfileCodec.encode(AvatarAppearance.DEFAULT);p.setProperty("schema","1");p.setProperty("ancestry","HUMAN");p.remove("relief");
         require(AvatarAppearance.DEFAULT.equals(AvatarProfileCodec.decode(p)));
+        var style=new StudioStyle(StudioStyle.DEFAULT_SHAPE.toggle(),
+            new StudioStyle.Eyes(true,StudioStyle.EyeLayer.BOTH,new StudioStyle.Box(.12f,.4f,.22f,.19f),new StudioStyle.Box(.60f,.4f,.22f,.19f),new StudioStyle.Sample(.2f,.8f),null),
+            new StudioStyle.Grade(true,1.1f,1.2f,.1f),new StudioStyle.Motion(true,1.2f,.9f,.5f,0x223344,0x445566,0x778899,17));
+        var studio=AvatarAppearance.DEFAULT.withStudio(style).withRelief(Relief.CONNECTED);
+        require(AvatarProfileCodec.decode(AvatarProfileCodec.encode(studio)).equals(studio));
+        require(studio.withHair(Hair.LONG).studio().equals(style));
+        require(AvatarProfileCodec.fromWire(AvatarProfileCodec.toWire(studio)).studio().equals(StudioStyle.DEFAULT));
+        var malformed=AvatarProfileCodec.encode(studio);malformed.setProperty("studioShape","true,NaN,1,7.8,0,1,1,0");rejects(malformed);
         var identity=new CharacterIdentity("  Aincrad Hero  ",CharacterIdentity.Starter.SWORD);
         require(identity.name().equals("Aincrad Hero"));
         for(var starter:CharacterIdentity.Starter.values())require(CharacterIdentity.Starter.byId(starter.id)==starter);

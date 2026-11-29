@@ -34,9 +34,9 @@ public final class AvatarProfileCodec {
         };
         return new AvatarAppearance(Body.valueOf(p.getProperty("body")),Hair.valueOf(p.getProperty("hair")),a,
             Outfit.valueOf(p.getProperty("outfit")),Tone.valueOf(p.getProperty("hairTone")),
-            Tone.valueOf(p.getProperty("accessoryTone")),Relief.valueOf(p.getProperty("relief","NORMAL")));
+            Tone.valueOf(p.getProperty("accessoryTone")),Relief.valueOf(p.getProperty("relief","NORMAL")),StudioStyle.read(p));
     }
-    /** Bounded stable representation for NBT and entity synchronization. */
+    /** Bounded stable representation for NBT and entity synchronization. Studio settings are intentionally local-only. */
     public static final int MAX_WIRE=256;
     public static String toWire(AvatarAppearance a){
         var p=encode(a);
@@ -60,6 +60,6 @@ public final class AvatarProfileCodec {
         p.setProperty("schema","2");p.setProperty("raceId",e.raceId());p.setProperty("ancestryId",e.ancestryId());
         p.setProperty("body",a.body().name());p.setProperty("hair",a.hair().name());p.setProperty("outfit",a.outfit().name());
         p.setProperty("hairTone",a.hairTone().name());p.setProperty("accessoryTone",a.accessoryTone().name());
-        p.setProperty("relief",a.relief().name());return p;
+        p.setProperty("relief",a.relief().name());a.studio().write(p);return p;
     }
 }

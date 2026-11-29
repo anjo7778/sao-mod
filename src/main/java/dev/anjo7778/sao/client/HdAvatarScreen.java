@@ -2,6 +2,7 @@ package dev.anjo7778.sao.client;
 
 import dev.anjo7778.sao.network.ProfileNetwork;
 import dev.anjo7778.sao.simulation.AvatarAppearance;
+import dev.anjo7778.sao.simulation.StudioStyle;
 import dev.anjo7778.sao.simulation.AvatarAppearance.*;
 import dev.anjo7778.sao.simulation.CharacterIdentity;
 import dev.anjo7778.sao.simulation.CharacterIdentity.Starter;
@@ -29,8 +30,8 @@ import java.util.function.Consumer;
 public final class HdAvatarScreen extends Screen {
     private static final int INK=0xffe7eef2,MUTED=0xff96aab8,GOLD=0xffe3bc74,EDGE=0xff3b4d59;
     private static final int PANEL=0xff18242e,SELECTED=0xff344653,BASE=0xff22313d;
-    private static final String[] TABS={"Race","Body","Face & skin","Hair","Clothing","Identity"};
-    private static final String[] DESCRIPTIONS={"Choose your ancestry","Choose a silhouette","Your HD skin and surface detail","Style and color","Traveler appearance","Name and starting weapon"};
+    private static final String[] TABS={"Race","Body","Face & skin","Hair","Clothing","Identity","Studio"};
+    private static final String[] DESCRIPTIONS={"Choose your ancestry","Choose a silhouette","Your HD skin and surface detail","Style and color","Traveler appearance","Name and starting weapon","Advanced HD appearance"};
     private final Screen parent;
     private final boolean onboarding;
     private AvatarAppearance draft;
@@ -143,6 +144,15 @@ public final class HdAvatarScreen extends Screen {
                 y=choices(y,2,Outfit.values(),draft.outfit(),a->a.label,a->update(old->old.withOutfit(a)));
                 palette(y+12,draft.accessoryTone(),a->update(old->old.withAccessoryTone(a)));
             }
+            case 6->{
+                var style=draft.studio();
+                y=grid(y,2,4,i->switch(i){case 0->"Contours";case 1->"Blink";case 2->"Color grade";default->"Motion";},
+                    i->switch(i){case 0->style.shape().enabled();case 1->style.eyes().enabled();case 2->style.grade().enabled();default->style.motion().enabled();},
+                    i->update(a->a.withStudio(switch(i){case 0->style.withShape(style.shape().toggle());case 1->style.withEyes(style.eyes().toggle());case 2->style.withGrade(style.grade().toggle());default->style.withMotion(style.motion().toggle());})));
+                y=grid(y+4,2,4,i->new String[]{"Chest −","Chest +","Waist −","Waist +"}[i],i->false,
+                    i->update(a->a.withStudio(style.withShape(i<2?style.shape().chestBy(i==0?-.1f:.1f):style.shape().waistBy(i==2?-.02f:.02f)))));
+                button("Reset Studio effects",x,y+5,w,r,false,()->update(a->a.withStudio(StudioStyle.DEFAULT)));
+            }
             case 5->{
                 name=new EditBox(font,x,y,w,Math.max(15,r+1),Component.literal("Character name"));
                 name.setMaxLength(48);name.setValue(typed);name.setEditable(!confirmed&&!waiting);addRenderableWidget(name);
@@ -166,7 +176,7 @@ public final class HdAvatarScreen extends Screen {
         Ancestry ancestry=old.ancestry()==Ancestry.HUMAN?Ancestry.HUMAN:Ancestry.values()[1+r.nextInt(Ancestry.values().length-1)];
         update(a->new AvatarAppearance(Body.values()[r.nextInt(Body.values().length)],Hair.values()[r.nextInt(Hair.values().length)],
             ancestry,Outfit.values()[r.nextInt(Outfit.values().length)],Tone.values()[r.nextInt(Tone.values().length)],
-            Tone.values()[r.nextInt(Tone.values().length)],old.relief()));
+            Tone.values()[r.nextInt(Tone.values().length)],old.relief(),old.studio()));
     }
     private void changeModel(PlayerSkin.Model model){
         if(waiting)return;
@@ -199,11 +209,12 @@ public final class HdAvatarScreen extends Screen {
                 var project=StudioAppearanceProject.read(file);
                 HdAvatarSkins.previewProject(minecraft,project);
                 chosen=project.slim()?PlayerSkin.Model.SLIM:PlayerSkin.Model.WIDE;
-                draft=draft.withRelief(project.relief());
+                draft=draft.withRelief(project.relief()).withStudio(project.studio()).withHair(project.hair());
                 skinDirty=true;skinReady=true;
-                status="Studio: PNG, arms and relief imported. Other effects not ported.";
+                status="Studio appearance staged. Unsupported shader/scene effects excluded.";
             }else{
                 HdAvatarSkins.previewImport(minecraft,file,chosen);
+                draft=draft.withStudio(draft.studio().withEyes(draft.studio().eyes().withoutCalibration()));
                 skinDirty=true;skinReady=true;
                 status="HD skin preview: "+HdAvatarSkins.size()+" x "+HdAvatarSkins.size();
             }
@@ -378,6 +389,10 @@ public final class HdAvatarScreen extends Screen {
             int rows=tab==3?3:2;
             text(g,tab==3?"HAIR COLOR":"CLOTH / FUR COLOR",x,optionY+rows*(r+2)+3,w,MUTED);
             text(g,(tab==3?draft.hairTone():draft.accessoryTone()).label,x,l.bottom()-12,w,MUTED);
+        }
+        if(tab==6){
+            text(g,String.format(java.util.Locale.ROOT,"Chest %.2f / waist %.2f",draft.studio().shape().chest(),draft.studio().shape().waist()),x,l.bottom()-22,w,MUTED);
+            text(g,"Studio values are cosmetic",x,l.bottom()-12,w,MUTED);
         }
         if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";
