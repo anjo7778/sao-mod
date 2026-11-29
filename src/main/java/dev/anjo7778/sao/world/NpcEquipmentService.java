@@ -95,8 +95,17 @@ public final class NpcEquipmentService {
         return null;
     }
     public static NpcDailyPlan.Plan plan(ServerLevel level,State s){
+        var offer=offer(level,s);
+        if(urgent(s,level,offer))return offer.destination();
+        var special=NpcSpecialEquipmentService.offer(level,s,offer==null);
+        if(special!=null)return special.destination();
         var sale=resale(level,s);if(sale!=null)return sale.destination();
-        var offer=offer(level,s);return offer==null?null:offer.destination();
+        return offer==null?null:offer.destination();
+    }
+    private static boolean urgent(State s,ServerLevel level,Offer offer){
+        if(offer==null)return false;
+        return offer.repair()||offer.item().is(Items.IRON_PICKAXE)||offer.item().is(Items.IRON_AXE)
+            ||offer.item().is(SaoItems.STEEL_SWORD.get())&&NpcPopulationData.get(level.getServer()).blade(s.profile().id()).isEmpty();
     }
     private static boolean sell(CityNpc actor,ServerLevel level,ResaleOffer sale,NpcPopulationData pop){
         if(!actor.matchesPlan(sale.destination())||!actor.atScheduledDestination())return false;
@@ -119,8 +128,12 @@ public final class NpcEquipmentService {
         var pop=NpcPopulationData.get(level.getServer());var s=pop.state(buyer.originFloor(),buyer.getUUID());
         var sim=AdventureSimulationData.get(level.getServer());
         if(s==null||sim.journey(s).active()||sim.trip(s)!=null&&sim.trip(s).active())return false;
-        var sale=resale(level,s);if(sale!=null)return sell(buyer,level,sale,pop);
         var offer=offer(level,s);
+        if(!urgent(s,level,offer)){
+            var special=NpcSpecialEquipmentService.offer(level,s,offer==null);
+            if(special!=null)return NpcSpecialEquipmentService.perform(buyer,level,special);
+            var sale=resale(level,s);if(sale!=null)return sell(buyer,level,sale,pop);
+        }
         if(offer==null||!buyer.matchesPlan(offer.destination())||!buyer.atScheduledDestination())return false;
         if(!(level.getEntity(offer.seller().id()) instanceof CityNpc smith)||!smith.isAlive()
             ||smith.originFloor()!=buyer.originFloor()||!smith.atScheduledDestination()
