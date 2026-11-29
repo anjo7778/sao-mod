@@ -21,12 +21,13 @@ public final class NpcSkinCatalog {
     private static volatile Catalog valid=new Catalog(Map.of(),Map.of(),Map.of(),Map.of());
     private static volatile long generation;
     static long generation(){return generation;}
+    private static final long MAX_CATALOG_RGBA=128L*1024*1024;
     private NpcSkinCatalog(){}
     @SubscribeEvent public static void register(RegisterClientReloadListenersEvent event){
         event.registerReloadListener((ResourceManagerReloadListener)resources->{
             var exact=new HashMap<UUID,ResourceLocation>();var pool=new HashMap<Integer,ResourceLocation>();var roles=new HashMap<String,ResourceLocation>();var slim=new HashMap<String,ResourceLocation>();
             var entries=resources.listResources("textures/npc",id->id.getNamespace().equals("sao")&&id.getPath().endsWith(".png"));
-            int inspected=0;
+            int inspected=0;long acceptedBytes=0;
             for(var e:new TreeMap<ResourceLocation,net.minecraft.server.packs.resources.Resource>(entries).entrySet()){
                 String key=e.getKey().getPath().substring("textures/npc/".length(),e.getKey().getPath().length()-4);
                 boolean narrow=key.startsWith("slim/");
@@ -36,12 +37,14 @@ public final class NpcSkinCatalog {
                 try(var in=e.getValue().open()){
                     byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);int size=SkinPngRules.npcDimension(bytes);
                     if(size<=0)continue;
+                    long cost=SkinPngRules.rgbaBytes(size);
+                    if(cost>MAX_CATALOG_RGBA-acceptedBytes)continue;
                     try(var img=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes))){
                         if(img.getWidth()!=size||img.getHeight()!=size)continue;
                         int scale=size/64;boolean face=false,torso=false;
                         for(int y=8*scale;y<16*scale;y++)for(int x=8*scale;x<16*scale;x++)face|=(img.getPixelRGBA(x,y)>>>24)>=128;
                         for(int y=20*scale;y<32*scale;y++)for(int x=20*scale;x<28*scale;x++)torso|=(img.getPixelRGBA(x,y)>>>24)>=128;
-                        if(face&&torso){if(narrow)slim.put(key,e.getKey());
+                        if(face&&torso){acceptedBytes+=cost;if(narrow)slim.put(key,e.getKey());
                             else if(key.startsWith("pool/"))pool.put(Integer.parseInt(key.substring(5)),e.getKey());
                             else if(key.startsWith("roles/")||key.startsWith("variants/"))roles.put(key,e.getKey());
                             else exact.put(UUID.fromString(key),e.getKey());}
