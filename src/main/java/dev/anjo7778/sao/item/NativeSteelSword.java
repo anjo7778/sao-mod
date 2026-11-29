@@ -35,7 +35,7 @@ public final class NativeSteelSword extends SwordItem {
         catch(IllegalArgumentException ex){return CraftQuality.STANDARD;}
     }
     public static EquipmentMaterial equipment(ItemStack stack){
-        return new EquipmentMaterial(Material.STEEL,EQUIPMENT.rarity(),quality(stack));
+        return new EquipmentMaterial(Material.STEEL,GearIdentity.rarity(stack),quality(stack));
     }
     public static ItemStack forged(CraftQuality quality,UUID maker,String name){
         if(maker==null||name==null||name.isBlank()||name.length()>80||quality==null)throw new IllegalArgumentException("Invalid forge result");
@@ -65,6 +65,8 @@ public final class NativeSteelSword extends SwordItem {
         super.appendHoverText(stack,context,tooltip,flag);
         tooltip.add(Component.translatable("tooltip.sao.steel_sword").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.sao.weapon_quality",Component.translatable("quality.sao."+quality(stack).name().toLowerCase(java.util.Locale.ROOT))).withStyle(ChatFormatting.GRAY));
+        var rarity=GearIdentity.rarity(stack);
+        if(rarity.ordinal()>dev.anjo7778.sao.simulation.MaterialRules.Rarity.COMMON.ordinal())tooltip.add(Component.literal(rarity.name()).withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable("tooltip.sao.weapon_grip_one").withStyle(ChatFormatting.GRAY));
         var data=stack.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag().getCompound(FORGE);
         if(data.hasUUID("maker")&&!data.getString("name").isBlank())
