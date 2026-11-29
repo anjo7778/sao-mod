@@ -237,7 +237,26 @@ public final class CityNpc extends PathfinderMob {
                 setItemSlot(slot,wear?pop.armor(getUUID(),slot):ItemStack.EMPTY);
                 setDropChance(slot,0);
             }
+            refreshAccessories(pop,wear);
         }
+    }
+    private void refreshAccessories(NpcPopulationData pop,boolean wear){
+        var ring=wear?pop.accessory(profile,dev.anjo7778.sao.item.AccessoryItem.Kind.RING):ItemStack.EMPTY;
+        var amulet=wear?pop.accessory(profile,dev.anjo7778.sao.item.AccessoryItem.Kind.AMULET):ItemStack.EMPTY;
+        accessoryBonus(getAttribute(Attributes.ATTACK_DAMAGE),"ring",ring.isEmpty()?0:.5);
+        accessoryBonus(getAttribute(Attributes.ARMOR_TOUGHNESS),"amulet",amulet.isEmpty()?0:1);
+        var counts=new HashMap<net.minecraft.resources.ResourceLocation,Integer>();
+        if(wear)for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
+            var set=dev.anjo7778.sao.item.GearIdentity.set(getItemBySlot(slot));
+            if(set!=null)counts.merge(set,1,Integer::sum);
+        }
+        accessoryBonus(getAttribute(Attributes.ARMOR_TOUGHNESS),"set",counts.values().stream().anyMatch(n->n>=3)?1:0);
+    }
+    private static void accessoryBonus(AttributeInstance attribute,String name,double amount){
+        if(attribute==null)return;
+        var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("sao","npc_"+name);
+        attribute.removeModifier(id);
+        if(amount>0)attribute.addTransientModifier(new AttributeModifier(id,amount,AttributeModifier.Operation.ADD_VALUE));
     }
     @Override public void tick(){
         super.tick();
