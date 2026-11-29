@@ -41,7 +41,10 @@ public final class OnboardingClientProbe {
     private static String capturePending,captureDone;
     private static final java.util.Set<String> captures=new java.util.HashSet<>();
     private static Screen captureScreen;
-    private static net.minecraft.world.phys.Vec3 guideStart;
+    private static net.minecraft.world.phys.Vec3 guideStart,guideGateStart;
+    private static float guideGateYaw;
+    private static int guideGateDx,guideGateDz;
+    private static java.util.List<net.minecraft.core.BlockPos> guideGateRoute=java.util.List.of();
     private static java.util.UUID npcId;
     private static net.minecraft.world.phys.Vec3 returnPosition;
     private static float returnYaw,returnPitch;
@@ -339,14 +342,27 @@ public final class OnboardingClientProbe {
                 action(c,OnboardingClientProbe::prepareGuideExit);next();
             }
             case 18->{
-                if(ticks<12)return;
+                if(ticks<12||guideGateStart==null||c.player.position().distanceTo(guideGateStart)>.6||!c.player.onGround())return;
                 require(AdventureGuide.progress()==dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD,
                     "Guide cannot complete while player remains inside capital");
+                require(dev.anjo7778.sao.simulation.CityPlan.inside(1,c.player.getBlockX(),c.player.getBlockZ()),"Real guide crossing starts inside city");
+                c.player.setYRot(guideGateYaw);c.player.yRotO=guideGateYaw;c.player.setXRot(0);c.player.xRotO=0;
                 guideStart=c.player.position();c.options.keyUp.setDown(true);next();
             }
             case 19->{
-                if(AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE)return;
-                c.options.keyUp.setDown(false);
+                if(AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.COMPLETE){
+                    c.player.setYRot(guideGateYaw);c.player.setXRot(0);c.options.keyUp.setDown(true);
+                    boolean jump=false;
+                    if(c.player.onGround())for(var point:guideGateRoute){
+                        double ahead=(point.getX()+.5-c.player.getX())*guideGateDx+(point.getZ()+.5-c.player.getZ())*guideGateDz;
+                        if(ahead>.25&&ahead<=1.15&&point.getY()>c.player.getY()+.4){jump=true;break;}
+                    }
+                    c.options.keyJump.setDown(jump);
+                    if(ticks%80==0)LOG.info("SAO_GUIDE_EXIT_WALK pos={} route={}",c.player.position(),guideGateRoute);
+                    return;
+                }
+                c.options.keyUp.setDown(false);c.options.keyJump.setDown(false);
+                if(!c.player.onGround())return;
                 require(c.player.position().subtract(guideStart).horizontalDistance()>=3,"Actual walk across gate");
                 if(!captured(c,"09-guide-complete"))return;
                 action(c,p->{
@@ -366,29 +382,51 @@ public final class OnboardingClientProbe {
         }
     }
     private static void prepareGuideExit(ServerPlayer p){
-        var level=p.serverLevel();
-        int h=dev.anjo7778.sao.simulation.CityPlan.half(1);
-        for(int[] direction:new int[][]{{0,1},{1,0},{0,-1},{-1,0}}){
+        var level=p.serverLevel();int h=dev.anjo7778.sao.simulation.CityPlan.half(1);
+        // City paving is at a fixed height; surrounding blended terrain is
+        // not. Prefer descending/flat lanes, then allow one-block jumps.
+        for(int maxRise:new int[]{0,1})for(int[] direction:new int[][]{{0,1},{1,0},{0,-1},{-1,0}}){
             int dx=direction[0],dz=direction[1];
-            for(int lane:new int[]{0,1,-1,2,-2,3,-3,4,-4}){
-                int x=dx*(h-4)+dz*lane,z=dz*(h-4)+dx*lane;
-                net.minecraft.core.BlockPos start=null;
-                boolean clear=true;
-                for(int i=0;i<=9;i++){
+            for(int lane:new int[]{0,1,-1,2,-2,3,-3,4,-4,5,-5}){
+                int x=dx*(h-5)+dz*lane,z=dz*(h-5)+dx*lane;
+                var route=new java.util.ArrayList<net.minecraft.core.BlockPos>();
+                String rejection=null;
+                for(int i=0;i<=8;i++){
                     int xx=x+dx*i,zz=z+dz*i;level.getChunk(xx>>4,zz>>4);
                     var at=ExpeditionGround.walkable(level,1,xx,zz);
-                    if(at==null||start!=null&&at.getY()!=start.getY()){clear=false;break;}
-                    if(i==0)start=at;
+                    if(at==null){rejection="no supported surface at "+xx+","+zz;break;}
+                    if(!route.isEmpty()){
+                        int rise=at.getY()-route.getLast().getY();
+                        if(rise>maxRise||rise< -1){rejection="unsafe step "+rise+" at "+at;break;}
+                    }
                     var box=new net.minecraft.world.phys.AABB(xx+.16,at.getY(),zz+.16,xx+.84,at.getY()+1.8,zz+.84);
-                    if(!level.noCollision(p,box)){clear=false;break;}
+                    if(!level.noCollision(p,box)||!level.getFluidState(at).isEmpty()){rejection="collision or fluid at "+at;break;}
+                    if(!route.isEmpty()&&at.getY()>route.getLast().getY()){
+                        var prev=route.getLast();
+                        var jumpBox=new net.minecraft.world.phys.AABB(prev.getX()+.16,prev.getY()+1,prev.getZ()+.16,
+                            prev.getX()+.84,prev.getY()+2.8,prev.getZ()+.84);
+                        if(!level.noCollision(p,jumpBox)){rejection="insufficient jump clearance at "+prev;break;}
+                    }
+                    route.add(at.immutable());
+                    if(route.size()>=2&&!CityRules.isSafeZone(level,xx,zz)){
+                        var prev=route.get(route.size()-2);
+                        if(!CityRules.isSafeZone(level,prev.getX(),prev.getZ()))break;
+                    }
                 }
-                if(!clear||start==null||!CityRules.isSafeZone(level,x,z)||CityRules.isSafeZone(level,x+9*dx,z+9*dz))continue;
+                if(rejection!=null||route.size()<5){
+                    if(lane==0)LOG.info("SAO_GUIDE_GATE_REJECT direction={},{} maxRise={} reason={} route={}",dx,dz,maxRise,rejection,route);
+                    continue;
+                }
+                var first=route.getFirst();var last=route.getLast();var prev=route.get(route.size()-2);
+                if(!CityRules.isCity(level,first.getX(),first.getZ())||CityRules.isSafeZone(level,last.getX(),last.getZ())
+                    ||CityRules.isSafeZone(level,prev.getX(),prev.getZ()))continue;
                 float yaw=(float)(Math.toDegrees(Math.atan2(dz,dx))-90);
-                require(p.teleportTo(level,x+.5,start.getY(),z+.5,java.util.Set.of(),yaw,0),"Safe existing gate approach");
-                LOG.info("SAO_GUIDE_EXIT {} {} yaw={}",x,z,yaw);return;
+                require(p.teleportTo(level,first.getX()+.5,first.getY(),first.getZ()+.5,java.util.Set.of(),yaw,0),"Safe existing gate approach");
+                guideGateStart=p.position();guideGateYaw=yaw;guideGateDx=dx;guideGateDz=dz;guideGateRoute=java.util.List.copyOf(route);
+                LOG.info("SAO_GUIDE_EXIT {} {} yaw={} route={}",x,z,yaw,route);return;
             }
         }
-        throw new IllegalStateException("No walkable existing capital gate crossing found");
+        throw new IllegalStateException("No walkable existing capital gate crossing found (including normal one-block steps)");
     }
     private static void pressKey(Minecraft c,int key){
         long window=c.getWindow().getWindow();
