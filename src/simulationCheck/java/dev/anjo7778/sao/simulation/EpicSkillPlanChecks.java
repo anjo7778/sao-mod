@@ -180,6 +180,35 @@ public final class EpicSkillPlanChecks {
         require(SonicLeapRules.approachSpeed(1.8,2.2,3)==0,"Stop at hard displacement bound");
         require(SonicLeapRules.approachSpeed(Double.NaN,0,3)==0,"Reject invalid approach plan");
         require(SonicLeapRules.approachSpeed(1.8,-.5,3)==0,"Reject backward knockback");
+        int motionProfiles=0;
+        for(var skill:SwordActions.Skill.values())for(int strike=0;strike<skill.move.hits;strike++){
+            var profile=SaoSwordMotion.profile(skill,strike);
+            var step=SaoSwordMotion.plan(profile,1.25);
+            require(Math.hypot(step.forward(),step.lateral())<=SaoSwordMotion.MAX_STEP,"Bounded movement profile");
+            require(step.forward()<=.20001,"Do not advance through the target");
+            if(skill==SONIC_LEAP)require(profile.ticks()==0&&step.forward()==0&&step.lateral()==0,"Sonic Leap has its own driver");
+            else{require(profile.ticks()>0&&Math.hypot(step.forward(),step.lateral())>.05,"Distinct meaningful skill footwork");motionProfiles++;}
+        }
+        require(motionProfiles==33,"Every non-rush strike has a movement profile");
+        require(SaoSwordMotion.horizontalProgress(0)==0&&SaoSwordMotion.horizontalProgress(.19)==1,"Horizontal motion coincides with preparation");
+        double previous=0;
+        for(int i=0;i<=100;i++){
+            double progress=SaoSwordMotion.horizontalProgress(i*.19/100);
+            require(progress>=previous&&progress<=1,"Smooth monotonic authored motion");
+            previous=progress;
+        }
+        double budget=Math.hypot(.18,.16),advanced=0;
+        for(int i=0;i<5;i++){
+            double phase=i*.045;
+            double speed=SaoSwordMotion.horizontalSpeed(budget,advanced,0,phase);
+            require(speed>=0&&speed<=SaoSwordMotion.MAX_SPEED,"Bounded animation-linked speed");
+            advanced+=speed;
+        }
+        require(Math.abs(advanced-budget)<.00001,"Nominal motion reaches planned position before contact");
+        require(SaoSwordMotion.horizontalSpeed(budget,0,0,.19)==0,"Stop movement at contact");
+        require(SaoSwordMotion.horizontalSpeed(budget,.05,.20,.1)==0,"Do not fight transverse knockback");
+        require(SaoSwordMotion.horizontalSpeed(budget,0,0,Double.NaN)==0,"Reject invalid phase");
+        require(!SaoSwordMotion.safeGap(1.1,.8)&&SaoSwordMotion.safeGap(1.25,1.07),"Minimum target stand-off");
         System.out.println("SAO_EPIC_SKILL_PLAN_PASS");
     }
 }
