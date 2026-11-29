@@ -95,7 +95,7 @@ public final class HuntService {
                 boolean owned=held.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())&&net.minecraft.world.item.ItemStack.matches(held,pop.blade(npc.getUUID()));
                 if(attack!=null)attack.setBaseValue(owned?1.0:style.baseAttack);
                 if(npc.doHurtTarget(mob)){
-                    if(owned&&pop.wearBlade(npc.getUUID(),held))npc.updateDisplayItem();
+                    if(owned&&pop.wearBlade(npc.getUUID(),held,level))npc.updateDisplayItem();
                     if(mob.isAlive()&&mob.getTarget()==null)mob.setTarget(npc);
                 }
             }else npc.getNavigation().moveTo(mob,style.speed);
