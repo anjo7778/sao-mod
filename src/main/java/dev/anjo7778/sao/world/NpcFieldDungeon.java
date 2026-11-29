@@ -55,7 +55,7 @@ public final class NpcFieldDungeon {
                 ||!ground.isFaceSturdy(level,p.below(),Direction.UP)||!level.getFluidState(p.below()).isEmpty())return false;
             for(int y=0;y<3;y++)if(!level.getBlockState(p.above(y)).isAir())return false;
         }
-        return level.getEntitiesOfClass(LivingEntity.class,new AABB(center.offset(-3,0,-3),center.offset(4,3,4))).isEmpty();
+        return level.getEntitiesOfClass(LivingEntity.class,new AABB(center.getX()-3,center.getY(),center.getZ()-3,center.getX()+4,center.getY()+3,center.getZ()+4)).isEmpty();
     }
     /** Called only after the existing party readiness, presence and survey checks. */
     static Mob offer(ServerLevel level,CityNpc leader,NpcPartyBook.Party group,PartyRecon.Mission mission){
