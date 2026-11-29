@@ -19,6 +19,10 @@ public final class NpcGearLoot {
         contributors.stream().distinct().sorted().limit(4).forEach(id->list.add(StringTag.valueOf(id.toString())));
         tag.put("contributors",list);mob.getPersistentData().put(KEY,tag);
     }
+    static boolean markedFor(Mob mob,CityNpc killer,ServerLevel level){
+        var tag=mob.getPersistentData().getCompound(KEY);
+        return tag.hasUUID("killer")&&tag.getUUID("killer").equals(killer.getUUID())&&tag.getLong("tick")==level.getGameTime();
+    }
     public static void drops(LivingDropsEvent event){
         if(event.isCanceled()||!(event.getEntity() instanceof Mob mob)||!(mob.level() instanceof ServerLevel level)
             ||!(event.getSource().getEntity() instanceof CityNpc killer))return;
