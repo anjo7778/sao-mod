@@ -6,11 +6,13 @@ The mod includes experimental Aincrad world presets, saved RPG progression, auto
 
 ## Current verified checkpoint — v0.2.85
 
-The equipment checkpoint at `8c6ee627beefa2c4542ae555b926094b39900c0b` passes the full build, **53 Minecraft GameTests**, existing graphical regressions, and a real two-adventurer field dungeon scenario: generate the shrine, defeat its guardian, collect individually assigned armor, split one funded bounty and walk home. A second client process now reopens that saved world and verifies the same cleared shrine, empty registered barrel, exact owned/equipped armor and paid hunt receipt, with repeat payment rejected. See [the graceful-reopen acceptance record](docs/STAGE_2.md#v0285--accepted-graceful-dungeon-reopen) for the tested source and limits.
+The combined equipment and NPC skin checkpoint at [`55c9258`](https://github.com/anjo7778/sao-mod/commit/55c92589f7169aaab6c0f0854c50b44f9d351674) passes the full build, **53 Minecraft GameTests**, artwork/package audits and real client verification. Two adventurers generate and clear a field shrine, collect their individually assigned armor, split one funded bounty and walk home. A second client process reopens the saved world and verifies the same cleared shrine, empty registered barrel, exact owned/equipped armor and paid receipt, with repeat payment rejected.
 
-Use [successful build #736](https://github.com/anjo7778/sao-mod/actions/runs/46316979461) for the tested equipment `sao-0.2.85.jar`. Dungeon save/reopen evidence is in [verification run #98](https://github.com/anjo7778/sao-mod/actions/runs/46316979502). Broad terrain/composition coverage, mid-encounter restart and crash consistency remain unverified.
+All **46 NPC skins** (41 classic, five slim) were rendered and reviewed in front/back captures. Skin choices, reload/fallback behavior and a custom 1024-pixel player skin passed a separate client restart. Real armor rendering and the separate player skin controls remain intact. The full build also passed the existing Epic Fight, expansion/reopen/player travel, and onboarding/starter/8K-skin persistence gates.
 
-This source integrates the NPC skin library while preserving real armor rendering, artwork credits and separate player skin handling. **Combined-source verification is pending**: the workflow now requires the 46-skin audit and real skin write/reopen probe alongside the dungeon write/reopen probe. The pre-integration runs above do not accept the merged code.
+Download the tested `sao-0.2.85.jar` from [build #738](https://github.com/anjo7778/sao-mod/actions/runs/46318439224/artifacts/15332478250). [Verification #100](https://github.com/anjo7778/sao-mod/actions/runs/46318439222) contains the combined dungeon and skin evidence. See [the acceptance record](docs/STAGE_2.md#v0285--accepted-npc-skin-and-equipment-integration) for exact scope, artifacts and the JAR checksum.
+
+This is an accepted controlled encounter and appearance checkpoint. Broad terrain/group/class coverage, mid-encounter restart, crash consistency and long-run balance remain unverified. [PR #2](https://github.com/anjo7778/sao-mod/pull/2) remains a draft against `stage2/party-rewards`; the skin source branch is preserved.
 
 The versioned sections below retain the project's development history.
 

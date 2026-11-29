@@ -22,7 +22,7 @@ Automatic selection hashes the NPC UUID over the actual installed entries. This 
 
 NPC skins have independent 1024-pixel, 8 MiB encoded and 128 MiB aggregate base RGBA admission limits. Relief uses an independent 12-entry LRU and 12-request queue, renders within 12 blocks, and builds at most one candidate per 100 ms on client ticks. Render callbacks request cached work without decoding PNGs. These limits do not change player 8192-pixel support and do not measure total GPU allocation. See [local resource-pack instructions](HD_AVATARS.md).
 
-## Verification on 2026-11-29
+## Original skin-branch verification on 2026-11-29
 
 | Check | Observed result |
 | --- | --- |
@@ -41,7 +41,7 @@ NPC skins have independent 1024-pixel, 8 MiB encoded and 128 MiB aggregate base 
 
 Graphical checks used Minecraft 1.21.1, NeoForge 21.1.268 and the existing pinned optional Epic Fight 21.17.3.1 stack. Fixture NPCs use actual roster profiles and production assignment storage; their AI is paused on a disposable observation platform. These checks accept the skin/rig/persistence slice. They do not accept new NPC behavior, combat responsiveness, equipped-armor combinations, every player HD resolution, or crowded-city performance. The measurements cover six foreground NPCs at a time and are not a GPU memory benchmark.
 
-Unedited representative screenshots and machine-readable results are in [evidence](evidence/npc-skins). The visual-review manifest records SHA-256 hashes for every inspected front/back frame. A complete local gallery accompanies the test JAR.
+Unedited representative screenshots and machine-readable results are in [evidence](evidence/npc-skins). These embedded images and the table above retain their original skin-branch provenance from checkpoint `5583eaf312ebb659876bfe746eb3a5bb4564f3d7`. The visual-review manifest records SHA-256 hashes for every inspected front/back frame. New combined-source captures are linked in the integration record below.
 
 ![Classic NPC artwork in Minecraft](evidence/npc-skins/batch-00-front.png)
 
@@ -50,6 +50,14 @@ Unedited representative screenshots and machine-readable results are in [evidenc
 ![Additional slim and classic artwork](evidence/npc-skins/batch-07-front.png)
 
 ![Custom player skin retained after restart](evidence/npc-skins/player-1024-isolation-resumed.png)
+
+## Combined equipment integration verified on 2026-11-29
+
+The two-parent integration [`55c9258`](https://github.com/anjo7778/sao-mod/commit/55c92589f7169aaab6c0f0854c50b44f9d351674) preserves the skin assets, IDs, credits and license texts while retaining the equipment renderer's actual armor layer. [Verification #100](https://github.com/anjo7778/sao-mod/actions/runs/46318439222) passed the complete build, all **53 required GameTests**, all 3 Python regressions, source/JAR audits and both real-client write/reopen jobs. [Build #738](https://github.com/anjo7778/sao-mod/actions/runs/46318439224) also passed the existing Epic Fight, expansion and onboarding regressions.
+
+The integrated skin probe again observed all 46 artworks and both measured rig widths, verified reload/fallback/restoration, and reopened all 46 fixture assignments plus the late shutdown assignment. A custom 1024-pixel player skin remained active across both processes. Its comparison file was unchanged. All 16 front/back frames and both player captures in [skin evidence #100](https://github.com/anjo7778/sao-mod/actions/runs/46318439222/artifacts/15333355877) were visually reviewed. No missing-texture checkerboards, blank bodies, scrambled visible UVs or obvious rig mismatch were found. Capes/head attachments obscure some underlying surfaces, so these views do not establish every pixel or camera angle.
+
+The same integrated source passed real dungeon combat, contributor-owned armor collection, return and a second-process saved-world reopen. Both returned adventurers show distinct personal skins and their acquired armor in [dungeon evidence #100](https://github.com/anjo7778/sao-mod/actions/runs/46318439222/artifacts/15332434636). This adds a controlled two-member armor/combat case; it does not establish every skin/armor combination or crowded-city performance. See the [full integration acceptance record](STAGE_2.md#v0285--accepted-npc-skin-and-equipment-integration) for the tested JAR, checksum and limits.
 
 ## Reproduce and extend
 
@@ -65,4 +73,6 @@ To reproduce the reviewed artwork into a separate directory, run `python scripts
 
 For owner-obtained additions, use `scripts/import_npc_skins.py` with explicitly modeled `classic/` and `slim/` input directories and attribution records. It appends stable unused IDs, reserves the bundled addresses, skips decoded-image duplicates and broken artwork, and carries credits into the generated resource pack. Uncredited files are flagged for permission review before sharing. Keep existing texture paths stable when expanding a pack.
 
-The optional graphical fixture is excluded from release JARs. Run `./gradlew runNpcSkinProbe -PnpcSkinPhase=write -PepicFightIntegration=true` in a fresh `run-npc-skins` directory, then `./gradlew runNpcSkinProbe -PnpcSkinPhase=resume -PepicFightIntegration=true`. It creates only its named disposable save, writes results and screenshots under `run-npc-skins/npc-skin-probe`, and exits. Retain or move an earlier fixture directory before a new write run; the probe refuses to overwrite its existing test world. Review the resulting frames before declaring visual acceptance.
+CI uses `scripts/npc-skin-probe.sh` to require two successful process exits, every emitted JSON check and screenshot, the saved world, and unchanged assignment expectations. On a Linux graphics runner, invoke `xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/npc-skin-probe.sh`. The harness refuses existing `run-npc-skins` or `build/npc-skin-probe` directories so stale evidence cannot pass.
+
+The graphical fixture is excluded from release JARs. Run `./gradlew runNpcSkinProbe -PnpcSkinPhase=write -PepicFightIntegration=true` in a fresh `run-npc-skins` directory, then `./gradlew runNpcSkinProbe -PnpcSkinPhase=resume -PepicFightIntegration=true`. It creates only its named disposable save, writes results and screenshots under `run-npc-skins/npc-skin-probe`, and exits. Retain or move an earlier fixture directory before a new write run; the probe refuses to overwrite its existing test world. Review the resulting frames before declaring visual acceptance.
