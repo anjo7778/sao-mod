@@ -336,7 +336,10 @@ public final class WeaponMasteryClientProbe {
         require(screen.pendingPurchase(),"Production button sent its revision-bound request");
     }
     private static void select(WeaponMasteryScreen screen,String id){
-        click(screen,screen.nodeButton(id));require(id.equals(screen.selectedNodeId()),"Actual node button selected "+id);
+        // A stage may wait through several render frames. Re-clicking the same
+        // node each tick would restore keyboard focus while capturing its layout.
+        if(!id.equals(screen.selectedNodeId()))click(screen,screen.nodeButton(id));
+        require(id.equals(screen.selectedNodeId()),"Actual node button selected "+id);
     }
     private static void click(Screen screen,Button button){
         require(button!=null&&button.active&&button.visible,"Visible enabled production button");

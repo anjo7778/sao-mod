@@ -408,12 +408,15 @@ public final class PartyReconProbe {
         require(lane!=null,"Dungeon fixture gate surface");
         int dx=gate==ScoutingTrip.Gate.EAST?1:gate==ScoutingTrip.Gate.WEST?-1:0;
         int dz=gate==ScoutingTrip.Gate.SOUTH?1:gate==ScoutingTrip.Gate.NORTH?-1:0;
-        // Opposite the observer camera: no overlap with the center gate lane.
+        // Keep the shrine center opposite the observer camera.
         int side=gate==ScoutingTrip.Gate.EAST||gate==ScoutingTrip.Gate.NORTH?-6:6;
         int cx=anchor.x()+5*dx-dz*side,cz=anchor.z()+5*dz+dx*side;
         var center=new BlockPos(cx,lane.getY(),cz);
-        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++){
-            var pos=center.offset(x,0,z);
+        // Controlled initial fixture geometry includes both approach lanes and
+        // inward cover candidates; the old 7x7 footprint omitted withdrawal ground.
+        // Shrine placement and all later navigation and combat remain production logic.
+        for(int along=-11;along<=5;along++)for(int cross=-7;cross<=7;cross++){
+            var pos=center.offset(dx*along-dz*cross,0,dz*along+dx*cross);
             level.getChunk(pos.getX()>>4,pos.getZ()>>4);
             require(!CityRules.isSafeZone(level,pos.getX(),pos.getZ()),"Test terrain outside capital");
             level.setBlockAndUpdate(pos.below(),net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState());
@@ -613,4 +616,5 @@ public final class PartyReconProbe {
     }
     private static void require(boolean b,String m){if(!b)throw new IllegalStateException(m);}
 }
+
 
