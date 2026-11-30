@@ -48,6 +48,8 @@ public final class SaoItems {
     }
     public static Item raw(dev.anjo7778.sao.simulation.MaterialRules.Material m){return RAW.get(m).get();}
     public static Item refined(dev.anjo7778.sao.simulation.MaterialRules.Material m){return REFINED.get(m).get();}
+    public static final Supplier<Item> STEEL_RING=ITEMS.register("steel_ring",()->new AccessoryItem(AccessoryItem.Kind.RING));
+    public static final Supplier<Item> IRON_AMULET=ITEMS.register("iron_amulet",()->new AccessoryItem(AccessoryItem.Kind.AMULET));
     public static final Supplier<Item> STEEL_SWORD=ITEMS.register("steel_sword",NativeSteelSword::new);
     private static final java.util.Map<dev.anjo7778.sao.simulation.SteelWeaponSpec,Supplier<Item>> STEEL_WEAPONS=new java.util.EnumMap<>(dev.anjo7778.sao.simulation.SteelWeaponSpec.class);
     static{
@@ -65,7 +67,7 @@ public final class SaoItems {
             e.accept(TIN_ORE.get());e.accept(DEEPSLATE_TIN_ORE.get());EXTRA_BLOCKS.forEach(i->e.accept(i.get()));
         }
         if(e.getTabKey().equals(net.minecraft.world.item.CreativeModeTabs.COMBAT)){
-            e.accept(STEEL_SWORD.get());STEEL_WEAPONS.values().forEach(item->e.accept(item.get()));
+            e.accept(STEEL_RING.get());e.accept(IRON_AMULET.get());e.accept(STEEL_SWORD.get());STEEL_WEAPONS.values().forEach(item->e.accept(item.get()));
         }
     }
     public static void register(IEventBus bus){ITEMS.register(bus);}

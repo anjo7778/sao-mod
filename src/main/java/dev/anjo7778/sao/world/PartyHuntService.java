@@ -152,7 +152,9 @@ public final class PartyHuntService{
         if(h==null||!h.matches(group,m)){
             if(!group.leader().equals(npc.getUUID())||npc.tickCount%20!=0||now-m.since()>=PartyHunt.WINDOW_EPOCHS
                 ||!allPresent(level,pop,group,m,true))return false;
-            var quarry=level.getEntitiesOfClass(Mob.class,npc.getBoundingBox().inflate(10),
+            Mob quarry=NpcFieldDungeon.offer(level,npc,group,m);
+            if(quarry!=null&&(!validMob(level,group,m,quarry)||!pop.openPartyHunt(group,quarry.getUUID(),now)))quarry=null;
+            if(quarry==null)quarry=level.getEntitiesOfClass(Mob.class,npc.getBoundingBox().inflate(10),
                 e->e.isAlive()&&validMob(level,group,m,e)&&npc.hasLineOfSight(e))
                 .stream().sorted(Comparator.comparingDouble(npc::distanceToSqr)).limit(6)
                 .filter(e->pop.openPartyHunt(group,e.getUUID(),now)).findFirst().orElse(null);
@@ -160,7 +162,7 @@ public final class PartyHuntService{
             h=pop.partyHunt(npc.getUUID());
             if(Boolean.getBoolean("sao.partyCombatProbe"))com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_HUNT_OPEN group={} quarry={}",group.id(),quarry.getUUID());
         }
-        if(!h.active())return false;
+        if(!h.active())return NpcFieldDungeon.collect(npc,level,group,m,h);
         if(!(level.getEntity(h.quarry()) instanceof Mob mob)||!mob.isAlive()||!authorized(level,npc,mob)){
             var state=pop.state(group.floor(),npc.getUUID());
             boolean wounded=group.members().stream().map(id->pop.state(group.floor(),id)).anyMatch(s->s!=null&&s.needs().health()<35);
@@ -175,11 +177,28 @@ public final class PartyHuntService{
         if(cover!=null&&group.members().get(turn.member()).equals(cover.wounded()))
             turn=PartyCombatTactics.yield(turn,group.members().size(),tick);
         if(turn!=opening.turn())storeOpening(level,group,h,turn);
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)
+            &&(dev.anjo7778.sao.compat.EpicNpcCombat.busy(npc)
+                ||!(npc.onGround()||npc.isInLiquid()||npc.isPassenger()))){
+            // Native action/hurt owns movement. EF can suspend serverAiStep
+            // while this custom tick still runs; a temporary path failure here
+            // is not evidence that the wounded member has no withdrawal route.
+            // The live quarry, arena, deadline and critical-health checks above
+            // still apply, and a wounded member has already yielded the turn.
+            npc.getNavigation().stop();
+            if(Boolean.getBoolean("sao.partyCombatProbe")&&npc.tickCount%20==0)
+                com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_NATIVE_MOVEMENT_WAIT actor={} health={} busy={} onGround={} liquid={} passenger={}",
+                    npc.getUUID(),npc.getHealth(),dev.anjo7778.sao.compat.EpicNpcCombat.busy(npc),npc.onGround(),npc.isInLiquid(),npc.isPassenger());
+            return true;
+        }
         boolean withdrawn=cover!=null&&cover.wounded().equals(npc.getUUID());
         var pos=position(level,npc,group,m,mob,cover);
         if(withdrawn&&pos==null){
             // Cannot safely cover a wounded member here. Use the existing
             // group retreat instead of falling back to pursuit.
+            if(Boolean.getBoolean("sao.partyCombatProbe"))
+                com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_COVER_UNREACHABLE actor={} health={} onGround={} liquid={} passenger={} position={} quarry={}",
+                    npc.getUUID(),npc.getHealth(),npc.onGround(),npc.isInLiquid(),npc.isPassenger(),npc.position(),mob.position());
             pop.closePartyHunt(npc.getUUID(),PartyHunt.Status.RETREATED);
             npc.getNavigation().stop();return false;
         }
@@ -194,6 +213,8 @@ public final class PartyHuntService{
         if(!(event.getEntity() instanceof Mob mob)||!(mob.level() instanceof ServerLevel level)
             ||!(event.getSource().getEntity() instanceof CityNpc actor)||event.getSource().getDirectEntity()!=actor
             ||!Float.isFinite(event.getNewDamage())||event.getNewDamage()<=0||!authorized(level,actor,mob))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(actor)
+            &&!dev.anjo7778.sao.compat.EpicNpcCombat.nativeAttack(actor,event.getSource()))return;
         var pop=NpcPopulationData.get(level.getServer());var group=pop.party(actor.getUUID());var h=pop.partyHunt(actor.getUUID());
         if(group==null||h==null)return;
         boolean first=pop.recordPartyHit(actor.getUUID(),mob.getUUID());
@@ -210,8 +231,12 @@ public final class PartyHuntService{
     public static void death(ServerLevel level,CityNpc actor,Mob mob,DamageSource source){
         if(source.getDirectEntity()!=actor||!authorized(level,actor,mob))return;
         var pop=NpcPopulationData.get(level.getServer());
+        // Keep the genuine fatal contributor in the receipt before closing.
+        // Post normally records this first; recordPartyHit is idempotent.
+        pop.recordPartyHit(actor.getUUID(),mob.getUUID());
         if(pop.finishPartyHunt(actor.getUUID(),mob.getUUID())){
             var h=pop.partyHunt(actor.getUUID());
+            NpcGearLoot.mark(mob,actor,h.contributors());
             if(Boolean.getBoolean("sao.partyCombatProbe"))com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_HUNT_KILLED quarry={} contributors={}",mob.getUUID(),h.contributors());
         }
     }

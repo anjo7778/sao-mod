@@ -61,7 +61,12 @@ public final class SaoMod {
         modBus.addListener(SaoItems::creativeTabs);
         modBus.addListener(ProfileNetwork::register);
         modBus.addListener(dev.anjo7778.sao.network.CombatNetwork::register);
-        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())modBus.addListener(dev.anjo7778.sao.compat.EpicFightSaoAnimations::register);
+        modBus.addListener(dev.anjo7778.sao.network.MasteryNetwork::register);
+        modBus.addListener(dev.anjo7778.sao.network.NpcDialogueNetwork::register);
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()){
+            dev.anjo7778.sao.compat.EpicMasteryBridge.init();
+            dev.anjo7778.sao.compat.EpicNpcCombat.init(modBus);
+        }
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.SwordCombat::attack);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::playerTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.DeveloperSwordTest::tick);
@@ -84,6 +89,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(HuntService::damage);
         NeoForge.EVENT_BUS.addListener(HuntService::projectileTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.PartyHuntService::afterDamage);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NativeNpcCombat::afterDamage);
         NeoForge.EVENT_BUS.addListener(NpcPopulationData::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(NpcPresence::tick);
         NeoForge.EVENT_BUS.addListener(AdventureSimulationData::onTick);
@@ -93,6 +99,10 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(FloorTravel::guard);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,FloorGuardian::death);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,HuntService::death);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.NpcFieldDungeon::death);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NpcFieldDungeon::guardTick);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NamedGearRewards::drops);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.NpcGearLoot::drops);
         NeoForge.EVENT_BUS.addListener(FloorGuardian::tick);
         LOGGER.info("SAO Mod loaded. Floor-one prototype and world progression registered.");
     }

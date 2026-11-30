@@ -4,6 +4,8 @@ import dev.anjo7778.sao.simulation.*;
 import dev.anjo7778.sao.simulation.AdventurerMind.*;
 import dev.anjo7778.sao.simulation.NpcRoster.*;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,8 +22,18 @@ public final class NpcPopulationData extends SavedData {
     private final Map<UUID,AdventurerMarket.Wallet> wallets=new HashMap<>();
     private final Map<UUID,AdventurerMarket.Shop> shops=new HashMap<>();
     private final Map<UUID,net.minecraft.world.item.ItemStack> blades=new HashMap<>();
+    private final Map<UUID,List<net.minecraft.world.item.ItemStack>> spareBlades=new HashMap<>();
+    private static final int MAX_SPARE_BLADES=4;
+    private final Map<UUID,EnumMap<EquipmentSlot,ItemStack>> ownedArmor=new HashMap<>();
+    private final Map<UUID,List<ItemStack>> spareArmor=new HashMap<>();
+    private static final int MAX_SPARE_ARMOR=12;
+    private static final int MAX_EXTRA_GEAR=24;
+    private final Map<UUID,List<ItemStack>> extraGear=new HashMap<>();
+    private final Map<UUID,Integer> lootedGear=new HashMap<>();
     private final Map<UUID,Integer> goodsReceipts=new HashMap<>();
     private final Map<UUID,Integer> supplierPayments=new HashMap<>();
+    private final Map<UUID,Integer> resalePayments=new HashMap<>();
+    private final Map<UUID,Long> lastResaleEpoch=new HashMap<>();
     private final Map<UUID,String> appearances=new HashMap<>();
     private final NpcPartyBook parties=new NpcPartyBook();
     private final Map<UUID,PartyRecon.Mission> partyRecons=new HashMap<>();
@@ -142,9 +154,203 @@ public final class NpcPopulationData extends SavedData {
     public net.minecraft.world.item.ItemStack blade(UUID id){
         var stack=blades.get(id);return stack==null?net.minecraft.world.item.ItemStack.EMPTY:stack.copy();
     }
+    public boolean canUpgradeBlade(Profile profile,net.minecraft.world.item.ItemStack candidate,int price){
+        if(!HuntContract.melee(profile)||!candidate.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||candidate.getCount()!=1||candidate.getDamageValue()!=0)return false;
+        var owned=blade(profile.id());if(owned.isEmpty())return wallet(profile).col()>=price+12;
+        if(spareBlades.getOrDefault(profile.id(),List.of()).size()>=MAX_SPARE_BLADES)return false;
+        if(NpcEquipmentChoice.upgrade(dev.anjo7778.sao.item.NativeSteelSword.quality(owned),dev.anjo7778.sao.item.NativeSteelSword.quality(candidate),wallet(profile).col(),price,profile.ambition()))return true;
+        return wallet(profile).col()-price>=NpcEquipmentChoice.reserve(profile.ambition())
+            &&(dev.anjo7778.sao.item.NativeSteelSword.quality(candidate).ordinal()<=dev.anjo7778.sao.item.NativeSteelSword.quality(owned).ordinal()
+                ||NpcGearRules.enchantmentWeight(candidate)>NpcGearRules.enchantmentWeight(owned)||dev.anjo7778.sao.item.GearIdentity.rarity(candidate).ordinal()>dev.anjo7778.sao.item.GearIdentity.rarity(owned).ordinal())
+            &&bladePotential(candidate)>bladePotential(owned)+3;
+    }
+    public List<net.minecraft.world.item.ItemStack> spareBlades(UUID id){return spareBlades.getOrDefault(id,List.of()).stream().map(net.minecraft.world.item.ItemStack::copy).toList();}
+    public ItemStack armor(UUID id,EquipmentSlot slot){
+        var pieces=ownedArmor.get(id);return pieces==null?ItemStack.EMPTY:pieces.getOrDefault(slot,ItemStack.EMPTY).copy();
+    }
+    public boolean canBuyArmor(Profile profile,ItemStack candidate,int price){
+        var slot=NpcArmorChoice.slot(candidate);if(slot==null||profile.occupation()!=Occupation.ADVENTURER)return false;
+        var current=armor(profile.id(),slot);
+        return (current.isEmpty()||spareArmor.getOrDefault(profile.id(),List.of()).size()<MAX_SPARE_ARMOR)
+            &&NpcArmorChoice.wants(profile,current,candidate,wallet(profile).col(),price);
+    }
+    /** Update only the exact projected piece after native durability damage. */
+    public void recordArmorWear(UUID id,EquipmentSlot slot,ItemStack before,ItemStack after){
+        var pieces=ownedArmor.get(id);
+        if(pieces==null||before.isEmpty()||!ItemStack.matches(pieces.getOrDefault(slot,ItemStack.EMPTY),before)||ItemStack.matches(before,after))return;
+        if(after.isEmpty()){
+            pieces.remove(slot);
+            var spares=spareArmor.get(id);
+            if(spares!=null){
+                int best=-1;
+                for(int i=0;i<spares.size();i++)if(NpcArmorChoice.slot(spares.get(i))==slot&&(best<0||NpcArmorChoice.value(spares.get(i))>NpcArmorChoice.value(spares.get(best))))best=i;
+                if(best>=0)pieces.put(slot,spares.remove(best));
+                if(spares.isEmpty())spareArmor.remove(id);
+            }
+            if(pieces.isEmpty())ownedArmor.remove(id);
+        }else{
+            if(NpcArmorChoice.slot(after)!=slot||after.getDamageValue()<before.getDamageValue())return;
+            var expected=before.copy();expected.setDamageValue(after.getDamageValue());
+            if(!ItemStack.matches(expected,after))return;
+            pieces.put(slot,after.copy());
+        }
+        setDirty();
+    }
+    public List<ItemStack> spareArmor(UUID id){return spareArmor.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
+    private static boolean prefersShield(Profile profile){
+        return HuntContract.melee(profile)&&profile.personality().courage()<75
+            &&(profile.personality().courage()<45||Math.floorMod(profile.id().hashCode(),3)==0);
+    }
+    public ItemStack shield(Profile profile){
+        if(!prefersShield(profile))return ItemStack.EMPTY;
+        return extraGear.getOrDefault(profile.id(),List.of()).stream().filter(NpcPopulationData::usableShield)
+            .max(Comparator.comparingDouble(NpcPopulationData::shieldValue)).map(ItemStack::copy).orElse(ItemStack.EMPTY);
+    }
+    private static boolean usableShield(ItemStack stack){return stack.getItem() instanceof net.minecraft.world.item.ShieldItem&&NpcGearRules.equipment(stack)&&stack.getMaxDamage()>0;}
+    private static double shieldValue(ItemStack stack){return 10.0*(stack.getMaxDamage()-stack.getDamageValue())/stack.getMaxDamage()+NpcGearRules.enchantmentWeight(stack);}
+    public boolean canBuyShield(Profile profile,ItemStack stack,int price){
+        return prefersShield(profile)&&usableShield(stack)&&stack.getDamageValue()==0&&price==20
+            &&extraGear.getOrDefault(profile.id(),List.of()).size()<MAX_EXTRA_GEAR
+            &&wallet(profile).col()-price>=NpcEquipmentChoice.reserve(profile.ambition())
+            &&(shield(profile).isEmpty()||shieldValue(stack)>shieldValue(shield(profile))+2);
+    }
+    /** Only the actual successful SAO block consumes shield durability. */
+    public boolean wearShield(Profile profile,ItemStack expected,int amount,net.minecraft.server.level.ServerLevel level){
+        var bag=extraGear.get(profile.id());
+        if(amount<1||bag==null||!usableShield(expected)||!ItemStack.matches(shield(profile),expected))return false;
+        for(int i=0;i<bag.size();i++)if(ItemStack.matches(bag.get(i),expected)){
+            var after=expected.copy();after.hurtAndBreak(amount,level,null,item->{});
+            if(after.isEmpty()||after.getDamageValue()>=after.getMaxDamage())bag.remove(i);else bag.set(i,after);
+            setDirty();return true;
+        }
+        return false;
+    }
+    public ItemStack accessory(Profile p,dev.anjo7778.sao.item.AccessoryItem.Kind kind){
+        return extraGear.getOrDefault(p.id(),List.of()).stream()
+            .filter(s->s.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a&&a.kind()==kind)
+            .max(Comparator.comparingInt(NpcGearRules::resalePrice)).map(ItemStack::copy).orElse(ItemStack.EMPTY);
+    }
+    public boolean canBuyAccessory(Profile p,ItemStack stack,int price){
+        return p.occupation()==Occupation.ADVENTURER&&stack.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a
+            &&stack.getCount()==1&&price==a.price()&&extraGear.getOrDefault(p.id(),List.of()).size()<MAX_EXTRA_GEAR
+            &&wallet(p).col()-price>=NpcEquipmentChoice.reserve(p.ambition())
+            &&accessory(p,a.kind()).isEmpty()&&Math.floorMod(p.id().hashCode()+a.kind().ordinal(),4)!=0;
+    }
+    public List<ItemStack> extraGear(UUID id){return extraGear.getOrDefault(id,List.of()).stream().map(ItemStack::copy).toList();}
+    /** Called only by a validated actual drops event. Caller consumes the exact drop after success. */
+    boolean acceptGearDrop(long floor,UUID id,ItemStack stack){
+        var s=state(floor,id);
+        if(s==null||s.profile().occupation()!=Occupation.ADVENTURER||!NpcGearRules.equipment(stack)||lootedGear.getOrDefault(id,0)>=AdventurerMarket.MAX)return false;
+        var slot=NpcArmorChoice.slot(stack);
+        if(slot!=null){
+            var current=armor(id,slot);
+            if(NpcArmorChoice.value(stack)>NpcArmorChoice.value(current)+0.5&&(current.isEmpty()||spareArmor.getOrDefault(id,List.of()).size()<MAX_SPARE_ARMOR)){
+                var old=ownedArmor.computeIfAbsent(id,k->new EnumMap<>(EquipmentSlot.class)).put(slot,stack.copy());
+                if(old!=null&&!old.isEmpty())spareArmor.computeIfAbsent(id,k->new ArrayList<>()).add(old);
+                return creditedLoot(id);
+            }
+        }
+        if(stack.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())&&HuntContract.melee(s.profile())){
+            var current=blade(id);
+            boolean better=current.isEmpty()||bladeValue(stack)>bladeValue(current);
+            if(better&&(current.isEmpty()||spareBlades.getOrDefault(id,List.of()).size()<MAX_SPARE_BLADES)){
+                var old=blades.put(id,stack.copy());
+                if(old!=null&&!old.isEmpty())spareBlades.computeIfAbsent(id,k->new ArrayList<>()).add(old);
+                return creditedLoot(id);
+            }
+        }
+        var bag=extraGear.computeIfAbsent(id,k->new ArrayList<>());
+        if(bag.size()>=MAX_EXTRA_GEAR)return false;
+        bag.add(stack.copy());return creditedLoot(id);
+    }
+    static double bladePotential(ItemStack s){
+        return s.isEmpty()?0:20+4*dev.anjo7778.sao.item.NativeSteelSword.quality(s).ordinal()+NpcGearRules.enchantmentWeight(s)*1.5+dev.anjo7778.sao.item.GearIdentity.rarity(s).ordinal();
+    }
+    private static double bladeValue(ItemStack s){
+        if(s.isEmpty())return 0;
+        double remaining=1.0-(double)s.getDamageValue()/s.getMaxDamage();
+        return bladePotential(s)*(0.5+0.5*remaining);
+    }
+    private boolean creditedLoot(UUID id){lootedGear.merge(id,1,Integer::sum);setDirty();return true;}
+    private long gearAcquisitions(Profile p){return (long)wallet(p).goodsOrders()+lootedGear.getOrDefault(p.id(),0);}
     public int goodsReceipts(UUID id){return goodsReceipts.getOrDefault(id,0);}
     public int supplierPayments(UUID id){return supplierPayments.getOrDefault(id,0);}
-    public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id);}
+    public int supplierBudget(UUID id){return goodsReceipts(id)-supplierPayments(id)-resalePayments.getOrDefault(id,0);}
+    record EnchantOrder(int bookIndex,ItemStack book,EquipmentSlot slot,ItemStack original,NpcEnchantChoice.Result result){}
+    EnchantOrder enchantOrder(Profile p){
+        if(p.occupation()!=Occupation.ADVENTURER)return null;
+        var bag=extraGear.get(p.id());if(bag==null)return null;
+        EnchantOrder best=null;
+        var slots=new ArrayList<EquipmentSlot>(NpcArmorChoice.SLOTS);slots.add(EquipmentSlot.MAINHAND);
+        for(int i=0;i<bag.size();i++){
+            var book=bag.get(i);
+            if(!book.is(net.minecraft.world.item.Items.ENCHANTED_BOOK))continue;
+            for(var slot:slots){
+                var original=slot==EquipmentSlot.MAINHAND?blade(p.id()):armor(p.id(),slot);
+                var result=NpcEnchantChoice.apply(original,book);
+                if(result==null||wallet(p).col()-result.price()<NpcEquipmentChoice.reserve(p.ambition()))continue;
+                if(best==null||result.price()<best.result().price())best=new EnchantOrder(i,book.copy(),slot,original,result);
+            }
+        }
+        return best;
+    }
+    boolean settleEnchant(long floor,UUID buyer,UUID smith,EnchantOrder order,long time,long epoch){
+        var b=state(floor,buyer);var s=state(floor,smith);
+        if(order==null||b==null||s==null||buyer.equals(smith)||b.profile().occupation()!=Occupation.ADVENTURER
+            ||s.profile().occupation()!=Occupation.BLACKSMITH||NpcRoutine.resting(b.profile(),time)
+            ||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK||b.needs().health()<35||b.needs().supplies()<35)return false;
+        var bag=extraGear.get(buyer);
+        if(bag==null||order.bookIndex()<0||order.bookIndex()>=bag.size()||!ItemStack.matches(bag.get(order.bookIndex()),order.book()))return false;
+        var actual=order.slot()==EquipmentSlot.MAINHAND?blade(buyer):armor(buyer,order.slot());
+        if(!ItemStack.matches(actual,order.original()))return false;
+        var result=NpcEnchantChoice.apply(actual,order.book());
+        if(result==null||result.price()!=order.result().price()||!ItemStack.matches(result.item(),order.result().item())
+            ||wallet(b.profile()).col()-result.price()<NpcEquipmentChoice.reserve(b.profile().ambition()))return false;
+        var paid=AdventurerMarket.buyGoods(wallet(b.profile()),result.price(),epoch);
+        int received=goodsReceipts(smith);
+        if(paid==null||received>AdventurerMarket.MAX-result.price())return false;
+        bag.remove(order.bookIndex());
+        if(order.slot()==EquipmentSlot.MAINHAND)blades.put(buyer,result.item());
+        else ownedArmor.get(buyer).put(order.slot(),result.item());
+        wallets.put(buyer,paid);goodsReceipts.put(smith,received+result.price());setDirty();return true;
+    }
+    record ResaleItem(String bag,int index,ItemStack stack){}
+    private List<ItemStack> resaleBag(UUID id,String bag){
+        return switch(bag){case "extra"->extraGear.get(id);case "armor"->spareArmor.get(id);case "blade"->spareBlades.get(id);default->null;};
+    }
+    ResaleItem resaleCandidate(Profile p,long epoch){
+        if(p.occupation()!=Occupation.ADVENTURER||lastResaleEpoch.getOrDefault(p.id(),-1L)>=epoch)return null;
+        var id=p.id();int balance=wallet(p).col();
+        if(balance>NpcEquipmentChoice.reserve(p.ambition())+24
+            &&extraGear.getOrDefault(id,List.of()).size()<MAX_EXTRA_GEAR-2
+            &&spareArmor.getOrDefault(id,List.of()).size()<MAX_SPARE_ARMOR-1
+            &&spareBlades.getOrDefault(id,List.of()).size()<MAX_SPARE_BLADES)return null;
+        for(String kind:List.of("extra","armor","blade")){
+            var bag=resaleBag(id,kind);if(bag==null||bag.isEmpty())continue;
+            if(kind.equals("blade")&&bag.size()==1)continue;
+            int best=-1;
+            for(int i=0;i<bag.size();i++){
+                var item=bag.get(i);
+                if(NpcGearRules.resalePrice(item)<=0||usableShield(item)&&ItemStack.matches(item,shield(p))||item.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem a&&ItemStack.matches(item,accessory(p,a.kind())))continue;
+                if(best<0||NpcGearRules.resalePrice(item)<NpcGearRules.resalePrice(bag.get(best)))best=i;
+            }
+            if(best>=0)return new ResaleItem(kind,best,bag.get(best).copy());
+        }
+        return null;
+    }
+    boolean settleResale(long floor,UUID seller,UUID smith,ResaleItem expected,int price,long time,long epoch){
+        var a=state(floor,seller);var b=state(floor,smith);
+        if(a==null||b==null||seller.equals(smith)||a.profile().occupation()!=Occupation.ADVENTURER
+            ||b.profile().occupation()!=Occupation.BLACKSMITH||NpcRoutine.resting(a.profile(),time)
+            ||NpcDailyPlan.at(b,time).activity()!=NpcDailyPlan.Activity.WORK||lastResaleEpoch.getOrDefault(seller,-1L)>=epoch
+            ||expected==null||price!=NpcGearRules.resalePrice(expected.stack()))return false;
+        var bag=resaleBag(seller,expected.bag());
+        if(bag==null||expected.index()<0||expected.index()>=bag.size()||!ItemStack.matches(bag.get(expected.index()),expected.stack()))return false;
+        var paid=AdventurerMarket.creditResale(wallet(a.profile()),price,supplierBudget(smith));
+        if(paid==null)return false;
+        bag.remove(expected.index());wallets.put(seller,paid);
+        resalePayments.merge(smith,price,Integer::sum);lastResaleEpoch.put(seller,epoch);setDirty();return true;
+    }
     /** Finish one actual barrel transfer on the server thread. Replays with old cargo are rejected.
      * Only real equipment-sale receipts fund payments; no treasury withdrawal or free currency. */
     boolean settleDelivery(NpcSupplyData supplies,long floor,UUID buyer,NpcSupplyData.Cargo cargo){
@@ -170,14 +376,27 @@ public final class NpcPopulationData extends SavedData {
         if(b==null||s==null||b.profile().occupation()!=Occupation.ADVENTURER||s.profile().occupation()!=Occupation.BLACKSMITH
             ||NpcRoutine.resting(b.profile(),time)||b.needs().health()<35||NpcDailyPlan.at(s,time).activity()!=NpcDailyPlan.Activity.WORK)return false;
         boolean blade=item.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get());
-        if(!blade&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
-        if(blade&&(!HuntContract.melee(b.profile())||!blade(buyer).isEmpty()))return false;
+        boolean armor=NpcArmorChoice.slot(item)!=null;
+        boolean accessory=item.getItem() instanceof dev.anjo7778.sao.item.AccessoryItem;
+        if(accessory&&!canBuyAccessory(b.profile(),item,price))return false;
+        boolean shield=usableShield(item);
+        if(shield&&!canBuyShield(b.profile(),item,price))return false;
+        if(armor&&!canBuyArmor(b.profile(),item,price))return false;
+        if(!blade&&!armor&&!shield&&!accessory&&!item.is(net.minecraft.world.item.Items.IRON_PICKAXE)&&!item.is(net.minecraft.world.item.Items.IRON_AXE))return false;
+        if(blade&&!canUpgradeBlade(b.profile(),item,price))return false;
         var w=AdventurerMarket.buyGoods(wallet(b.profile()),price,epoch);
         int received=goodsReceipts(seller);
         if(w==null||received>AdventurerMarket.MAX-price)return false;
         wallets.put(buyer,w);goodsReceipts.put(seller,received+price);
+        if(shield||accessory)extraGear.computeIfAbsent(buyer,k->new ArrayList<>()).add(item.copy());
+        if(armor){
+            var slot=NpcArmorChoice.slot(item);
+            var old=ownedArmor.computeIfAbsent(buyer,k->new EnumMap<>(EquipmentSlot.class)).put(slot,item.copy());
+            if(old!=null&&!old.isEmpty())spareArmor.computeIfAbsent(buyer,k->new ArrayList<>()).add(old);
+        }
         if(blade){
-            blades.put(buyer,item.copy());
+            var old=blades.put(buyer,item.copy());
+            if(old!=null&&!old.isEmpty())spareBlades.computeIfAbsent(buyer,k->new ArrayList<>()).add(old);
             var n=b.needs();capital.put(buyer,b.withNeeds(new Needs(n.health(),n.supplies(),100,n.partyReadiness(),n.danger())));
         }
         setDirty();return true;
@@ -205,11 +424,25 @@ public final class NpcPopulationData extends SavedData {
         // General equipment readiness is a separate service; never silently reset it here.
         setDirty();return true;
     }
-    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held){
+    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held){return wearBlade(id,held,null);}
+    public boolean wearBlade(UUID id,net.minecraft.world.item.ItemStack held,net.minecraft.server.level.ServerLevel level){
         var stack=blades.get(id);
         if(stack==null||!net.minecraft.world.item.ItemStack.matches(stack,held))return false;
-        var next=stack.copy();next.setDamageValue(next.getDamageValue()+1);
-        if(next.getDamageValue()>=next.getMaxDamage())blades.remove(id);else blades.put(id,next);
+        var next=stack.copy();
+        if(level==null)next.setDamageValue(next.getDamageValue()+1);else next.hurtAndBreak(1,level,null,item->{});
+        if(next.isEmpty()||next.getDamageValue()>=next.getMaxDamage()){
+            blades.remove(id);
+            var spares=spareBlades.get(id);
+            if(spares!=null&&!spares.isEmpty()){
+                int best=0;
+                for(int i=1;i<spares.size();i++){
+                    var a=spares.get(i);var b=spares.get(best);
+                    if(dev.anjo7778.sao.item.NativeSteelSword.quality(a).ordinal()>dev.anjo7778.sao.item.NativeSteelSword.quality(b).ordinal())best=i;
+                }
+                blades.put(id,spares.remove(best));
+                if(spares.isEmpty())spareBlades.remove(id);
+            }
+        }else blades.put(id,next);
         setDirty();return true;
     }
     private final Map<Long,AdventurerMarket.Treasury> treasuries=new HashMap<>();
@@ -417,7 +650,7 @@ public final class NpcPopulationData extends SavedData {
 
     public static NpcPopulationData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
+        if((schema!=1&&schema!=2&&schema!=3&&schema!=4&&schema!=5&&schema!=6&&schema!=7&&schema!=8&&schema!=9&&schema!=10&&schema!=11&&schema!=12&&schema!=13&&schema!=14&&schema!=15&&schema!=16&&schema!=17)||!root.contains("capitals",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown population schema");
         var d=new NpcPopulationData();var all=root.getList("capitals",Tag.TAG_COMPOUND);var identities=new HashSet<UUID>();
         for(int i=0;i<all.size();i++){
             var entry=all.getCompound(i);long floor=entry.getLong("floor");
@@ -499,13 +732,16 @@ public final class NpcPopulationData extends SavedData {
         long paid=d.supplierPayments.values().stream().mapToLong(Integer::longValue).sum();
         long received=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::materialEarned).sum();
         if(paid!=received)throw new IllegalArgumentException("Unbalanced material trade ledger");
+        long resalePaid=d.resalePayments.values().stream().mapToLong(Integer::longValue).sum();
+        long resaleReceived=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::resaleEarned).sum();
+        if(resalePaid!=resaleReceived)throw new IllegalArgumentException("Unbalanced resale ledger");
         long groupPaid=d.treasuries.values().stream().mapToLong(t->(long)t.partyCommissions()*HuntContract.REWARD).sum();
         long groupReceived=d.wallets.values().stream().mapToLong(AdventurerMarket.Wallet::partyEarned).sum();
         if(groupPaid!=groupReceived)throw new IllegalArgumentException("Unbalanced party bounty ledger");
         return d;
     }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",13);ListTag capitals=new ListTag();
+        root.putInt("schema",17);ListTag capitals=new ListTag();
         floors.forEach((floor,roster)->{
             CompoundTag entry=new CompoundTag();entry.putLong("floor",floor);
             ListTag npcs=new ListTag();roster.values().forEach(s->npcs.add(writeState(s,registries)));
@@ -566,7 +802,7 @@ public final class NpcPopulationData extends SavedData {
         var wallet=wallets.get(p.id());
         if(wallet!=null){
             var w=new CompoundTag();w.putInt("supply",wallet.supplyOrders());w.putInt("repair",wallet.repairOrders());
-            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());w.putInt("partyEarned",wallet.partyEarned());b.put("wallet",w);
+            w.putLong("lastEpoch",wallet.lastEpoch());w.putInt("observed",wallet.observedOrders());w.putInt("earned",wallet.earned());w.putInt("claimed",wallet.claimedThrough());w.putInt("huntKills",wallet.huntKills());w.putInt("paidHunts",wallet.paidHunts());w.putInt("goodsOrders",wallet.goodsOrders());w.putInt("goodsSpent",wallet.goodsSpent());w.putInt("materialEarned",wallet.materialEarned());w.putInt("partyEarned",wallet.partyEarned());w.putInt("resaleEarned",wallet.resaleEarned());b.put("wallet",w);
         }
         var hunt=hunts.get(p.id());
         if(hunt!=null){
@@ -574,7 +810,14 @@ public final class NpcPopulationData extends SavedData {
             h.putString("status",hunt.status().name());b.put("hunt",h);
         }
         var blade=blades.get(p.id());if(blade!=null&&!blade.isEmpty())b.put("blade",blade.save(registries));
+        var spares=spareBlades.get(p.id());if(spares!=null&&!spares.isEmpty()){var list=new ListTag();for(var spare:spares)list.add(spare.save(registries));b.put("spareBlades",list);}
+        var pieces=ownedArmor.get(p.id());if(pieces!=null&&!pieces.isEmpty()){var list=new ListTag();for(var piece:pieces.values())list.add(piece.save(registries));b.put("armor",list);}
+        var armorSpare=spareArmor.get(p.id());if(armorSpare!=null&&!armorSpare.isEmpty()){var list=new ListTag();for(var piece:armorSpare)list.add(piece.save(registries));b.put("spareArmor",list);}
+        var extra=extraGear.get(p.id());if(extra!=null&&!extra.isEmpty()){var list=new ListTag();for(var gear:extra)list.add(gear.save(registries));b.put("extraGear",list);}
+        int loot=lootedGear.getOrDefault(p.id(),0);if(loot>0)b.putInt("lootedGear",loot);
         int receipts=goodsReceipts(p.id());if(receipts>0)b.putInt("goodsReceipts",receipts);
+        int resalePaid=resalePayments.getOrDefault(p.id(),0);if(resalePaid>0)b.putInt("resalePayments",resalePaid);
+        if(lastResaleEpoch.containsKey(p.id()))b.putLong("lastResaleEpoch",lastResaleEpoch.get(p.id()));
         int supplierPaid=supplierPayments(p.id());if(supplierPaid>0)b.putInt("supplierPayments",supplierPaid);
         var shop=shops.get(p.id());if(shop!=null){b.putInt("sold",shop.sold());b.putInt("restocked",shop.restocked());}
         return b;
@@ -583,13 +826,57 @@ public final class NpcPopulationData extends SavedData {
         if(b.contains("wallet",Tag.TAG_COMPOUND)){
             if(p.occupation()!=Occupation.ADVENTURER)throw new IllegalArgumentException("Wallet role mismatch");
             var w=b.getCompound("wallet");
-            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned")));
+            wallets.put(p.id(),new AdventurerMarket.Wallet(w.getInt("supply"),w.getInt("repair"),w.getLong("lastEpoch"),w.getInt("observed"),w.getInt("earned"),w.getInt("claimed"),w.getInt("huntKills"),w.getInt("paidHunts"),w.getInt("goodsOrders"),w.getInt("goodsSpent"),w.getInt("materialEarned"),w.getInt("partyEarned"),w.getInt("resaleEarned")));
+        }
+        if(b.contains("lootedGear",Tag.TAG_INT)){
+            int count=b.getInt("lootedGear");
+            if(p.occupation()!=Occupation.ADVENTURER||count<=0||count>AdventurerMarket.MAX)throw new IllegalArgumentException("Invalid gear acquisition count");
+            lootedGear.put(p.id(),count);
+        }
+        if(b.contains("extraGear",Tag.TAG_LIST)){
+            var list=b.getList("extraGear",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_EXTRA_GEAR||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid gear inventory");
+            var bag=new ArrayList<ItemStack>();
+            for(int i=0;i<list.size();i++){var item=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();if(!NpcGearRules.equipment(item))throw new IllegalArgumentException("Invalid gear item");bag.add(item);}
+            if(!bag.isEmpty())extraGear.put(p.id(),bag);
         }
         if(b.contains("blade")){
             var blade=net.minecraft.world.item.ItemStack.parse(registries,b.get("blade")).orElseThrow();
             if(!HuntContract.melee(p)||!blade.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||blade.getCount()!=1
-                ||blade.getDamageValue()>=blade.getMaxDamage()||wallet(p).goodsOrders()==0)throw new IllegalArgumentException("Invalid purchased blade");
+                ||blade.getDamageValue()>=blade.getMaxDamage()||gearAcquisitions(p)==0)throw new IllegalArgumentException("Invalid purchased blade");
             blades.put(p.id(),blade);
+        }
+        if(b.contains("spareBlades",Tag.TAG_LIST)){
+            var list=b.getList("spareBlades",Tag.TAG_COMPOUND);
+            if(!HuntContract.melee(p)||list.size()>MAX_SPARE_BLADES||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid spare blades");
+            var spares=new ArrayList<net.minecraft.world.item.ItemStack>();
+            for(int i=0;i<list.size();i++){
+                var spare=net.minecraft.world.item.ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
+                if(!spare.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())||spare.getCount()!=1||spare.getDamageValue()>=spare.getMaxDamage())throw new IllegalArgumentException("Invalid spare blade");
+                spares.add(spare);
+            }
+            if(!spares.isEmpty())spareBlades.put(p.id(),spares);
+        }
+        if(b.contains("armor",Tag.TAG_LIST)){
+            var list=b.getList("armor",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>4||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid owned armor");
+            var pieces=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
+            for(int i=0;i<list.size();i++){
+                var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();var slot=NpcArmorChoice.slot(piece);
+                if(slot==null||pieces.putIfAbsent(slot,piece)!=null)throw new IllegalArgumentException("Invalid armor slot");
+            }
+            if(!pieces.isEmpty())ownedArmor.put(p.id(),pieces);
+        }
+        if(b.contains("spareArmor",Tag.TAG_LIST)){
+            var list=b.getList("spareArmor",Tag.TAG_COMPOUND);
+            if(p.occupation()!=Occupation.ADVENTURER||list.size()>MAX_SPARE_ARMOR||gearAcquisitions(p)<list.size())throw new IllegalArgumentException("Invalid spare armor");
+            var pieces=new ArrayList<ItemStack>();
+            for(int i=0;i<list.size();i++){
+                var piece=ItemStack.parse(registries,list.getCompound(i)).orElseThrow();
+                if(NpcArmorChoice.slot(piece)==null)throw new IllegalArgumentException("Invalid spare armor piece");
+                pieces.add(piece);
+            }
+            if(!pieces.isEmpty())spareArmor.put(p.id(),pieces);
         }
         if(b.contains("goodsReceipts",Tag.TAG_INT)){
             int n=b.getInt("goodsReceipts");
@@ -601,6 +888,16 @@ public final class NpcPopulationData extends SavedData {
             if(p.occupation()!=Occupation.BLACKSMITH||paid<0||paid>goodsReceipts(p.id()))throw new IllegalArgumentException("Invalid supplier payments");
             if(paid>0)supplierPayments.put(p.id(),paid);
         }
+        if(b.contains("resalePayments",Tag.TAG_INT)){
+            int amount=b.getInt("resalePayments");
+            if(p.occupation()!=Occupation.BLACKSMITH||amount<=0||amount>goodsReceipts(p.id())-supplierPayments(p.id()))throw new IllegalArgumentException("Invalid resale payout");
+            resalePayments.put(p.id(),amount);
+        }
+        if(b.contains("lastResaleEpoch",Tag.TAG_LONG)){
+            long epoch=b.getLong("lastResaleEpoch");
+            if(p.occupation()!=Occupation.ADVENTURER||epoch<0||wallet(p).resaleEarned()<=0)throw new IllegalArgumentException("Invalid resale epoch");
+            lastResaleEpoch.put(p.id(),epoch);
+        }
         if(b.contains("hunt",Tag.TAG_COMPOUND)){
             if(!HuntContract.supported(p))throw new IllegalArgumentException("Invalid hunt profile");
             var h=b.getCompound("hunt");
@@ -609,6 +906,11 @@ public final class NpcPopulationData extends SavedData {
                 ||hunt.active()&&hunt.floor()!=p.currentFloor())throw new IllegalArgumentException("Invalid hunt floor");
             hunts.put(p.id(),hunt);
             if(hunt.active()&&quarryClaims.put(hunt.quarry(),p.id())!=null)throw new IllegalArgumentException("Duplicate active quarry");
+        }
+        if(p.occupation()==Occupation.ADVENTURER){
+            long ownedCount=(blade(p.id()).isEmpty()?0:1)+spareBlades.getOrDefault(p.id(),List.of()).size()+spareArmor.getOrDefault(p.id(),List.of()).size()+extraGear.getOrDefault(p.id(),List.of()).size();
+            var armor=ownedArmor.get(p.id());if(armor!=null)ownedCount+=armor.size();
+            if(ownedCount>gearAcquisitions(p))throw new IllegalArgumentException("Gear exceeds recorded acquisitions");
         }
         if(b.contains("sold",Tag.TAG_INT)){
             var service=AdventurerMarket.forRole(p.occupation());

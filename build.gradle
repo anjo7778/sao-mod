@@ -90,6 +90,9 @@ neoForge {
             systemProperty 'sao.partyReconProbe', 'true'
             systemProperty 'sao.partyCombatProbe', providers.gradleProperty('partyCombatProbe').getOrElse('false')
             systemProperty 'sao.partyRetreatProbe', providers.gradleProperty('partyRetreatProbe').getOrElse('false')
+            systemProperty 'sao.partyDungeonProbe', providers.gradleProperty('partyDungeonProbe').getOrElse('false')
+            systemProperty 'sao.partyDungeonPhase', (project.findProperty('partyDungeonPhase') ?: 'live').toString()
+            systemProperty 'sao.nativeNpcProbe', providers.gradleProperty('nativeNpcProbe').getOrElse('false')
         }
 
         swordComboProbe {
@@ -121,6 +124,27 @@ neoForge {
             client()
             gameDirectory = project.file('run-onboarding')
             systemProperty 'sao.onboardingPhase', providers.gradleProperty('onboardingPhase').getOrElse('off')
+        }
+
+        weaponMasteryProbe {
+            client()
+            gameDirectory = project.file('run-weapon-mastery')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.masteryPhase', providers.gradleProperty('masteryPhase').getOrElse('off')
+        }
+
+        uiGalleryProbe {
+            client()
+            gameDirectory = project.file('run-ui-gallery')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.uiGalleryProbe', 'true'
+        }
+
+        npcSkinProbe {
+            client()
+            gameDirectory = project.file('run-npc-skins')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.npcSkinPhase', (project.findProperty('npcSkinPhase') ?: 'write').toString()
         }
 
         expansionTravelProbe {
@@ -432,9 +456,9 @@ tasks.register('verifyRegionalSettlements', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyRegionalSettlements') }
 
-tasks.named('jar') { exclude('**/DeepMineProbe.class') }
+tasks.named('jar') { exclude('**/DeepMineProbe*.class') }
 
-tasks.named('jar') { exclude('**/SupplyProbe.class') }
+tasks.named('jar') { exclude('**/SupplyProbe*.class') }
 
 tasks.register('verifySwordActions', JavaExec) {
     group = 'verification'
@@ -444,7 +468,7 @@ tasks.register('verifySwordActions', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifySwordActions') }
 
-tasks.named('jar') { exclude('**/SwordComboProbe.class') }
+tasks.named('jar') { exclude('**/SwordComboProbe*.class') }
 
 tasks.register('verifyHumanoidMotion', JavaExec) {
     group = 'verification'
@@ -454,7 +478,7 @@ tasks.register('verifyHumanoidMotion', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyHumanoidMotion') }
 
-tasks.named('jar') { exclude('**/MotionClientProbe.class') }
+tasks.named('jar') { exclude('**/MotionClientProbe*.class') }
 
 tasks.register('verifyHudLayout', JavaExec) {
     group = 'verification'
@@ -559,6 +583,7 @@ tasks.named('check') { dependsOn tasks.named('verifyAvatarProfile') }
 
 // Privileged disposable onboarding client fixture never ships.
 tasks.named('jar') { exclude('**/OnboardingClientProbe*.class') }
+tasks.named('jar') { exclude('**/NpcSkinClientProbe*.class') }
 
 
 tasks.register('verifySkillWheelGesture', JavaExec) {
@@ -670,3 +695,31 @@ tasks.register('verifyPartyCommissions', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.PartyCommissionChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyPartyCommissions') }
+
+tasks.register('verifyNpcEquipment', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.NpcEquipmentChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyNpcEquipment') }
+
+tasks.register('verifyDungeonEncounter', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.DungeonEncounterChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyDungeonEncounter') }
+
+tasks.register('verifyWeaponMastery', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.WeaponMasteryTreeChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyWeaponMastery') }
+tasks.named('jar') { exclude('**/WeaponMasteryClientProbe*.class') }
+
+// Real UI acceptance fixtures never ship to players.
+tasks.named('jar') { exclude('**/UiGallery*.class') }

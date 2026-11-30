@@ -1,0 +1,108 @@
+name: NPC Skin Library Verification
+on:
+  push:
+    branches: ['stage2/npc-skin-library', 'stage2/autonomous-equipment']
+  pull_request:
+    branches: ['stage2/npc-skin-library', 'stage2/party-rewards']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: npc-skin-library-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.event_name != 'pull_request' || github.head_ref == 'stage2/autonomous-equipment'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+      - name: Verify bundled artwork and attribution
+        run: |
+          python3 -m pip install -r scripts/npc-skins-requirements.txt
+          python3 scripts/check_npc_skins.py
+          python3 -m unittest discover -s scripts -p 'test_npc_skins.py'
+      - name: Compile and run regression checks
+        run: bash gradlew --no-daemon build
+      - name: Verify packaged skins and credits
+        run: python3 scripts/check_npc_skins.py --jar build/libs/sao-$(sed -n 's/^mod_version=//p' gradle.properties).jar
+      - name: Run Minecraft server GameTests
+        run: bash gradlew runGameTestServer
+
+  dungeon-client:
+    if: github.event_name == 'pull_request' && github.head_ref == 'stage2/autonomous-equipment' || github.ref == 'refs/heads/stage2/autonomous-equipment'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+      - name: Prepare graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil
+      - name: Verify real dungeon combat, loot and graceful reopen
+        env:
+          SAO_GROUP_COMBAT_PROBE: '1'
+          SAO_GROUP_DUNGEON_PROBE: '1'
+          SAO_NATIVE_NPC_PROBE: '1'
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/party-recon-probe.sh
+      - name: Archive dungeon evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-dungeon-evidence-${{ github.run_number }}
+          path: |
+            build/party-recon-probe/
+            run-party-recon/party-recon-evidence/
+            run-party-recon/logs/
+            run-party-recon/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+  skin-client:
+    if: github.event_name == 'pull_request' && github.head_ref == 'stage2/autonomous-equipment' || github.ref == 'refs/heads/stage2/autonomous-equipment' || github.ref == 'refs/heads/stage2/npc-skin-library'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c
+      - name: Prepare graphics
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+      - name: Verify NPC skins and graceful reopen with Epic Fight
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/npc-skin-probe.sh
+      - name: Archive NPC skin evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-npc-skin-evidence-${{ github.run_number }}
+          path: |
+            build/npc-skin-probe/
+            run-npc-skins/npc-skin-probe/
+            run-npc-skins/logs/
+            run-npc-skins/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+

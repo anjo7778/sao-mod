@@ -2,6 +2,9 @@ package dev.anjo7778.sao.world;
 
 import dev.anjo7778.sao.simulation.CharacterProgress;
 import dev.anjo7778.sao.simulation.CharacterProgress.*;
+import dev.anjo7778.sao.simulation.WeaponMasteryTree;
+import dev.anjo7778.sao.simulation.WeaponMasteryTree.Allocation;
+import dev.anjo7778.sao.simulation.WeaponMasteryTree.Purchase;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.MinecraftServer;
@@ -14,6 +17,7 @@ public final class CharacterProgressData extends SavedData {
     public record Owner(Kind kind,UUID id){public Owner{Objects.requireNonNull(kind);Objects.requireNonNull(id);}}
     private static final Factory<CharacterProgressData> FACTORY=new Factory<>(CharacterProgressData::new,CharacterProgressData::load,null);
     private final Map<Owner,State> records=new LinkedHashMap<>();
+    private final Map<Owner,Allocation> swordTrees=new HashMap<>();
     private final Map<Owner,Set<Long>> discoveries=new HashMap<>();
     private record CraftWindow(long day,int operations){
         private CraftWindow{if(day<0||operations<1||operations>8)throw new IllegalArgumentException("Invalid craft window");}
@@ -60,6 +64,19 @@ public final class CharacterProgressData extends SavedData {
     }
     public static CharacterProgressData get(MinecraftServer server){return server.overworld().getDataStorage().computeIfAbsent(FACTORY,"sao_characters");}
     public State state(Owner owner){return records.getOrDefault(owner,CharacterProgress.EMPTY);}
+    public Allocation masteryAllocation(Owner owner){return swordTrees.getOrDefault(owner,WeaponMasteryTree.EMPTY);}
+    /** One atomic server-thread operation. The caller supplies an authenticated owner, never client XP or cost.
+     * The saved revision makes retrying a purchase harmless, including after reconnect or world reload. */
+    public Purchase purchaseMastery(Owner owner,String nodeId,long expectedRevision){
+        var before=masteryAllocation(owner);
+        if(owner.kind()!=Kind.PLAYER)return new Purchase(before,WeaponMasteryTree.Status.INVALID_STATE);
+        var result=WeaponMasteryTree.purchase(before,state(owner).mastery(Mastery.SWORD),expectedRevision,nodeId);
+        if(result.successful()){
+            swordTrees.put(owner,result.allocation());
+            setDirty();
+        }
+        return result;
+    }
     public boolean award(Owner owner,Source source,long sequence,long xp,Mastery mastery,long masteryXp){
         var before=state(owner);var after=CharacterProgress.award(before,source,sequence,xp,mastery,masteryXp);
         if(after==before)return false;
@@ -81,11 +98,31 @@ public final class CharacterProgressData extends SavedData {
         }
         return map;
     }
+    private static CompoundTag writeAllocation(Allocation allocation){
+        var saved=new CompoundTag();saved.putLong("revision",allocation.revision());saved.putLong("spent",allocation.spent());
+        var ranks=new CompoundTag();allocation.ranks().forEach(ranks::putInt);saved.put("ranks",ranks);return saved;
+    }
+    private static Allocation readAllocation(CompoundTag saved,long swordMastery){
+        if(!saved.contains("revision",Tag.TAG_LONG)||!saved.contains("spent",Tag.TAG_LONG)||!saved.contains("ranks",Tag.TAG_COMPOUND))
+            throw new IllegalArgumentException("Invalid mastery allocation record");
+        var values=saved.getCompound("ranks");
+        if(values.size()>WeaponMasteryTree.MAX_SAVED_NODES)throw new IllegalArgumentException("Oversized mastery allocation");
+        var ranks=new TreeMap<String,Integer>();
+        for(String id:values.getAllKeys()){
+            if(!values.contains(id,Tag.TAG_INT))throw new IllegalArgumentException("Invalid mastery rank type");
+            ranks.put(id,values.getInt(id));
+        }
+        var allocation=new Allocation(saved.getLong("revision"),saved.getLong("spent"),ranks);
+        if(!WeaponMasteryTree.valid(allocation,swordMastery))throw new IllegalArgumentException("Invalid mastery allocation budget");
+        return allocation;
+    }
     @Override public CompoundTag save(CompoundTag root,HolderLookup.Provider registries){
-        root.putInt("schema",3);ListTag list=new ListTag();
+        root.putInt("schema",4);ListTag list=new ListTag();
         records.forEach((owner,state)->{
             var n=new CompoundTag();n.putString("kind",owner.kind().name());n.putUUID("id",owner.id());n.putLong("xp",state.xp());
             n.put("attributes",writeMap(state.attributes()));n.put("mastery",writeMap(state.masteryXp()));n.put("watermarks",writeMap(state.watermarks()));
+            var tree=swordTrees.get(owner);
+            if(tree!=null)n.put("swordTree",writeAllocation(tree));
             var known=discoveries.get(owner);
             if(known!=null)n.putLongArray("discoveries",known.stream().mapToLong(Long::longValue).sorted().toArray());
             var craft=craftWindows.get(owner);
@@ -102,13 +139,17 @@ public final class CharacterProgressData extends SavedData {
     }
     public static CharacterProgressData load(CompoundTag root,HolderLookup.Provider registries){
         int schema=root.getInt("schema");
-        if((schema!=1&&schema!=2&&schema!=3)||!root.contains("characters",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown character progression schema");
+        if((schema<1||schema>4)||!root.contains("characters",Tag.TAG_LIST))throw new IllegalArgumentException("Unknown character progression schema");
         var data=new CharacterProgressData();var list=root.getList("characters",Tag.TAG_COMPOUND);
         for(int i=0;i<list.size();i++){
             var n=list.getCompound(i);var key=new Owner(Kind.valueOf(n.getString("kind")),n.getUUID("id"));
             var state=new State(n.getLong("xp"),readMap(n.getCompound("attributes"),Attribute.class),
                 readMap(n.getCompound("mastery"),Mastery.class),readMap(n.getCompound("watermarks"),Source.class));
             if(data.records.put(key,state)!=null)throw new IllegalArgumentException("Duplicate character");
+            if(schema>=4&&n.contains("swordTree")){
+                if(!n.contains("swordTree",Tag.TAG_COMPOUND))throw new IllegalArgumentException("Invalid mastery allocation type");
+                data.swordTrees.put(key,readAllocation(n.getCompound("swordTree"),state.mastery(Mastery.SWORD)));
+            }
             if(schema>=2){
                 if(n.contains("discoveries",Tag.TAG_LONG_ARRAY)){
                     var known=new HashSet<Long>();

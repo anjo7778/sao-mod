@@ -10,8 +10,6 @@ import dev.anjo7778.sao.simulation.CityPlan;
 import dev.anjo7778.sao.simulation.SteelWeaponSpec;
 import dev.anjo7778.sao.world.WeaponItems;
 import dev.anjo7778.sao.simulation.CharacterProgress;
-import dev.anjo7778.sao.simulation.SwordActions;
-import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.world.*;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
@@ -45,16 +43,14 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /** Opt-in fresh-world integration probe. No test classes in the release JAR.
- * This verifies a real Epic Fight attack, not an animation plus an independent hit. */
+ * Covers native weapon attacks, appearance, camera, menu and physical defense.
+ * Retired custom techniques/radial casts are deliberately absent from this suite. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class EpicFightClientProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.epicFightProbe");
-    // The real G502 control is owner-accepted in game. The virtual X11
-    // pointer delivery check is separately opt-in, not a fabricated pass.
-    private static final boolean PHYSICAL_WHEEL="1".equals(System.getenv("SAO_PHYSICAL_WHEEL_PROBE"));
     private static int stage,ticks;
-    private static int motionSkill=-1,motionTick=-100;
+    private static int motionStage=-1,motionTick=-100;
     private static final java.util.concurrent.atomic.AtomicReference<Throwable> captureFailure=new java.util.concurrent.atomic.AtomicReference<>();
     private static final java.util.concurrent.ThreadPoolExecutor captureWriter=new java.util.concurrent.ThreadPoolExecutor(
         1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(224),
@@ -77,67 +73,26 @@ public final class EpicFightClientProbe {
     private static int durability;
     private static boolean actionRendered;
     private static SwordCombatData.Entry beforeClock;
-    private static final Skill[] PORTED=Skill.values();
-    private static int skillIndex,weaponIndex;
+    private static int weaponIndex;
     private static long weaponMasteryBefore;
     private static boolean weaponActionRendered;
     private static final SteelWeaponSpec[] WEAPONS=SteelWeaponSpec.values();
-    private static UUID bystander;
-    private static boolean skillVisual,skillPaid,skillConfirmed,leapBlockedChecked,extendedSelected;
-    private static Vec3 leapOrigin;
-    private static int skillUsesBefore,interruptUsesBefore;
-    private static dev.anjo7778.sao.simulation.CharacterProgress.State realBeforeTest;
-    private static dev.anjo7778.sao.simulation.SwordSkillProgress.State skillBeforeTest;
-    private static SwordCombatData.Entry clockBeforeTest;
-    private static UUID testDummy;
-    private static boolean testVisual;
-    private static float skillLoss,interruptHealth;
-    private static int interruptWear;
     private static volatile int defenseTrial,defenseResult;
     private static int defenseHeldAt=-1;
-    private static boolean defenseCaptured,connectVisual,wheelNeutral,wheelSelected,wheelHitVisual;
-    private static long wheelFramesBefore;
-    private static int wheelHotbar;
-    private static int slantUsesBefore;
-    private static dev.anjo7778.sao.simulation.SkillFavorites beforeConnectFavorites;
-    private static final java.util.Set<Integer> renderedStrikes=new java.util.HashSet<>();
-    private static final java.util.Set<String> sampledSwordPoses=new java.util.HashSet<>();
-    private static final java.util.Set<String> sampledStances=new java.util.HashSet<>();
+    private static boolean defenseCaptured;
     private EpicFightClientProbe(){}
 
-    /** Capture once per newly rendered frame, at most once per game
-     * tick. Short moves need enough samples even with software rendering. */
+    /** Real native attack frames and defense frames, sampled at most once per tick. */
     @SubscribeEvent public static void renderedFrame(net.neoforged.neoforge.client.event.RenderFrameEvent.Post event){
-        if(!ENABLED)return;
-        var c=Minecraft.getInstance();
-        if((stage==43||stage==46)&&defenseResult>0&&!defenseCaptured&&c.player!=null
-            &&c.screen==null&&(Access.guardHeld(c)||Access.action(c))){
+        if(!ENABLED)return;var c=Minecraft.getInstance();
+        if(c.player==null||c.level==null||c.screen!=null)return;
+        if((stage==43||stage==46)&&defenseResult>0&&!defenseCaptured&&(Access.guardHeld(c)||Access.action(c))){
             capture(c,stage==43?"defense-timed-parry":"defense-held-block");defenseCaptured=true;
         }
-        if(stage==51&&!connectVisual&&c.player!=null&&c.screen==null&&Access.skillAction(c,Skill.SLANT,0)){
-            capture(c,"skill-connect-slant");connectVisual=true;
+        if((stage==6||stage==21)&&ticks>0&&ticks<=40&&(motionStage!=stage||motionTick!=ticks)){
+            motionStage=stage;motionTick=ticks;
+            sequence(c,stage==6?"native-sword":"native-"+WEAPONS[weaponIndex].id(),ticks);
         }
-        if(stage==55&&!wheelNeutral&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==-1
-            &&SkillWheelControls.renderedFrames()>wheelFramesBefore&&SkillWheelControls.renderedSlot()==-1){
-            capture(c,"radial-neutral");wheelNeutral=true;
-        }
-        if(stage==58&&!wheelSelected&&SkillWheelControls.visible()&&SkillWheelControls.selectedSlot()==0
-            &&SkillWheelControls.renderedFrames()>wheelFramesBefore&&SkillWheelControls.renderedSlot()==0){
-            capture(c,"radial-horizontal-selected");wheelSelected=true;
-        }
-        if(stage==59&&!wheelHitVisual&&c.player!=null&&Access.skillAction(c,Skill.HORIZONTAL,0)){
-            capture(c,"radial-horizontal-attack");wheelHitVisual=true;
-        }
-        if(stage!=9||ticks<=0||skillIndex<0||skillIndex>=PORTED.length)return;
-        if(c.player==null||c.level==null||c.screen!=null)return;
-        if(motionSkill!=skillIndex){motionSkill=skillIndex;motionTick=-100;}
-        if(ticks-motionTick<1)return;
-        motionTick=ticks;
-        checkCapture();
-        Skill skill=PORTED[skillIndex];
-        String name="skill-"+skill.name().toLowerCase(java.util.Locale.ROOT);
-        sequence(c,name,ticks);
-        Access.phaseSample(c,skill,name,ticks,event.getPartialTick().getGameTimeDeltaPartialTick(false));
     }
 
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
@@ -160,9 +115,9 @@ public final class EpicFightClientProbe {
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
         if(c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
-        if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&stage!=34&&stage!=35&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
+        if(c.screen!=null&&stage!=12&&stage!=13&&stage!=29&&!(stage==2&&c.screen instanceof HdAvatarScreen))return;
         ticks++;
-        require(ticks<((stage==7||stage==15||stage==19||stage==27||stage==52)?600:240),"Epic Fight integration timed out at stage "+stage);
+        require(ticks<((stage==19||stage==27||stage==52)?600:240),"Epic Fight integration timed out at stage "+stage);
         switch(stage){
             case 1->{
                 var profile=ProfileNetwork.clientSnapshot();
@@ -217,7 +172,8 @@ public final class EpicFightClientProbe {
                 }
                 require(!HumanoidMotionRenderer.enabled(c.player),"Native player motion must be disabled");
                 var snap=CombatNetwork.snapshot();
-                require(snap!=null&&snap.available()&&snap.pose()==0&&snap.combo()==0,"Skill snapshot has no native player animation/attack state");
+                require(snap!=null&&snap.available()&&!snap.skillUnlocked()&&snap.pose()==0&&snap.combo()==0
+                    &&snap.wheel().learnedMask()==0&&snap.wheel().readyMask()==0,"Retired techniques stay unavailable without native attack state");
                 require(Access.sword(c),"Steel sword resolved as actual Epic Fight sword capability");
                 require(HdAvatarSkins.allowed(c),"HD local avatar eligible");
                 try{
@@ -327,7 +283,8 @@ public final class EpicFightClientProbe {
                     targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
                     var key=new SwordCombatData.Key(false,p.getUUID());
                     beforeClock=SwordCombatData.get(p.serverLevel().getServer()).entry(key);
-                    SwordCombat.intent(p,4,0);
+                    for(int retired:new int[]{2,3,4,5,6,CombatNetwork.DIRECT_SKILL})SwordCombat.intent(p,retired,0);
+                    LOG.info("SAO_EF_RETIRED_SKILL_INTENTS_OK");
                     require(java.util.Objects.equals(beforeClock,SwordCombatData.get(p.serverLevel().getServer()).entry(key)),"Legacy packet must not spend native stamina or arm an attack");
                     require(mob.getHealth()==targetHealth,"No legacy hit");
                     Access.attack(p,mob);
@@ -349,176 +306,7 @@ public final class EpicFightClientProbe {
                     LOG.info("SAO_EF_ATTACK_OK loss={} wear={}",targetHealth-mob.getHealth(),p.getMainHandItem().getDamageValue()-durability);
                     mob.discard();
                 });
-                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=32;ticks=0;
-            }
-            case 32->{
-                if(ticks==1){
-                    Access.warmSwordClips();
-                    if(c.getWindow().getWidth()>854||c.getWindow().getHeight()>480)
-                        GLFW.glfwSetWindowSize(c.getWindow().getWindow(),854,480);
-                }
-                if(ticks<40)return;
-                // Actual rejected keyboard input must appear in the local action trace.
-                press(c,GLFW.GLFW_KEY_X);stage=33;ticks=0;
-            }
-            case 33->{
-                if(ticks<24)return;
-                stage=7;ticks=0;
-            }
-            case 7->{
-                if(ticks<12||!captureDrained())return;
-                skillVisual=false;skillPaid=false;skillConfirmed=false;leapBlockedChecked=false;extendedSelected=false;renderedStrikes.clear();sampledSwordPoses.clear();sampledStances.clear();
-                action(c,p->prepareSkill(p,PORTED[skillIndex]));
-                stage=8;ticks=0;
-            }
-            case 8->{
-                if(PORTED[skillIndex].move.extended()&&!extendedSelected&&ticks>=4){
-                    extendedSelected=true;
-                    Skill chosen=PORTED[skillIndex];
-                    action(c,p->SwordCombat.intent(p,5,chosen.ordinal()));
-                    return;
-                }
-                var snap=CombatNetwork.snapshot();
-                if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
-                    ||snap.selectedSkill()!=PORTED[skillIndex].ordinal()||snap.skillCooldown()!=0)return;
-                if(PORTED[skillIndex]==Skill.SONIC_LEAP&&!leapBlockedChecked){
-                    leapBlockedChecked=true;
-                    action(c,p->{
-                        var level=p.serverLevel();var mob=(Husk)level.getEntity(target);
-                        require(mob!=null&&SwordCombat.prepareSkillLeap(p,mob)!=null,"Clear advancing approach");
-                        var block=BlockPos.containing(p.position().add(0,0,.8));
-                        var old=level.getBlockState(block);require(old.isAir(),"Disposable obstruction cell");
-                        var before=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-                        var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-                        float stamina=patch.getStamina();
-                        level.setBlockAndUpdate(block,Blocks.STONE.defaultBlockState());
-                        try{
-                            require(SwordCombat.prepareSkillLeap(p,mob)==null,"Blocked corridor rejects advancing skill");
-                            SwordCombat.intent(p,4,0);
-                            require(java.util.Objects.equals(before,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID())))
-                                &&patch.getStamina()==stamina,"Blocked approach spends no cooldown or stamina");
-                        }finally{level.setBlockAndUpdate(block,old);}
-                        LOG.info("SAO_EF_LEAP_BLOCKED_OK");
-                    });
-                    ticks=0;return;
-                }
-                if(PORTED[skillIndex]==Skill.HORIZONTAL){
-                    // Real keyboard callback path, with F10 held during number press.
-                    // The existing stage 9 assertions still require a paid clip and actual damage.
-                    long window=c.getWindow().getWindow();int hotbar=c.player.getInventory().selected;
-                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_PRESS,0);
-                    require(SkillWheelControls.held(),"F10 sniper modifier owns input");
-                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_PRESS,0);
-                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_REPEAT,0);
-                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_1,0,GLFW.GLFW_RELEASE,0);
-                    c.keyboardHandler.keyPress(window,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_RELEASE,0);
-                    require(!SkillWheelControls.held()&&c.player.getInventory().selected==hotbar,"Chord releases ownership without switching hotbar");
-                    LOG.info("SAO_EF_F10_CHORD_OK");
-                }else press(c,GLFW.GLFW_KEY_X);
-                stage=9;ticks=0;
-            }
-            case 9->{
-                Skill skill=PORTED[skillIndex];var snap=CombatNetwork.snapshot();
-                // Motion evidence is captured after the actual render above.
-                if(snap!=null&&snap.selectedSkill()==skill.ordinal()&&snap.skillCooldown()>0){
-                    if(snap.stamina()<=100-skill.move.cost+2)skillPaid=true;
-                    if(snap.landedHits()==skill.move.hits)skillConfirmed=true;
-                }
-                for(int i=0;i<skill.move.hits;i++){
-                    if(Access.skillAction(c,skill,i)){
-                        sampledSwordPoses.add(Access.swordPose(c));
-                        sampledStances.add(Access.stancePose(c));
-                        if(renderedStrikes.add(i)){
-                            skillVisual=true;
-                            capture(c,"skill-"+skill.name().toLowerCase(java.util.Locale.ROOT)+"-strike-"+(i+1));
-                        }
-                    }
-                }
-                if(ticks<(skill.move.hits>4?200:skill.move.hits>1?100:45))return;
-                if(dev.anjo7778.sao.simulation.SaoSwordPath.get(skill,0)!=null){
-                    for(int strike=0;strike<skill.move.hits;strike++)
-                        require(dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get().authored(),"Actual loaded blade trajectory "+skill+" strike "+strike);
-                    LOG.info("SAO_EF_CHOREOGRAPHY_{}_OK",skill.name());
-                    require(sampledStances.size()>=3,"Live animated stance and free arm: "+skill);
-                    LOG.info("SAO_EF_STANCE_{}_OK poses={}",skill.name(),sampledStances.size());
-                }
-                require(skillVisual&&skillPaid&&skillConfirmed&&renderedStrikes.size()==skill.move.hits&&sampledSwordPoses.size()>=3,
-                    "Every synchronized paid clip, moving sword arm, stamina and confirmed hit: "+skill+" clips="+renderedStrikes+" poses="+sampledSwordPoses.size()+" confirmed="+skillConfirmed);
-                action(c,p->{
-                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
-                    require(mob!=null&&other!=null&&mob.getHealth()<targetHealth,"Real Epic Fight skill damage: "+skill);
-                    require(other.getHealth()==100,"No collateral damage to bystander");
-                    if(skill==Skill.SONIC_LEAP){
-                        Vec3 moved=p.position().subtract(leapOrigin);
-                        require(dev.anjo7778.sao.simulation.SonicLeapRules.validDisplacement(moved.x,moved.y,moved.z,0,1,true),
-                            "Real forward ground displacement during Sonic Leap: "+moved);
-                    }
-                    require(p.getMainHandItem().getDamageValue()==durability+skill.move.hits,"Exactly one real weapon wear per confirmed strike");
-                    require(skillUses(p,skill)==skillUsesBefore+1,"One proficiency completion per paid full skill, not per hit");
-                    var skills=SwordSkillData.get(level.getServer());
-                    var restored=SwordSkillData.load(skills.save(new net.minecraft.nbt.CompoundTag(),level.registryAccess()),level.registryAccess());
-                    require(restored.state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).uses(skill)==skillUsesBefore+1,"Technique proficiency survives serialization");
-                    var key=new SwordCombatData.Key(false,p.getUUID());
-                    var paid=SwordCombatData.get(level.getServer()).entry(key);
-                    require(paid!=null&&paid.selected()==skill&&paid.clock().cooldowns().get(skill.ordinal())>0,"Paid cooldown and selected skill persisted");
-                    require(!SwordCombat.authorizedPlayerHit(p),"Native attack resolver remains disabled");
-                    skillLoss=targetHealth-mob.getHealth();
-                    float after=mob.getHealth();
-                    SwordCombat.intent(p,4,0);
-                    require(mob.getHealth()==after&&java.util.Objects.equals(paid,SwordCombatData.get(level.getServer()).entry(key)),"Cooldown rejection cannot spend or damage");
-                    LOG.info("SAO_EF_SKILL_{}_OK loss={} wear={}",skill.name(),skillLoss,p.getMainHandItem().getDamageValue()-durability);
-                });
-                stage=10;ticks=0;
-            }
-            case 10->{
-                if(ticks<12)return;
-                Skill completed=PORTED[skillIndex];
-                action(c,p->{
-                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
-                    require(mob!=null&&other!=null&&Math.abs(mob.getHealth()-(targetHealth-skillLoss))<.0001,"No delayed replay during cooldown");
-                    require(skillUses(p,completed)==skillUsesBefore+1,"No proficiency replay during cooldown");
-                    mob.discard();other.discard();
-                });
-                skillIndex++;
-                stage=skillIndex<PORTED.length?7:15;ticks=0;
-            }
-            case 15->{
-                if(ticks<12||!captureDrained())return;
-                action(c,p->{prepareSkill(p,Skill.HORIZONTAL_SQUARE);interruptUsesBefore=skillUses(p,Skill.HORIZONTAL_SQUARE);});
-                stage=16;ticks=0;
-            }
-            case 16->{
-                var snap=CombatNetwork.snapshot();
-                if(ticks<8||snap==null||!snap.available()||!snap.skillUnlocked()
-                    ||snap.selectedSkill()!=Skill.HORIZONTAL_SQUARE.ordinal()||snap.skillCooldown()!=0)return;
-                press(c,GLFW.GLFW_KEY_X);
-                stage=17;ticks=0;
-            }
-            case 17->{
-                var snap=CombatNetwork.snapshot();
-                if(snap==null||snap.landedHits()!=1)return;
-                action(c,p->{
-                    var mob=(Husk)p.serverLevel().getEntity(target);require(mob!=null&&mob.getHealth()<targetHealth,"First real strike confirmed");
-                    interruptHealth=mob.getHealth();interruptWear=p.getMainHandItem().getDamageValue();
-                    require(interruptWear==durability+1,"Interrupted fixture began with one genuine hit");
-                    mob.moveTo(p.getX(),p.getY(),p.getZ()+8,180,0);
-                });
-                stage=18;ticks=0;
-            }
-            case 18->{
-                if(ticks<100)return;
-                action(c,p->{
-                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
-                    require(mob!=null&&mob.getHealth()==interruptHealth&&p.getMainHandItem().getDamageValue()==interruptWear,
-                        "Out-of-reach target stops remaining animated strikes");
-                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-                    require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL_SQUARE.ordinal())>0,"Interruption does not refund cooldown");
-                    require(other!=null&&other.getHealth()==100,"No substitute target on interruption");
-                    require(skillUses(p,Skill.HORIZONTAL_SQUARE)==interruptUsesBefore,"Incomplete sequence cannot earn proficiency");
-                    LOG.info("SAO_EF_SKILL_PROGRESSION_OK");
-                    mob.discard();other.discard();LOG.info("SAO_EF_CHAIN_INTERRUPT_OK");
-                });
-                stage=19;ticks=0;
+                c.options.setCameraType(CameraType.THIRD_PERSON_BACK);stage=19;ticks=0;
             }
             case 19->{
                 if(ticks<12||!captureDrained())return;
@@ -613,117 +401,8 @@ public final class EpicFightClientProbe {
                 require(!Access.mode(c),"Bridge must not force battle mode every tick");
                 LOG.info("SAO_EF_MODE_TOGGLE_OK");
                 action(c,p->{
-                    var server=p.serverLevel().getServer();
-                    var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
-                    require(!DeveloperSwordTest.enable(p),"Normal survival cannot enable test mode");
-                    realBeforeTest=CharacterProgressData.get(server).state(owner);
-                    skillBeforeTest=SwordSkillData.get(server).state(owner);
-                    clockBeforeTest=SwordCombatData.get(server).entry(new SwordCombatData.Key(false,p.getUUID()));
-                    p.setGameMode(GameType.CREATIVE);
-                    require(!DeveloperSwordTest.enabled(p),"Creative is not implicitly developer mode");
-                    command(p,"sao test on");
-                    require(DeveloperSwordTest.enabled(p),"Explicit local Creative command activates test mode");
-                    command(p,"sao test mastery 100");
-                    command(p,"sao test rank horizontal 5");
-                    command(p,"sao test cooldown false");
-                    command(p,"sao test stamina false");
-                    require(DeveloperSwordTest.session(p).rank(Skill.HORIZONTAL)==5,"Temporary technique rank");
                     var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-                    require(patch.isEpicFightMode(),"Test mode itself enables battle mode");
-                    patch.setStamina(patch.getMaxStamina());
-                    require(p.teleportTo(p.serverLevel(),p.getX(),p.getY(),p.getZ(),Set.of(),0,0),"Face the training lane");
-                });
-                stage=23;ticks=0;
-            }
-            case 23->{
-                if(ticks<24||!c.player.isCreative()||!Access.mode(c))return;
-                action(c,p->{
-                    command(p,"sao test dummy");
-                    var dummy=DeveloperSwordTest.target(p);
-                    require(dummy!=null&&DeveloperSwordTest.owns(p,dummy),"Real local training dummy from chat command");
-                    testDummy=dummy.getUUID();
-                    var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-                    patch.setAttackTarget(null);
-                });
-                ProfileNetwork.request();stage=24;ticks=0;
-            }
-            case 24->{
-                var profile=ProfileNetwork.clientSnapshot();var snap=CombatNetwork.snapshot();
-                if(ticks<8||profile==null||!profile.swordTest()||snap==null||!snap.available()||!snap.skillUnlocked())return;
-                require(profile.effectiveSwordMastery()==100&&profile.effectiveSwordRank(Skill.HORIZONTAL)==5,"Server-synced temporary mastery and rank");
-                require(profile.mastery(CharacterProgress.Mastery.SWORD)!=100,"Real mastery remains separate");
-                // Reproduce a saved non-X binding surviving Studio upgrades.
-                var mapping=java.util.Arrays.stream(c.options.keyMappings).filter(k->k.getName().equals("key.sao.sword_skill")).findFirst().orElseThrow();
-                mapping.setKeyModifierAndCode(net.neoforged.neoforge.client.settings.KeyModifier.NONE,InputConstants.Type.KEYSYM.getOrCreate(GLFW.GLFW_KEY_U));
-                KeyMapping.resetMapping();c.options.save();c.options.load();
-                require(mapping.matches(GLFW.GLFW_KEY_U,0),"Saved non-X binding survives options reload");
-                c.setScreen(new AincradMenu());stage=34;ticks=0;
-            }
-            case 34->{
-                if(ticks<24)return;
-                require(c.screen instanceof AincradMenu,"Menu remains open during diagnostic key test");
-                physicalX(c);stage=35;ticks=0;
-            }
-            case 35->{
-                if(ticks<24)return;
-                require(c.screen instanceof AincradMenu&&!Access.skillAction(c,Skill.HORIZONTAL,0),"X while menu open cannot cast");
-                action(c,p->require(DeveloperSwordTest.session(p).hits()==0,"No hit while menu open"));
-                c.setScreen(null);stage=36;ticks=0;
-            }
-            case 36->{
-                if(ticks<12)return;
-                testVisual=false;physicalX(c);stage=25;ticks=0;
-            }
-            case 25->{
-                if(ticks%2==0&&ticks<=40)sequence(c,"developer-dummy-hit",ticks);
-                if(Access.skillAction(c,Skill.HORIZONTAL,0)&&!testVisual){testVisual=true;capture(c,"developer-creative-hit");}
-                if(ticks<50)return;
-                require(testVisual,"Actual OS X-key skill animation despite saved non-X binding");
-                LOG.info("SAO_EF_PHYSICAL_X_OK");
-                action(c,p->{
-                    var s=DeveloperSwordTest.session(p);
-                    require(s!=null&&s.hits()==1&&s.damage()>0&&s.lastSkill()==Skill.HORIZONTAL,"Actual test dummy damage and hit report");
-                    var dummy=(Husk)p.serverLevel().getEntity(testDummy);
-                    require(dummy!=null&&dummy.getHealth()<dummy.getMaxHealth()
-                        &&Math.abs(dummy.getMaxHealth()-dummy.getHealth()-s.damage())<.02f,"Training dummy retains actual reported health loss");
-                    requireRealUnchanged(p);
-                    command(p,"sao test reset");
-                    require(dummy.getHealth()==dummy.getMaxHealth(),"Explicit dummy reset restores health");
-                    command(p,"sao test clear");
-                    require(p.serverLevel().getEntity(testDummy)==null||p.serverLevel().getEntity(testDummy).isRemoved(),"Dummy cleanup");
-                });
-                c.options.setCameraType(CameraType.THIRD_PERSON_FRONT);
-                stage=30;ticks=0;
-            }
-            case 30->{
-                if(ticks<8)return;
-                testVisual=false;physicalX(c);stage=31;ticks=0;
-            }
-            case 31->{
-                if(ticks%2==0)sequence(c,"developer-no-target-x",ticks);
-                if(Access.skillAction(c,Skill.HORIZONTAL,0))testVisual=true;
-                if(ticks<40)return;
-                require(testVisual,"Real X-key animation even with no training dummy");
-                action(c,p->{
-                    requireRealUnchanged(p);
-                    require(DeveloperSwordTest.target(p)==null&&DeveloperSwordTest.session(p).hits()==1,"Visual preview did not hit or create a dummy");
-                    command(p,"sao test cast horizontal_square");
-                });
-                LOG.info("SAO_EF_CREATIVE_NO_TARGET_OK");
-                renderedStrikes.clear();stage=26;ticks=0;
-            }
-            case 26->{
-                if(ticks%2==0&&ticks<=100)sequence(c,"developer-square-preview",ticks);
-                for(int i=0;i<Skill.HORIZONTAL_SQUARE.move.hits;i++)if(Access.skillAction(c,Skill.HORIZONTAL_SQUARE,i))renderedStrikes.add(i);
-                if(ticks<120)return;
-                require(renderedStrikes.size()==4,"Direct cast command previews all four clips without a target");
-                action(c,p->{
-                    requireRealUnchanged(p);
-                    command(p,"sao test off");
-                    require(!DeveloperSwordTest.enabled(p),"Explicit disable");
-                    requireRealUnchanged(p);
-                    p.setGameMode(GameType.SURVIVAL);
-                    LOG.info("SAO_EF_DEVELOPER_TEST_OK actual creative hit, isolated state, all preview clips");
+                    require(patch!=null,"Native player patch retained");patch.toEpicFightMode(true);
                 });
                 stage=27;ticks=0;
             }
@@ -767,112 +446,7 @@ public final class EpicFightClientProbe {
                     require(p.getHealth()<before,"Released guard no longer prevents real health loss");
                     LOG.info("SAO_EF_GUARD_RELEASE_OK");
                     mob.discard();
-                });stage=48;ticks=0;
-            }
-            case 48->{
-                if(ticks<45||Access.action(c)||!captureDrained())return;
-                beforeConnectFavorites=SkillFavoritesStore.current();
-                try{SkillFavoritesStore.save(c,dev.anjo7778.sao.simulation.SkillFavorites.DEFAULT.with(1,Skill.SLANT));}
-                catch(java.io.IOException ex){throw new IllegalStateException("Test favorites setup",ex);}
-                action(c,p->{prepareSkill(p,Skill.HORIZONTAL);slantUsesBefore=skillUses(p,Skill.SLANT);});
-                stage=49;ticks=0;
-            }
-            case 49->{
-                var snap=CombatNetwork.snapshot();
-                if(ticks<12||snap==null||!snap.available()||!snap.skillUnlocked()||snap.skillCooldown()!=0
-                    ||snap.selectedSkill()!=Skill.HORIZONTAL.ordinal())return;
-                chord(c,1);stage=50;ticks=0;
-            }
-            case 50->{
-                var snap=CombatNetwork.snapshot();
-                if(snap==null||snap.selectedSkill()!=Skill.HORIZONTAL.ordinal()||snap.skillCooldown()<=0)return;
-                int elapsed=Skill.HORIZONTAL.cooldown-snap.skillCooldown();
-                // The next skill must be requested before global recovery
-                // expires, after the first real hit has already landed.
-                if(elapsed<19||snap.phase()!=SwordActions.Phase.RECOVERY.ordinal())return;
-                require(elapsed<=27,"Follow-up must arrive during late recovery, not as an ordinary idle cast");
-                require(snap.wheel().connects(Skill.SLANT),"Authoritative late-recovery Slant highlight");
-                connectVisual=false;chord(c,2);stage=51;ticks=0;
-            }
-            case 51->{
-                if(ticks<55)return;
-                require(connectVisual,"Queued Slant real animation reached the client");
-                action(c,p->{
-                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
-                    require(mob!=null&&mob.getHealth()<targetHealth&&other!=null&&other.getHealth()==100,"Actual chain target only");
-                    require(p.getMainHandItem().getDamageValue()==durability+2,"Exactly two real weapon wear transactions");
-                    require(skillUses(p,Skill.HORIZONTAL)==skillUsesBefore+1&&skillUses(p,Skill.SLANT)==slantUsesBefore+1,
-                        "One confirmed proficiency use for each connected skill");
-                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-                    require(paid!=null&&paid.selected()==Skill.SLANT&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0
-                        &&paid.clock().cooldowns().get(Skill.SLANT.ordinal())>0,"Both paid cooldowns retained");
-                    mob.discard();other.discard();LOG.info("SAO_EF_SKILL_CONNECT_OK");
-                });
-                stage=53;ticks=0;
-            }
-            case 53->{
-                if(ticks<45||Access.action(c)||!captureDrained())return;
-                var favorite=dev.anjo7778.sao.simulation.SkillFavorites.DEFAULT;
-                for(int i=0;i<8;i++)favorite=favorite.with(i,PORTED[i]);
-                try{SkillFavoritesStore.save(c,favorite);}
-                catch(java.io.IOException ex){throw new IllegalStateException("Disposable radial loadout",ex);}
-                action(c,p->prepareSkill(p,Skill.HORIZONTAL));stage=54;ticks=0;
-            }
-            case 54->{
-                var s=CombatNetwork.snapshot();
-                if(ticks<12||s==null||!s.available()||!s.wheel().ready(Skill.HORIZONTAL))return;
-                require(s.wheel().cooldown(Skill.HORIZONTAL)==0,"All-slot cooldown ready");
-                wheelFramesBefore=SkillWheelControls.renderedFrames();wheelNeutral=false;
-                wheelHotbar=c.player.getInventory().selected;wheelInput(c,"keydown","F10");stage=55;ticks=0;
-            }
-            case 55->{
-                if(!wheelNeutral)return;
-                wheelInput(c,"keyup","F10");stage=56;ticks=0;
-            }
-            case 56->{
-                if(ticks<15||SkillWheelControls.held())return;
-                var s=CombatNetwork.snapshot();
-                require(c.player.getInventory().selected==wheelHotbar&&s!=null&&s.wheel().cooldown(Skill.HORIZONTAL)==0,
-                    "Neutral wheel release must not cast or change hotbar");
-                wheelInput(c,"keydown","F10");stage=57;ticks=0;
-            }
-            case 57->{
-                if(!SkillWheelControls.visible()||SkillWheelControls.selectedSlot()!=-1)return;
-                wheelFramesBefore=SkillWheelControls.renderedFrames();wheelSelected=false;wheelHitVisual=false;
-                if(PHYSICAL_WHEEL){
-                    wheelInput(c,"mousemove_relative","--","0","-80");
-                }else{
-                    // Exercise the identical production mouse-motion adapter
-                    // without depending on the virtual display generating
-                    // raw mouse deltas. F10 keydown/up, rendering, release,
-                    // packet, collider, costs and hit stay real.
-                    require(SkillWheelControls.motion(0,-80),"Active wheel consumes input adapter delta");
-                    require(SkillWheelControls.selectedSlot()==0,"Top sector selected by input adapter");
-                    LOG.info("SAO_EF_RADIAL_INPUT_ADAPTER_OK");
-                }
-                stage=58;ticks=0;
-            }
-            case 58->{
-                if(!wheelSelected)return;
-                wheelInput(c,"keyup","F10");stage=59;ticks=0;
-            }
-            case 59->{
-                if(ticks<45)return;
-                require(!SkillWheelControls.held()&&wheelHitVisual&&c.player.getInventory().selected==wheelHotbar,"Real radial release restores input and animates chosen skill");
-                action(c,p->{
-                    var level=p.serverLevel();var mob=(Husk)level.getEntity(target);var other=(Husk)level.getEntity(bystander);
-                    require(mob!=null&&mob.getHealth()<targetHealth&&other!=null&&other.getHealth()==100,"Real radial cast damages only target");
-                    require(p.getMainHandItem().getDamageValue()==durability+1&&skillUses(p,Skill.HORIZONTAL)==skillUsesBefore+1,
-                        "Exactly one real paid radial cast and proficiency");
-                    var paid=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-                    require(paid!=null&&paid.clock().cooldowns().get(Skill.HORIZONTAL.ordinal())>0,"Radial cast keeps actual cooldown");
-                    mob.discard();other.discard();
-                    LOG.info("SAO_EF_RADIAL_GAMEPLAY_OK");
-                    LOG.info(PHYSICAL_WHEEL?"SAO_EF_RADIAL_X11_POINTER_OK":"SAO_EF_RADIAL_ADAPTER_GAMEPLAY_OK");
-                });
-                try{SkillFavoritesStore.save(c,beforeConnectFavorites);}
-                catch(java.io.IOException ex){throw new IllegalStateException("Restore disposable favorites",ex);}
-                stage=52;ticks=0;
+                });stage=52;ticks=0;
             }
             case 52->{
                 if(!captureWriter.isShutdown())captureWriter.shutdown();
@@ -886,29 +460,6 @@ public final class EpicFightClientProbe {
     }
     @SubscribeEvent public static void actualDefenseTick(net.neoforged.neoforge.event.tick.PlayerTickEvent.Post event){
         if(ENABLED&&defenseTrial!=0&&event.getEntity() instanceof ServerPlayer p)Access.defenseTick(p);
-    }
-    private static void chord(Minecraft c,int slot){
-        long w=c.getWindow().getWindow();int key=GLFW.GLFW_KEY_1+slot-1,hotbar=c.player.getInventory().selected;
-        c.keyboardHandler.keyPress(w,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_PRESS,0);
-        require(SkillWheelControls.held(),"Real F10 modifier callback");
-        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_PRESS,0);
-        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_REPEAT,0);
-        c.keyboardHandler.keyPress(w,key,0,GLFW.GLFW_RELEASE,0);
-        c.keyboardHandler.keyPress(w,GLFW.GLFW_KEY_F10,0,GLFW.GLFW_RELEASE,0);
-        require(!SkillWheelControls.held()&&c.player.getInventory().selected==hotbar,"No hotbar switch or duplicate release cast");
-    }
-    private static void wheelInput(Minecraft c,String... args){
-        long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
-        require(xid!=0,"Actual focused X11 wheel input");
-        var cmd=new java.util.ArrayList<String>(java.util.List.of("xdotool","windowfocus","--sync",Long.toUnsignedString(xid)));
-        cmd.addAll(java.util.List.of(args));
-        pending=CompletableFuture.runAsync(()->{
-            try{
-                var process=new ProcessBuilder(cmd).redirectErrorStream(true).start();
-                if(!process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();throw new IllegalStateException("Wheel input timed out");}
-                require(process.exitValue()==0,"Physical F10/mouse input driver");
-            }catch(java.io.IOException|InterruptedException ex){throw new IllegalStateException("Physical radial input",ex);}
-        });
     }
     private static void physicalGuard(Minecraft c,boolean down){
         long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
@@ -948,68 +499,6 @@ public final class EpicFightClientProbe {
         require(level.addFreshEntity(mob)&&p.hasLineOfSight(mob),"Hostile in reach");
         target=mob.getUUID();
     }
-    private static void prepareSkill(ServerPlayer p,Skill skill){
-        var level=p.serverLevel();var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
-        var progress=CharacterProgressData.get(level.getServer());
-        // Isolated test fixture only: seed mastery for acceptance after the earlier locked-skill check.
-        if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<11)
-            require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,4000),"Fixture mastery");
-        if(skill.move.extended()){
-            // Disposable fixture only: advance the mastery independently, then
-            // prove the branch gate rejects a high-level character lacking practice.
-            if(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)<45)
-                require(progress.awardNext(owner,CharacterProgress.Source.TRAIN,0,CharacterProgress.Mastery.SWORD,60000),"Extended mastery fixture");
-            long mastery=progress.state(owner).mastery(CharacterProgress.Mastery.SWORD);
-            var data=SwordSkillData.get(level.getServer());
-            var parent=dev.anjo7778.sao.simulation.SwordSkillProgress.prerequisite(skill);
-            int rank=dev.anjo7778.sao.simulation.SwordSkillProgress.entryRank(skill);
-            int uses=dev.anjo7778.sao.simulation.SwordSkillProgress.usesRequired(rank);
-            require(!SwordSkillData.learned(p,level,skill),"High mastery alone cannot unlock "+skill);
-            var before=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-            SwordCombat.intent(p,5,skill.ordinal());
-            require(java.util.Objects.equals(before,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()))),"Server rejected missing prerequisite");
-            while(data.state(owner).uses(parent)<uses){
-                long stamp=data.state(owner).lastTick()+1;
-                require(stamp<level.getServer().overworld().getGameTime(),"Fixture timestamps must precede live combat");
-                require(data.recordConfirmed(owner,parent,mastery,stamp),"Isolated prerequisite practice");
-            }
-            require(SwordSkillData.learned(p,level,skill),"Real branch prerequisite unlocks "+skill);
-        }
-        require(progress.state(owner).mastery(CharacterProgress.Mastery.SWORD)>=skill.mastery,"Test skill mastery");
-        prepareTarget(p);
-        var mob=(Husk)level.getEntity(target);require(mob!=null,"Skill target");
-        leapOrigin=p.position();
-        mob.moveTo(p.getX(),p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
-        var other=EntityType.HUSK.create(level);require(other!=null,"Collateral fixture");
-        other.setNoAi(true);other.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
-        other.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);other.setHealth(100);
-        other.moveTo(p.getX()+1.5,p.getY(),p.getZ()+(skill==Skill.SONIC_LEAP?3.05:1.25),180,0);
-        require(level.addFreshEntity(other),"Spawn bystander");bystander=other.getUUID();
-        Access.prepareSkill(p,mob);
-        require(SwordCombat.aimedTarget(p,level,skill)==mob,"Actual server view-ray picks hostile without preset Epic Fight target");
-        if(skill.move.extended()){
-            // Selection and rejected intent must not share one tick. Schedule
-            // the accepted action through the next client stage, not a fake selection.
-        }else SwordCombat.intent(p,5,skill.ordinal());
-        var entry=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(false,p.getUUID()));
-        // A fully rested default Horizontal selection intentionally has no durable record.
-        if(!skill.move.extended())require(entry==null?skill==Skill.HORIZONTAL:entry.selected()==skill,"Server accepted learned selection");
-        targetHealth=mob.getHealth();durability=p.getMainHandItem().getDamageValue();
-        skillUsesBefore=skillUses(p,skill);
-    }
-    private static int skillUses(ServerPlayer p,Skill skill){
-        return SwordSkillData.get(p.serverLevel().getServer()).state(new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID())).uses(skill);
-    }
-    private static void command(ServerPlayer p,String text){
-        p.serverLevel().getServer().getCommands().performPrefixedCommand(p.createCommandSourceStack(),text);
-    }
-    private static void requireRealUnchanged(ServerPlayer p){
-        var server=p.serverLevel().getServer();
-        var owner=new CharacterProgressData.Owner(CharacterProgressData.Kind.PLAYER,p.getUUID());
-        require(realBeforeTest.equals(CharacterProgressData.get(server).state(owner)),"Creative test did not mutate real XP/mastery");
-        require(skillBeforeTest.equals(SwordSkillData.get(server).state(owner)),"Creative test did not award real technique uses");
-        require(java.util.Objects.equals(clockBeforeTest,SwordCombatData.get(server).entry(new SwordCombatData.Key(false,p.getUUID()))),"Creative test did not mutate saved combat ledger");
-    }
     private static void release(Minecraft c){
         c.options.keyUp.setDown(false);c.options.keySprint.setDown(false);
     }
@@ -1018,22 +507,6 @@ public final class EpicFightClientProbe {
         pending=CompletableFuture.runAsync(()->{var p=server.getPlayerList().getPlayer(uuid);require(p!=null,"Player missing");a.accept(p);},server::execute);
     }
     /** Real vanilla keyboard handler, not a prefilled KeyMapping click queue. */
-    /** Linux CI only: actual X11 focused-window keyboard events, not a
-     * direct call into Minecraft's keyboard handler. */
-    private static void physicalX(Minecraft c){
-        try{
-            long xid=org.lwjgl.glfw.GLFWNativeX11.glfwGetX11Window(c.getWindow().getWindow());
-            require(xid!=0,"Real X11 test window");
-            var process=new ProcessBuilder("xdotool","windowfocus","--sync",Long.toUnsignedString(xid),
-                "keydown","x","sleep","0.18","keyup","x").redirectErrorStream(true).start();
-            java.util.concurrent.CompletableFuture.runAsync(()->{
-                try{
-                    if(!process.waitFor(5,java.util.concurrent.TimeUnit.SECONDS)){process.destroyForcibly();LOG.error("Physical X driver timed out");}
-                    else if(process.exitValue()!=0)LOG.error("Physical X driver exited {}",process.exitValue());
-                }catch(InterruptedException e){Thread.currentThread().interrupt();}
-            });
-        }catch(java.io.IOException e){throw new IllegalStateException("X11 input driver unavailable",e);}
-    }
     private static void press(Minecraft c,int key){
         long window=c.getWindow().getWindow();
         c.keyboardHandler.keyPress(window,key,0,GLFW.GLFW_PRESS,0);
@@ -1127,16 +600,6 @@ public final class EpicFightClientProbe {
             LOG.info(trial==1?"SAO_EF_GUARD_PARRY_OK":"SAO_EF_HELD_GUARD_OK");
             defenseTrial=0;defenseResult=trial;
         }
-        static void warmSwordClips(){
-            int count=0;
-            for(var skill:PORTED)for(int strike=0;strike<skill.move.hits;strike++){
-                var clip=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike).get();
-                require(clip.getAnimationClip()!=null&&clip.authored(),"Preload authored clip "+skill+" strike "+strike);
-                count++;
-            }
-            require(count==34,"All 34 strike clips preloaded");
-            LOG.info("SAO_EF_CLIP_PRELOAD_OK count={}",count);
-        }
         static boolean mode(Minecraft c){
             var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
             return p!=null&&p.isEpicFightMode();
@@ -1147,19 +610,6 @@ public final class EpicFightClientProbe {
             var pose=p.getAnimator().getPose(.5f);
             require(pose.getJointTransformData().size()>=8,"Actually sampled skeletal animation");
             return pose.toString();
-        }
-        static String stancePose(Minecraft c){
-            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
-            var pose=patch.getAnimator().getPose(.5f);
-            return pose.orElseEmpty("Thigh_R").rotation().toString()+pose.orElseEmpty("Leg_R").rotation().toString()
-                +pose.orElseEmpty("Thigh_L").rotation().toString()+pose.orElseEmpty("Leg_L").rotation().toString()
-                +pose.orElseEmpty("Arm_L").rotation().toString();
-        }
-        static String swordPose(Minecraft c){
-            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
-            var pose=patch.getAnimator().getPose(.5f);
-            String side=c.player.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?"_R":"_L";
-            return pose.orElseEmpty("Arm"+side).rotation().toString()+pose.orElseEmpty("Hand"+side).rotation().toString();
         }
         static boolean sword(Minecraft c){
             var p=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
@@ -1175,51 +625,6 @@ public final class EpicFightClientProbe {
             require(patch!=null&&patch.isEpicFightMode()&&patch.getEntityState().canBasicAttack(),"Server battle patch ready");
             patch.setAttackTarget(mob);
             patch.playAnimationSynchronized(yesman.epicfight.gameasset.Animations.SWORD_AUTO1,0);
-        }
-        static void prepareSkill(ServerPlayer p,Husk mob){
-            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getServerPlayerPatch(p);
-            require(patch!=null&&patch.isEpicFightMode()&&!patch.getEntityState().inaction(),"Ready for paid skill");
-            patch.setStamina(patch.getMaxStamina());patch.setAttackTarget(null);
-        }
-        /** Link the framebuffer sample with the observed client animation state.
-         * The sample is tick-aligned, not a claim that the pixel buffer and pose
-         * are rendered at precisely the same sub-tick. */
-        static void phaseSample(Minecraft c,Skill skill,String name,int tick,float partial){
-            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
-            if(patch==null)return;
-            var player=patch.getAnimator().getPlayerFor(null);
-            if(player==null||player.getAnimation()==null||player.getRealAnimation()==null)return;
-            for(int strike=0;strike<skill.move.hits;strike++){
-                var accessor=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
-                if(accessor==null||!accessor.registryName().equals(player.getRealAnimation().registryName()))continue;
-                float elapsed=net.minecraft.util.Mth.lerp(net.minecraft.util.Mth.clamp(partial,0f,1f),
-                    player.getPrevElapsedTime(),player.getElapsedTime());
-                var clip=accessor.get();
-                var phase=clip.phases[0];
-                boolean link=player.getAnimation().get().isLinkAnimation();
-                String segment=link?"link":elapsed<phase.preDelay?"windup":elapsed<=phase.contact?"contact":"follow-through";
-                var j=new com.google.gson.JsonObject();
-                j.addProperty("tick",tick);j.addProperty("strike",strike+1);j.addProperty("phase",segment);
-                j.addProperty("elapsed",elapsed);j.addProperty("contact_start",phase.preDelay);j.addProperty("contact_end",phase.contact);
-                j.addProperty("render_sample",true);
-                if(!link&&dev.anjo7778.sao.simulation.SaoSwordTurn.turning(skill,strike,elapsed)){
-                    j.addProperty("turn_degrees",dev.anjo7778.sao.simulation.SaoSwordTurn.degrees(skill,strike,elapsed));
-                    j.addProperty("root_rotation",patch.getAnimator().getPose(partial).orElseEmpty("Root").rotation().toString());
-                }
-                var snapshot=CombatNetwork.snapshot();
-                if(snapshot!=null)j.addProperty("landed_hits",snapshot.landedHits());
-                try{
-                    var dir=c.gameDirectory.toPath().resolve("epic-fight-probe").resolve("phase-samples");
-                    Files.createDirectories(dir);
-                    Files.writeString(dir.resolve(name+".jsonl"),j.toString()+"\n",java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.APPEND);
-                }catch(java.io.IOException ex){throw new IllegalStateException("Phase capture metadata",ex);}
-                return;
-            }
-        }
-        static boolean skillAction(Minecraft c,Skill skill,int strike){
-            var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);
-            var animation=dev.anjo7778.sao.compat.EpicFightSaoAnimations.get(skill,strike);
-            return patch!=null&&animation!=null&&patch.getAnimator().getPlayer(animation).isPresent();
         }
         static boolean weapon(Minecraft c,SteelWeaponSpec spec){
             var patch=yesman.epicfight.world.capabilities.EpicFightCapabilities.getLocalPlayerPatch(c.player);

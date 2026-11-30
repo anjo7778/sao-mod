@@ -1,105 +1,119 @@
 package dev.anjo7778.sao.client;
 
 import dev.anjo7778.sao.network.ProfileNetwork;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 
-/**
- * Native Aincrad presentation of the real vanilla player container.
- * Slot identities, crafting, quick-move, swapping, dragging and cursor stacks remain
- * Minecraft's authoritative InventoryMenu/AbstractContainerScreen behavior.
- * No second inventory, custom item packets or cosmetic copies.
- */
+/** Presentation of the real player container. Vanilla owns slots, crafting,
+ * quick-move, dragging and the carried stack; this screen only draws their frame. */
 public final class AincradInventoryScreen extends AbstractContainerScreen<InventoryMenu> {
-    private static final int WHITE=0xfff9fcfb,INK=0xff3e4b50,GRAY=0xff6c7e83,PALE=0xeef3f7f6,
-        EDGE=0xffaebcc0,DARK=0xe3445258,SLOT=0xffdfe7e6,AMBER=0xffe2a126;
     private final AincradMenu parent;
     private final LocalPlayer owner;
+    private int frameX,frameY,frameW,frameH;
+    private boolean wide;
+    private Button back;
 
     public AincradInventoryScreen(LocalPlayer player,AincradMenu parent){
-        super(player.inventoryMenu,player.getInventory(),Component.literal("AINCRAD / ITEMS"));
-        this.owner=player;this.parent=parent;
-        imageWidth=176;imageHeight=166;
+        super(player.inventoryMenu,player.getInventory(),Component.literal("Equipment & inventory"));
+        this.owner=player;this.parent=parent;imageWidth=176;imageHeight=166;
+    }
+    @Override protected void init(){
+        super.init();wide=width>=520&&height>=300;
+        frameW=wide?464:206;frameH=wide?270:224;frameX=(width-frameW)/2;frameY=(height-frameH)/2;
+        leftPos=wide?frameX+266:frameX+15;topPos=frameY+(wide?58:34);
+        back=addRenderableWidget(AincradUi.button(frameX+10,frameY+frameH-(wide?34:23),wide?92:60,wide?24:18,
+            Component.literal("Back"),b->onClose()));
+        back.setTooltip(Tooltip.create(Component.literal("Return to the SAO menu. Escape also closes inventory.")));
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partial){
-        // AbstractContainerScreen renders its backdrop through this hook.
-        // Skip the vanilla blur/dim, but explicitly draw the native container panels.
-        renderBg(g,partial,mouseX,mouseY);
+        // AbstractContainerScreen invokes this hook before drawing actual slots.
+        AincradUi.backdrop(g,width,height);renderBg(g,partial,mouseX,mouseY);
     }
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial){
-        super.render(g,mouseX,mouseY,partial);
-        renderTooltip(g,mouseX,mouseY);
+        super.render(g,mouseX,mouseY,partial);renderTooltip(g,mouseX,mouseY);
+    }
+    @Override protected boolean hasClickedOutside(double mouseX,double mouseY,int guiLeft,int guiTop,int button){
+        // A carried stack must never drop merely because the player clicked the
+        // larger character/header panel outside vanilla's 176x166 slot rectangle.
+        return mouseX<frameX||mouseY<frameY||mouseX>=frameX+frameW||mouseY>=frameY+frameH;
     }
     @Override protected void renderLabels(GuiGraphics g,int mouseX,int mouseY){}
     @Override protected void renderBg(GuiGraphics g,float partial,int mouseX,int mouseY){
         int x=leftPos,y=topPos;
-        frame(g,x-5,y-19,186,189);
-        g.fill(x-5,y-19,x-2,y-3,AMBER);
-        text(g,"ITEMS / EQUIPMENT",x+2,y-14,INK,172);
-        text(g,"CRAFT",x+99,y+6,GRAY,66);
-        text(g,"INVENTORY",x+8,y+74,GRAY,154);
+        AincradUi.panel(g,frameX,frameY,frameW,frameH);
+        if(wide){
+            AincradUi.kicker(g,font,"AINCRAD / EQUIPMENT",frameX+15,frameY+11,300);
+            AincradUi.title(g,font,"Ready for the next floor",frameX+15,frameY+27,frameW-30);
+            drawCharacter(g,mouseX,mouseY);
+            AincradUi.surface(g,x-8,y-9,192,184);
+            AincradUi.text(g,font,"Click to move  /  Shift to transfer  /  Right-click to split",frameX+115,frameY+frameH-25,AincradUi.MUTED,frameW-128);
+        }else{
+            AincradUi.icon(g,8,frameX+10,frameY+9,14,AincradUi.ACCENT);
+            AincradUi.text(g,font,"Equipment & inventory",frameX+29,frameY+12,AincradUi.TEXT,frameW-37);
+            AincradUi.rule(g,frameX+10,frameY+27,frameW-20);
+            AincradUi.text(g,font,"Shift-click: transfer",frameX+77,frameY+frameH-17,AincradUi.MUTED,frameW-87);
+        }
+        // Every background follows the production Slot coordinates exactly.
         for(Slot slot:menu.slots){
             if(!slot.isActive())continue;
             boolean selected=slot.index>=36&&slot.index<=44&&slot.index-36==owner.getInventory().selected;
             int sx=x+slot.x,sy=y+slot.y;
-            g.fill(sx-1,sy-1,sx+17,sy+17,selected?AMBER:EDGE);
-            g.fill(sx,sy,sx+16,sy+16,SLOT);
-            if(!slot.hasItem()&&slot.index==45)g.fill(sx+3,sy+12,sx+13,sy+13,EDGE);
+            g.fill(sx-1,sy-1,sx+17,sy+17,selected?AincradUi.ACCENT:0xff526570);
+            g.fill(sx,sy,sx+16,sy+16,0xff14212b);
+            g.fill(sx,sy,sx+16,sy+1,0xff0c161f);
+            if(!slot.hasItem()&&slot.index==45)AincradUi.outline(g,sx+5,sy+4,6,8,0xff465a69);
         }
-        // Craft result indicator and dividers leave the vanilla hit boxes unchanged.
-        g.fill(x+134,y+35,x+148,y+36,GRAY);
-        for(int i=0;i<4;i++)g.fill(x+147-i,y+32+i,x+148,y+33+i,GRAY);
-        for(int i=0;i<3;i++)g.fill(x+145+i,y+37+i,x+148,y+38+i,GRAY);
-        g.fill(x+7,y+137,x+169,y+138,EDGE);
+        AincradUi.text(g,font,"CRAFT",x+99,y+4,AincradUi.MUTED,66);
+        AincradUi.right(g,font,"INVENTORY",x+169,y+74,AincradUi.MUTED,70);
+        // The arrow sits between the native 2x2 grid and its real result slot.
+        g.fill(x+134,y+35,x+147,y+37,AincradUi.ACCENT);
+        for(int i=0;i<4;i++)g.fill(x+144+i,y+32+i,x+145+i,y+40-i,AincradUi.ACCENT);
+        AincradUi.rule(g,x+8,y+137,160);
+        if(wide){
+            AincradUi.surface(g,x+28,y+8,47,61);
+            AincradUi.center(g,font,"ARMOR",x+30,y+20,43,AincradUi.FAINT);
+            AincradUi.center(g,font,Integer.toString(owner.getArmorValue()),x+30,y+36,43,AincradUi.TEXT);
+            AincradUi.center(g,font,"points",x+30,y+51,43,AincradUi.MUTED);
+        }else if(minecraft!=null&&minecraft.player==owner){
+            AincradUi.portrait(g,owner,x+26,y+7,50,65);
+        }
+    }
+    private void drawCharacter(GuiGraphics g,int mouseX,int mouseY){
+        int x=frameX+14,y=frameY+49,w=228,h=184;
+        AincradUi.surface(g,x,y,w,h);
+        var snapshot=ProfileNetwork.clientSnapshot();
+        boolean known=snapshot!=null&&snapshot.owner().equals(owner.getUUID())&&snapshot.available();
+        AincradUi.text(g,font,known?snapshot.name():owner.getName().getString(),x+12,y+11,AincradUi.TEXT,w-24);
+        String level=snapshot!=null&&snapshot.owner().equals(owner.getUUID())&&snapshot.available()?"Level "+snapshot.level():"Adventurer";
+        AincradUi.text(g,font,level,x+12,y+25,AincradUi.ACCENT,w-24);
+        int modelX=x+5,modelY=y+38,modelW=113,modelH=132;
+        g.fillGradient(modelX,modelY,modelX+modelW,modelY+modelH,0x001b2935,0xff14212b);
+        g.fill(modelX+21,modelY+modelH-7,modelX+modelW-21,modelY+modelH-5,0xff52616a);
         if(minecraft!=null&&minecraft.player==owner){
-            g.enableScissor(x+26,y+7,x+76,y+79);
-            try{InventoryScreen.renderEntityInInventoryFollowsMouse(g,x+26,y+7,x+76,y+79,29,.0625f,mouseX,mouseY,owner);}
-            finally{g.disableScissor();}
+            AincradUi.portrait(g,owner,modelX,modelY,modelW,modelH-8);
         }
-        if(width>=350){
-            int px=x-88,py=y-19;
-            frame(g,px,py,77,99);
-            g.fill(px,py,px+3,py+16,AMBER);
-            text(g,"CHARACTER",px+6,py+5,INK,65);
-            text(g,owner.getName().getString(),px+6,py+26,INK,65);
-            var s=ProfileNetwork.clientSnapshot();
-            if(s!=null&&s.owner().equals(owner.getUUID())&&s.available())text(g,"Lv. "+s.level(),px+6,py+39,GRAY,65);
-            text(g,"Armor "+owner.getArmorValue(),px+6,py+55,GRAY,65);
-            text(g,"Enchant Lv "+owner.experienceLevel,px+6,py+68,GRAY,65);
-            text(g,"ESC  Return",px+6,py+85,INK,65);
-        }
-        if(width>=390){
-            int px=x+188,py=y-19;
-            frame(g,px,py,82,72);
-            g.fill(px,py,px+3,py+16,AMBER);
-            text(g,"CONTROLS",px+6,py+5,INK,70);
-            text(g,"Click: move",px+6,py+25,GRAY,70);
-            text(g,"Shift: transfer",px+6,py+38,GRAY,70);
-            text(g,"Right: split",px+6,py+51,GRAY,70);
-        }
+        int info=x+127,iw=w-139;
+        AincradUi.kicker(g,font,"VITALITY",info,y+49,iw);
+        AincradUi.text(g,font,(int)Math.ceil(owner.getHealth())+" / "+(int)Math.ceil(owner.getMaxHealth())+" HP",info,y+63,AincradUi.TEXT,iw);
+        AincradUi.meter(g,info,y+78,iw,4,owner.getHealth()/Math.max(1,owner.getMaxHealth()),AincradUi.SUCCESS);
+        AincradUi.kicker(g,font,"ARMOR",info,y+95,iw);
+        AincradUi.text(g,font,owner.getArmorValue()+" points",info,y+109,AincradUi.TEXT,iw);
+        AincradUi.kicker(g,font,"ENCHANTING",info,y+134,iw);
+        AincradUi.text(g,font,"Level "+owner.experienceLevel,info,y+148,AincradUi.TEXT,iw);
     }
-    private static void frame(GuiGraphics g,int x,int y,int w,int h){
-        g.fill(x+2,y+3,x+w+2,y+h+3,0x50516367);
-        g.fill(x,y,x+w,y+h,PALE);
-        g.fill(x,y,x+w,y+1,WHITE);g.fill(x,y,x+1,y+h,WHITE);
-        g.fill(x+w-1,y+1,x+w,y+h,EDGE);g.fill(x,y+h-1,x+w,y+h,EDGE);
-        g.fill(x+4,y+16,x+w-4,y+17,EDGE);
-    }
-    private static void text(GuiGraphics g,String value,int x,int y,int color,int max){
-        AincradType.draw(g,Minecraft.getInstance().font,value,x,y,color,max);
-    }
-    // UI coordinates are based on the actual slots, not a separate inventory representation.
+    // Real slot centers are also used by the client acceptance fixture.
     int slotX(int index){return leftPos+menu.getSlot(index).x+8;}
     int slotY(int index){return topPos+menu.getSlot(index).y+8;}
+    Button backButton(){return back;}
+    int frameX(){return frameX;} int frameY(){return frameY;} int frameWidth(){return frameW;} int frameHeight(){return frameH;}
     @Override public void onClose(){
-        // Vanilla closes the real container and handles any carried stack first.
         var client=minecraft;
         boolean returnToMenu=parent!=null&&client!=null&&client.player==owner&&owner.isAlive()
             &&owner.containerMenu==owner.inventoryMenu;

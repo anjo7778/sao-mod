@@ -1,0 +1,17 @@
+{
+  "phase": "resume",
+  "complete": true,
+  "evidence": [
+    {
+      "check": "graceful_restart",
+      "result": "passed",
+      "restored_assignments": 47
+    },
+    {
+      "size": 1024,
+      "check": "player_custom_skin_reopen",
+      "result": "passed"
+    }
+  ],
+  "scope": "Actual NPC rendering, rig dimensions, reload and local appearance persistence; excludes AI/combat acceptance."
+}

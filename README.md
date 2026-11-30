@@ -2,7 +2,43 @@
 
 A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **NeoForge**.
 
-Stage 1 introduces the experimental Aincrad world preset, circular floating terrain, saved progression and headless Minecraft GameTests, alongside the existing simulation primitives. See [Stage 1 status](docs/STAGE_1.md) and the [development roadmap](docs/ROADMAP.md). The preset is experimental. New v0.1.6 worlds include a castle skeleton with stone-brick ceiling ribs, supporting towers and daylight courtyards. Existing v0.1.3 terrain settings remain available to existing saves; create a fresh test world for the new architecture. New saves have an upper-floor realm and progression-checked prototype travel. A live guardian challenge now unlocks the next floor after a valid player kill. No autonomous NPC entities yet.
+The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.85 adds 46 attributed community NPC skins with persistent local appearances and explicit classic/slim rigs. See [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
+
+## v0.2.88 — redesigned native interface
+
+The active SAO screens now share a charcoal/slate and amber design, readable native text, consistent panels and native keyboard-focusable controls. **M** opens a larger responsive menu; **Equipment → Manage inventory** retains the real Minecraft item slots; **B** opens the redesigned Sword tech tree; **F8** opens the staged character creator. Character/identity, camera settings, Link Start, health/target/hotbar/guide displays and nearby NPC review cards use the same design. Existing unfinished services remain explicitly unavailable.
+
+Empty-hand interaction with a resident now opens a portrait and their real server-authored conversation. Crouch-interaction opens a scrollable character profile with actual progression. The new presentation does not change greeting memories, purchases, item authority or Epic Fight weapon animations. The old activated skills remain retired.
+
+A required real-client gallery covers normal and 320×240 compact layouts, actual production controls, server-confirmed inventory movement and NPC dialogue, live HUD pixels and normal Save and Quit. Existing combat, mastery, onboarding, skin and world regression gates remain required. See [UI redesign and verification scope](docs/UI_REDESIGN.md); screenshots and exact-source pass/fail results are attached to each workflow run.
+
+## v0.2.87 — native Epic Fight sword combat for adventurers
+
+With the pinned Epic Fight integration installed, represented sword-using NPC adventurers now request its existing one-handed humanoid attacks. Epic Fight owns animation phases, attack motion, collider contact and damage; the existing SAO hunt and party systems still choose the real quarry, formation, opening and withdrawal. Actual positive native hits update owned weapon durability once and feed the existing contribution/reward ledger. This first adapter supports native `SWORD / ONE_HAND`, including compatible shields, and leaves the player Sword tree unchanged.
+
+Native attack and hit-reaction frames use each NPC's existing classic/slim skin, animated armor and held item, and joint-bound cosmetic/relief details. Noncombat walking, work, eating and menu poses retain their existing renderer. No new attack clips, NPC research choices, NPC guard/dodge AI, ranged migration or extra weapon-family trees are included. The standalone path without Epic Fight retains its existing executor. [Implementation and acceptance scope](docs/NPC_NATIVE_COMBAT.md).
+
+The main build now requires the native NPC dungeon write/reopen gate before it can publish a JAR, in addition to the existing player combat, mastery, onboarding, travel, server and artwork checks. The native fixture identifies its initial gear/appearance grants explicitly and requires actual animation/collider hits, exact weapon wear, classic/slim combat renders and a motion clip, real party rewards and a separate-process reopen. Source implementation is not a gameplay acceptance claim; use the successful workflow linked from [PR #2](https://github.com/anjo7778/sao-mod/pull/2) for a particular commit's results.
+
+## v0.2.86 — first weapon mastery tree
+
+Open **B**, or **M → Tech tree → Open sword tech tree**. The first tree has five connected, rankable sword-damage nodes. One research point is available for each Sword mastery level after level 1; the existing qualifying-kill rewards supply the mastery. These points are separate from character attributes and vanilla XP. Purchases are validated and saved by the server, and survive a normal save/reopen.
+
+The first passives apply only to an actual native Epic Fight one-handed sword attack with an empty offhand. Maximum investment gives +10% unconditional damage, +14% total at or above 75% health, or +16% total at or below 35% health. Native attacks, guard and dodge remain available before any purchase. The five existing weapon items retain their native Epic Fight types; only the Sword tree is implemented so far. [Full rules and migration scope](docs/WEAPON_MASTERY.md).
+
+The old player activated skills, X/R casting, F10 cast wheel, skill favorites HUD and custom weapon-attack registration are retired. Their historical data is retained; this checkpoint preserved the separate NPC executor pending the native adapter above. The guide now opens the mastery tree. The build checks rules, dedicated-server GameTests, real native combat and two-process purchase persistence before publishing a preview JAR.
+
+## Previous verified checkpoint — v0.2.85
+
+The combined equipment and NPC skin checkpoint at [`55c9258`](https://github.com/anjo7778/sao-mod/commit/55c92589f7169aaab6c0f0854c50b44f9d351674) passes the full build, **53 Minecraft GameTests**, artwork/package audits and real client verification. Two adventurers generate and clear a field shrine, collect their individually assigned armor, split one funded bounty and walk home. A second client process reopens the saved world and verifies the same cleared shrine, empty registered barrel, exact owned/equipped armor and paid receipt, with repeat payment rejected.
+
+All **46 NPC skins** (41 classic, five slim) were rendered and reviewed in front/back captures. Skin choices, reload/fallback behavior and a custom 1024-pixel player skin passed a separate client restart. Real armor rendering and the separate player skin controls remain intact. The full build also passed the existing Epic Fight, expansion/reopen/player travel, and onboarding/starter/8K-skin persistence gates.
+
+Download the tested `sao-0.2.85.jar` from [build #738](https://github.com/anjo7778/sao-mod/actions/runs/46318439224/artifacts/15332478250). [Verification #100](https://github.com/anjo7778/sao-mod/actions/runs/46318439222) contains the combined dungeon and skin evidence. See [the acceptance record](docs/STAGE_2.md#v0285--accepted-npc-skin-and-equipment-integration) for exact scope, artifacts and the JAR checksum.
+
+This is an accepted controlled encounter and appearance checkpoint. Broad terrain/group/class coverage, mid-encounter restart, crash consistency and long-run balance remain unverified. [PR #2](https://github.com/anjo7778/sao-mod/pull/2) remains a draft against `stage2/party-rewards`; the skin source branch is preserved.
+
+The versioned sections below retain the project's development history.
 
 ## Working through ChatGPT / Codex
 
@@ -10,7 +46,7 @@ Stage 1 introduces the experimental Aincrad world preset, circular floating terr
 2. Have it implement the change, check the build, and save the code to GitHub.
 3. GitHub Actions builds the mod whenever code is pushed. Pull requests also get a build check.
 4. Open **Actions → Build SAO Mod**, select a successful run, and download the **sao-mod-minecraft-1.21.1-...** artifact at the bottom of the run page.
-5. Extract the downloaded ZIP and place **sao-0.2.15.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
+5. Extract the downloaded ZIP and place **sao-0.2.88.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
 
 Java and Gradle are installed automatically on the GitHub runner. You do not need to install an IDE or run Gradle yourself to use this workflow. Minecraft still needs to be installed locally to play and test the mod. GitHub account Actions limits apply; the project does not require a paid service or API key.
 
@@ -27,7 +63,7 @@ You can also start a fresh build from **Actions → Build SAO Mod → Run workfl
 | ModDevGradle | 2.0.148 |
 | Mod ID | `sao` |
 | Java package | `dev.anjo7778.sao` |
-| Mod version | 0.2.23 |
+| Mod version | 0.2.88 |
 
 ## Local builds (optional)
 
@@ -205,7 +241,7 @@ Full-model turn offsets between selected combination strikes, with no added rota
 
 ## Extended foundation candidate
 
-Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. Full NPC appearance and character creation remain pending. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.
+Stage 1B tracks expandable saves and shared HD-avatar/input foundations while retaining the existing Stage 2 code. The local F8 avatar wardrobe keeps standard Minecraft rigs and its existing cosmetic options. Existing schema 1 local cosmetic profiles remain readable; explicit changes save schema 2 stable race and ancestry IDs. The bundled NPC skin library now supplies persistent local shared appearances; broader NPC customization remains separate work. Only use a preview artifact from a successful full build and graphical acceptance run. See [Stage 1 status](docs/STAGE_1.md) for current evidence and [HD avatars](docs/HD_AVATARS.md) for supported local formats.
 
 
 The Stage 1B NPC avatar candidate persists built-in cosmetic choices by roster UUID, preserving the original base skins. Existing worlds migrate without changing NPC progression or equipment. Full character creation, new ancestry catalogs, curated skin packs and graphical acceptance remain separate tasks.
@@ -257,3 +293,6 @@ v0.2.82 candidate improves group combat on real uneven terrain with reachable, c
 
 
 v0.2.82 accepted cooperative melee and wounded-member retreat in real client tests. v0.2.83 candidate settles one treasury-funded group hunt bounty among confirmed contributors in the existing spendable wallet, with conserved Col and no duplicate solo reward. Party item loot and XP remain pending. Actual community/owner-supplied NPC skin artwork is the next prioritized Phase 2 content slice; local renderer support already exists, but the curated assets and visual verification are still pending.
+
+
+v0.2.85 adds a bundled, attributed library of 46 community NPC skins (41 classic, five explicit slim adaptations). Nearby NPCs keep personal appearances across resource-pack expansion and normal save/reopen; occupation and equipment do not choose skins. NPC relief work is queued outside render callbacks with bounded caches. No in-game account or asset downloads are required. See [NPC skin library and verification](docs/NPC_SKIN_LIBRARY.md), [artwork credits](docs/NPC_SKIN_CREDITS.md), and [local-pack instructions](docs/HD_AVATARS.md).

@@ -37,7 +37,7 @@ public final class HuntService {
         return ScoutingTrip.inRange(floor,x,z)&&Math.hypot(x-p.x(),z-p.z())<=18;
     }
     private static boolean target(ServerLevel level,CityNpc actor,ScoutingTrip.Trip trip,Mob mob){
-        return mob.isAlive()&&!DeveloperSwordTest.isDummy(mob)&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
+        return mob.isAlive()&&!NpcFieldDungeon.guardian(mob)&&!DeveloperSwordTest.isDummy(mob)&&allowedType(mob.getType())&&arena(level,actor.originFloor(),trip,mob)
             &&(mob.getTarget()==null||mob.getTarget()==actor)
             &&(mob.getLastHurtByMob()==null||mob.getLastHurtByMob()==actor);
     }
@@ -95,7 +95,7 @@ public final class HuntService {
                 boolean owned=held.is(dev.anjo7778.sao.item.SaoItems.STEEL_SWORD.get())&&net.minecraft.world.item.ItemStack.matches(held,pop.blade(npc.getUUID()));
                 if(attack!=null)attack.setBaseValue(owned?1.0:style.baseAttack);
                 if(npc.doHurtTarget(mob)){
-                    if(owned&&pop.wearBlade(npc.getUUID(),held))npc.updateDisplayItem();
+                    if(owned&&pop.wearBlade(npc.getUUID(),held,level))npc.updateDisplayItem();
                     if(mob.isAlive()&&mob.getTarget()==null)mob.setTarget(npc);
                 }
             }else npc.getNavigation().moveTo(mob,style.speed);
@@ -134,6 +134,10 @@ public final class HuntService {
         if(!tagged(direct)&&!(source.getEntity() instanceof CityNpc))return;
         if(!(source.getEntity() instanceof CityNpc npc)||!npc.boundAdventurer()
             ||!(event.getEntity() instanceof Mob mob)||!allowedType(mob.getType())){event.setCanceled(true);return;}
+        if(direct==npc&&dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)
+            &&!dev.anjo7778.sao.compat.EpicNpcCombat.nativeAttack(npc,source)){
+            event.setCanceled(true);return;
+        }
         if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID())){
             if(!PartyHuntService.authorized(level,npc,mob)||direct!=npc)event.setCanceled(true);
             return;
@@ -156,11 +160,18 @@ public final class HuntService {
         return h!=null&&h.active()&&h.matches(npc.originFloor(),t)&&level.getEntity(h.quarry()) instanceof Mob mob&&target(level,npc,t,mob);
     }
     public static boolean canRetaliate(CityNpc npc,ServerLevel level,DamageSource source){
-        if(!npc.boundAdventurer()||!HuntContract.supported(npc.boundProfile())||!(source.getEntity() instanceof Mob mob)||!allowedType(mob.getType()))return false;
+        return source.getEntity() instanceof Mob mob&&authorizedMelee(level,npc,mob);
+    }
+    /** One live contract policy for native attack requests and quarry retaliation.
+     * A dying quarry remains valid for its genuine death/settlement callback. */
+    public static boolean authorizedMelee(ServerLevel level,CityNpc npc,Mob mob){
+        if(!npc.isAlive()||!npc.boundAdventurer()||!HuntContract.supported(npc.boundProfile())
+            ||!allowedType(mob.getType())||level.getDifficulty()==Difficulty.PEACEFUL)return false;
         if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID()))return PartyHuntService.authorized(level,npc,mob);
         var t=trip(level,npc);if(!survey(t))return false;
         var h=NpcPopulationData.get(level.getServer()).hunt(npc.getUUID());
         return h!=null&&h.active()&&h.matches(npc.originFloor(),t)&&mob.getUUID().equals(h.quarry())
+            &&epoch(level)-t.since()<HuntContract.WINDOW_EPOCHS
             &&arena(level,npc.originFloor(),t,npc)&&arena(level,npc.originFloor(),t,mob);
     }
     public static void recordHealth(CityNpc npc,ServerLevel level){
@@ -177,6 +188,8 @@ public final class HuntService {
         if(event.isCanceled()||!(event.getEntity() instanceof Mob mob)||DeveloperSwordTest.isDummy(mob)||!allowedType(mob.getType())
             ||!(mob.level() instanceof ServerLevel level)||!(event.getSource().getEntity() instanceof CityNpc npc)
             ||!npc.isAlive()||!npc.boundAdventurer())return;
+        if(event.getSource().getDirectEntity()==npc&&dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)
+            &&!dev.anjo7778.sao.compat.EpicNpcCombat.nativeAttack(npc,event.getSource()))return;
         if(NpcPopulationData.get(level.getServer()).groupTravel(npc.getUUID())){
             PartyHuntService.death(level,npc,mob,event.getSource());return;
         }
@@ -184,6 +197,7 @@ public final class HuntService {
         if(!survey(t)||!arena(level,npc.originFloor(),t,npc)||!arena(level,npc.originFloor(),t,mob)
             ||epoch(level)-t.since()>=HuntContract.WINDOW_EPOCHS)return;
         if(NpcPopulationData.get(level.getServer()).finishHunt(npc.originFloor(),npc.getUUID(),t.since(),mob.getUUID())){
+            NpcGearLoot.mark(mob,npc,java.util.List.of(npc.getUUID()));
             npc.getNavigation().stop();
             RpgEvents.npcHunt(level,npc.boundProfile(),mob,event.getSource().getDirectEntity());
         }

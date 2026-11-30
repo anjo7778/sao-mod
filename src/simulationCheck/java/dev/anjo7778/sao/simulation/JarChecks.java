@@ -16,15 +16,19 @@ public final class JarChecks {
                 if (!toml.contains(token)) throw new AssertionError("Missing metadata: " + token);
             }
             if (toml.contains("${")) throw new AssertionError("Unexpanded metadata");
-            for (String name : new String[] {"SaoMod", "simulation/FloorCatalog", "simulation/FloorProgress", "simulation/FloorContentCatalog", "world/FloorContentLoader", "world/SaoWorldData", "simulation/AdventurerMind"}) {
+            for (String name : new String[] {"SaoMod", "simulation/FloorCatalog", "simulation/FloorProgress", "simulation/FloorContentCatalog", "world/FloorContentLoader", "world/SaoWorldData", "simulation/AdventurerMind", "simulation/WeaponMasteryTree", "network/MasteryNetwork", "client/WeaponMasteryScreen", "compat/EpicMasteryBridge", "client/AincradUi", "client/AincradInventoryScreen", "client/NpcDialogueScreen", "network/NpcDialogueNetwork"}) {
                 if (jar.getEntry("dev/anjo7778/sao/" + name + ".class") == null) throw new AssertionError("Missing class: " + name);
+            }
+            if(jar.getEntry("data/sao/mastery/sword.properties")==null)throw new AssertionError("Missing sword mastery catalog");
+            for(String name:new String[]{"compat/EpicNpcCombat","compat/EpicCityNpcPatch","world/NativeNpcCombat","client/EpicCityNpcRenderer","client/EpicNpcSkinRelief"}){
+                if(jar.getEntry("dev/anjo7778/sao/"+name+".class")==null)throw new AssertionError("Missing native NPC integration: "+name);
             }
             for(var entry:java.util.Collections.list(jar.entries())){
                 String name=entry.getName();
-                if(name.matches(".*(?:ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe)(?:\\$.*)?\\.class"))
+                if(name.matches(".*(?:DeepMineProbe|SupplyProbe|SwordComboProbe|MotionClientProbe|PartyReconProbe|ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe|NpcSkinClientProbe|WeaponMasteryClientProbe|UiGallery[^/]*)(?:\\$.*)?\\.class"))
                     throw new AssertionError("Privileged development fixture present in release JAR: "+name);
             }
         }
-        System.out.println("PASS: mod JAR metadata, required classes and exclusion of privileged expansion/combat probes");
+        System.out.println("PASS: mod JAR metadata, required classes and exclusion of all privileged probes and nested classes");
     }
 }

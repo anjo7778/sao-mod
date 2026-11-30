@@ -215,9 +215,9 @@ public final class OnboardingClientProbe {
                 pressKey(c,org.lwjgl.glfw.GLFW.GLFW_KEY_B);next();
             }
             case 14->{
-                if(!(c.screen instanceof SkillFavoritesScreen book)
+                if(!(c.screen instanceof WeaponMasteryScreen book)
                     ||AdventureGuide.progress()!=dev.anjo7778.sao.simulation.AdventureGuideProgress.FIELD)return;
-                if(!captured(c,"07-guide-favorites"))return;
+                if(!captured(c,"07-guide-mastery"))return;
                 book.onClose();next();
             }
             case 15->{

@@ -71,8 +71,11 @@ public final class SkinReliefRenderer {
      * and emit the cutout relief with the unmodified HD texture. */
     public static void draw(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
+        drawDepth(pose,out,light,faces,p0,p1,p2,n0,n1,n2,AvatarLooks.current().relief().pixels/16);
+    }
+    static void drawDepth(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+            Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,float depth){
         if(faces.isEmpty())return;
-        float depth=AvatarLooks.current().relief().pixels/16;
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();
         var matrix=pose.last();
         for(var face:faces){
@@ -142,6 +145,38 @@ public final class SkinReliefRenderer {
             }
         }finally{pose.popPose();}
         if(submitted>before)nativeFrames++;
+    }
+    // Independent NPC geometry; never activates or invalidates the player mesh.
+    record NpcSurface(List<Sample> vertices,List<Bound> faces){}
+    static NpcSurface npcSurface(ModelPart model,List<Patch> patches){
+        if(patches.isEmpty())return new NpcSurface(List.of(),List.of());
+        Collector collector=new Collector();
+        model.visit(new PoseStack(),(matrix,path,index,cube)->cube.compile(new PoseStack().last(),collector,0,0,0xffffffff));
+        List<Sample> samples=new ArrayList<>();
+        for(int i=0;i+3<collector.vertices.size();i+=4){
+            var s=collector.vertices;
+            samples.add(s.get(i));samples.add(s.get(i+1));samples.add(s.get(i+2));
+            samples.add(s.get(i));samples.add(s.get(i+2));samples.add(s.get(i+3));
+        }
+        List<Bound> faces=new ArrayList<>();int count=0;
+        for(int i=0;i<samples.size();i+=3){
+            var triangles=SkinReliefMesh.bind(patches,uv(samples.get(i)),uv(samples.get(i+1)),uv(samples.get(i+2)));
+            count+=triangles.size();if(count>2048)return new NpcSurface(List.of(),List.of());
+            if(!triangles.isEmpty())faces.add(new Bound(i/3,triangles));
+        }
+        return new NpcSurface(List.copyOf(samples),List.copyOf(faces));
+    }
+    static void drawNpc(NpcSurface surface,ModelPart model,PoseStack pose,VertexConsumer out,int light,float depth){
+        if(!model.visible||model.skipDraw||surface.faces.isEmpty())return;
+        pose.pushPose();
+        try{
+            model.translateAndRotate(pose);
+            for(var bound:surface.faces){
+                int i=bound.triangle*3;
+                var a=surface.vertices.get(i);var b=surface.vertices.get(i+1);var c=surface.vertices.get(i+2);
+                drawDepth(pose,out,light,bound.triangles,pos(a),pos(b),pos(c),norm(a),norm(b),norm(c),depth);
+            }
+        }finally{pose.popPose();}
     }
     private static Sample sample(dev.anjo7778.sao.simulation.LimbMesh.Vertex v){
         return new Sample(v.x()/16f,v.y()/16f,v.z()/16f,v.u(),v.v(),v.nx(),v.ny(),v.nz());

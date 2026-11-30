@@ -145,6 +145,41 @@ public final class NpcForgeWorkshop {
             apply(stock,in);apply(output,out);progress.craft(owner,day,Mastery.BLACKSMITHING);
             return Result.FORGED;
         }
+        // Armor is normal workshop merchandise, not assigned to a specific class.
+        // Reserve raw materials for existing gathering-tool needs and the first steel blade.
+        if(has(copy(output), SaoItems.STEEL_SWORD.get())&&!has(before,SaoItems.STEEL_BLOOM.get())){
+            var pop=NpcPopulationData.get(level.getServer());
+            var shield=new ItemStack(Items.SHIELD);
+            if(!has(copy(output),Items.SHIELD)&&pop.roster(smith.currentFloor()).stream().anyMatch(s->pop.canBuyShield(s.profile(),shield,20))){
+                var plank=Items.OAK_PLANKS;var iron=Items.IRON_INGOT;
+                var grid=CraftingInput.of(3,3,List.of(new ItemStack(plank),new ItemStack(iron),new ItemStack(plank),
+                    new ItemStack(plank),new ItemStack(plank),new ItemStack(plank),ItemStack.EMPTY,new ItemStack(plank),ItemStack.EMPTY));
+                if(craftGoods(level,stock,output,grid,Items.SHIELD)){
+                    progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
+                }
+            }
+            for(var option:List.of(Items.IRON_BOOTS,Items.IRON_HELMET,Items.IRON_LEGGINGS,Items.IRON_CHESTPLATE)){
+                if(has(copy(output),option))continue;
+                var sample=new ItemStack(option);
+                int quote=NpcArmorChoice.price(sample);
+                if(pop.roster(smith.currentFloor()).stream().noneMatch(s->pop.canBuyArmor(s.profile(),sample,quote)))continue;
+                var grid=armorInput(option);
+                if(craftGoods(level,stock,output,grid,option)){
+                    progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
+                }
+            }
+            for(var option:List.of(SaoItems.STEEL_RING.get(),SaoItems.IRON_AMULET.get())){
+                if(has(copy(output),option))continue;
+                var accessory=(dev.anjo7778.sao.item.AccessoryItem)option;
+                var result=new ItemStack(option);
+                if(pop.roster(smith.currentFloor()).stream().noneMatch(s->pop.canBuyAccessory(s.profile(),result,accessory.price())))continue;
+                var inputs=copy(stock);var products=copy(output);
+                if(consume(inputs,option==SaoItems.STEEL_RING.get()?steel:Items.IRON_INGOT,option==SaoItems.STEEL_RING.get()?1:2)
+                    &&fuel(inputs)&&insert(products,result)){
+                    apply(stock,inputs);apply(output,products);progress.craft(owner,day,Mastery.BLACKSMITHING);return Result.FORGED;
+                }
+            }
+        }
         // Give existing steel bloom first priority, then create new bloom from real iron and carbon,
         // finally smelt actual raw iron. Do not create blends if the furnace cannot refine them.
         boolean blast=furnace.getBlockState().is(Blocks.BLAST_FURNACE);
@@ -252,11 +287,23 @@ public final class NpcForgeWorkshop {
         }
         return Result.COLLECTED;
     }
+    private static CraftingInput armorInput(Item item){
+        String pattern=item==Items.IRON_BOOTS?"101101":item==Items.IRON_HELMET?"111101":item==Items.IRON_LEGGINGS?"111101101":"101111111";
+        var items=new ArrayList<ItemStack>();
+        for(int i=0;i<pattern.length();i++)items.add(pattern.charAt(i)=='1'?new ItemStack(Items.IRON_INGOT):ItemStack.EMPTY);
+        return CraftingInput.of(3,pattern.length()/3,items);
+    }
     private static boolean craftGoods(ServerLevel level,Container stock,Container output,CraftingInput input,Item expected){
         var recipe=level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING,input,level).orElse(null);
         if(recipe==null)return false;
         var result=recipe.value().assemble(input,level.registryAccess());
         if(result.isEmpty()||!result.is(expected)||result.getCount()!=1)return false;
+        if(NpcArmorChoice.slot(result)!=null&&(expected==Items.IRON_BOOTS||expected==Items.IRON_HELMET||expected==Items.IRON_LEGGINGS||expected==Items.IRON_CHESTPLATE)){
+            var tag=result.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
+            var design=new net.minecraft.nbt.CompoundTag();design.putString("set","sao:wayfarer");tag.put("sao_design",design);
+            result.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+            result.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,net.minecraft.network.chat.Component.literal("Wayfarer ").append(result.getHoverName()));
+        }
         var contents=copy(stock);var out=copy(output);
         for(var ingredient:input.items())if(!ingredient.isEmpty()&&!consume(contents,ingredient.getItem(),ingredient.getCount()))return false;
         if(!insert(out,result))return false;

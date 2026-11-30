@@ -10,4 +10,5 @@ public final class CombatBackend {
     private CombatBackend(){}
     public static boolean epicFightLoaded(){return ModList.get().isLoaded("epicfight");}
     public static boolean playerUsesEpicFight(Entity actor){return actor instanceof Player&&epicFightLoaded();}
+    public static boolean npcUsesEpicFight(Entity actor){return actor instanceof dev.anjo7778.sao.entity.CityNpc&&epicFightLoaded();}
 }

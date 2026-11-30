@@ -50,3 +50,7 @@ repo/
 /run-motion/
 
 /run-epic-fight/
+/run-npc-skins/
+
+**/__pycache__/
+*.pyc

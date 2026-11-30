@@ -153,6 +153,15 @@ public final class CityNpc extends PathfinderMob {
     public long originFloor(){return floor;}
     public boolean boundAdventurer(){return profile!=null&&profile.occupation()==Occupation.ADVENTURER;}
     public Profile boundProfile(){return profile;}
+    @Override protected void hurtArmor(DamageSource source,float amount){
+        if(!(level() instanceof ServerLevel server)||!boundAdventurer())return;
+        var slots=new EquipmentSlot[]{EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET};
+        var before=new EnumMap<EquipmentSlot,ItemStack>(EquipmentSlot.class);
+        for(var slot:slots)before.put(slot,getItemBySlot(slot).copy());
+        doHurtEquipment(source,amount,slots);
+        var pop=NpcPopulationData.get(server.getServer());
+        for(var slot:slots)pop.recordArmorWear(getUUID(),slot,before.get(slot),getItemBySlot(slot));
+    }
     @Override public boolean hurt(DamageSource source,float amount){
         if(!(level() instanceof ServerLevel server)||!HuntService.canRetaliate(this,server,source)||!Float.isFinite(amount)||amount<=0)return false;
         // Prototype retreat: keep at least one HP, never create a permanent NPC death or free revival.
@@ -162,7 +171,7 @@ public final class CityNpc extends PathfinderMob {
         setInvulnerable(false);
         try{
             boolean hit=super.hurt(source,bounded);
-            if(hit)HuntService.recordHealth(this,server);
+            if(hit){HuntService.recordHealth(this,server);refreshOwnedArmor();}
             return hit;
         }finally{setInvulnerable(true);}
     }
@@ -216,6 +225,38 @@ public final class CityNpc extends PathfinderMob {
         }
         setItemSlot(EquipmentSlot.MAINHAND,selected);
         setDropChance(EquipmentSlot.MAINHAND,0);
+        refreshOwnedArmor();
+    }
+    public void refreshOwnedArmor(){
+        if(level() instanceof ServerLevel server&&boundAdventurer()&&plan!=null){
+            var pop=NpcPopulationData.get(server.getServer());
+            boolean wear=plan.activity()==Activity.TRAIN||plan.activity()==Activity.EXPLORE||plan.activity()==Activity.RETURN||plan.activity()==Activity.PREPARE;
+            var shield=wear?pop.shield(profile):ItemStack.EMPTY;
+            setItemSlot(EquipmentSlot.OFFHAND,shield);setDropChance(EquipmentSlot.OFFHAND,0);
+            for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
+                setItemSlot(slot,wear?pop.armor(getUUID(),slot):ItemStack.EMPTY);
+                setDropChance(slot,0);
+            }
+            refreshAccessories(pop,wear);
+        }
+    }
+    private void refreshAccessories(NpcPopulationData pop,boolean wear){
+        var ring=wear?pop.accessory(profile,dev.anjo7778.sao.item.AccessoryItem.Kind.RING):ItemStack.EMPTY;
+        var amulet=wear?pop.accessory(profile,dev.anjo7778.sao.item.AccessoryItem.Kind.AMULET):ItemStack.EMPTY;
+        accessoryBonus(getAttribute(Attributes.ATTACK_DAMAGE),"ring",ring.isEmpty()?0:.5);
+        accessoryBonus(getAttribute(Attributes.ARMOR_TOUGHNESS),"amulet",amulet.isEmpty()?0:1);
+        var counts=new HashMap<net.minecraft.resources.ResourceLocation,Integer>();
+        if(wear)for(var slot:List.of(EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET)){
+            var set=dev.anjo7778.sao.item.GearIdentity.set(getItemBySlot(slot));
+            if(set!=null)counts.merge(set,1,Integer::sum);
+        }
+        accessoryBonus(getAttribute(Attributes.ARMOR_TOUGHNESS),"set",counts.values().stream().anyMatch(n->n>=3)?1:0);
+    }
+    private static void accessoryBonus(AttributeInstance attribute,String name,double amount){
+        if(attribute==null)return;
+        var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("sao","npc_"+name);
+        attribute.removeModifier(id);
+        if(amount>0)attribute.addTransientModifier(new AttributeModifier(id,amount,AttributeModifier.Operation.ADD_VALUE));
     }
     @Override public void tick(){
         super.tick();
@@ -353,8 +394,12 @@ public final class CityNpc extends PathfinderMob {
         if(state==null)return InteractionResult.PASS;
         var progress=CharacterProgressData.get(p.serverLevel().getServer()).state(new CharacterProgressData.Owner(CharacterProgressData.Kind.NPC,getUUID()));
         if(p.isShiftKeyDown()){
-            p.sendSystemMessage(Component.literal(profile.name()+" | RPG Lv. "+progress.level()+" | XP "+progress.xpIntoLevel()+"/"+progress.xpForNextLevel()+" | "+profile.occupation()));
-            for(var m:progress.masteryXp().keySet())p.sendSystemMessage(Component.literal(m.name()+" mastery "+progress.mastery(m)+" ("+progress.masteryExperience(m)+" XP)"));
+            var lines=new java.util.ArrayList<String>();
+            lines.add("Character experience: "+progress.xpIntoLevel()+" / "+progress.xpForNextLevel()+" XP");
+            for(var m:progress.masteryXp().keySet())lines.add(dev.anjo7778.sao.network.NpcDialogueNetwork.label(m.name())
+                +" mastery "+progress.mastery(m)+"  /  "+progress.masteryExperience(m)+" XP");
+            if(lines.size()==1)lines.add("No weapon or profession experience recorded yet.");
+            dev.anjo7778.sao.network.NpcDialogueNetwork.show(p,this,"Character profile",progress.level(),lines);
             return InteractionResult.CONSUME;
         }
         String line=NpcDialogue.greetingText(state,p.getUUID(),plan.activity());
@@ -370,7 +415,7 @@ public final class CityNpc extends PathfinderMob {
         if(journey.visiting())line+=" I'm visiting "+RegionalSettlements.site(floor,journey.target()).name()+".";
         if(ledger!=null&&ledger.goal().active()&&state.relationship(p.getUUID()).trust()>=50)
             line+=" My current goal: "+AdventurerGoals.description(ledger.goal())+".";
-        p.sendSystemMessage(Component.literal(profile.name()+": "+line));
+        dev.anjo7778.sao.network.NpcDialogueNetwork.show(p,this,"Conversation",progress.level(),java.util.List.of(line));
         data.remember(floor,getUUID(),NpcDialogue.greeting(getUUID(),p.getUUID(),Math.max(0,level().getDayTime()/24000)));
         getLookControl().setLookAt(p,30,30);
         return InteractionResult.CONSUME;

@@ -16,7 +16,7 @@ jobs:
   build:
     name: Minecraft 1.21.1 / NeoForge / Java 21
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - name: Check out source
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -63,6 +63,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil fonts-dejavu-core xdotool
 
+      - name: Require real UI gallery and native inventory interactions
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && (steps.epic_graphics.outcome == 'success' || steps.expansion_graphics.outcome == 'success') }}
+        timeout-minutes: 14
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/ui-gallery-probe.sh
+
+      - name: Upload UI gallery evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-ui-gallery-evidence-${{ github.run_number }}
+          path: |
+            build/ui-gallery-probe/
+            run-ui-gallery/ui-gallery-evidence/
+            run-ui-gallery/logs/
+            run-ui-gallery/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Require real Epic Fight client acceptance before publishing preview
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
         timeout-minutes: 18
@@ -78,6 +96,28 @@ jobs:
             run-epic-fight/epic-fight-probe/
             run-epic-fight/logs/
             run-epic-fight/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Require native NPC sword combat, motion and dungeon persistence
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        timeout-minutes: 22
+        env:
+          SAO_GROUP_COMBAT_PROBE: '1'
+          SAO_GROUP_DUNGEON_PROBE: '1'
+          SAO_NATIVE_NPC_PROBE: '1'
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/party-recon-probe.sh
+
+      - name: Upload native NPC combat evidence
+        if: ${{ always() && hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-native-npc-evidence-${{ github.run_number }}
+          path: |
+            build/party-recon-probe/
+            run-party-recon/party-recon-evidence/
+            run-party-recon/logs/
+            run-party-recon/crash-reports/
           if-no-files-found: warn
           retention-days: 14
 
@@ -124,6 +164,24 @@ jobs:
             run-onboarding/onboarding-evidence/
             run-onboarding/logs/
             run-onboarding/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Require weapon mastery purchase, native damage and save reopening
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && (steps.epic_graphics.outcome == 'success' || steps.expansion_graphics.outcome == 'success') }}
+        timeout-minutes: 14
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/weapon-mastery-probe.sh
+
+      - name: Upload weapon mastery evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-weapon-mastery-evidence-${{ github.run_number }}
+          path: |
+            build/weapon-mastery-probe/
+            run-weapon-mastery/weapon-mastery-evidence/
+            run-weapon-mastery/logs/
+            run-weapon-mastery/crash-reports/
           if-no-files-found: warn
           retention-days: 14
 

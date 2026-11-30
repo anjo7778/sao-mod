@@ -270,6 +270,7 @@ public final class AdventureSimulationData extends SavedData {
             var hunt=pop.partyHunt(group.leader());
             if(hunt!=null&&hunt.matches(group,mission)){
                 if(hunt.status()==PartyHunt.Status.RETREATED)safe=false;
+                if(!anyAbsent&&NpcFieldDungeon.holding(level,group,mission,hunt))reached=false;
                 if(hunt.active()){
                     if(anyAbsent||epoch-mission.since()>=PartyHunt.WINDOW_EPOCHS){
                         pop.closePartyHunt(group.leader(),PartyHunt.Status.EXPIRED);

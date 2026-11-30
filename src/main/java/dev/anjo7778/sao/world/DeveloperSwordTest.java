@@ -1,8 +1,6 @@
 package dev.anjo7778.sao.world;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.anjo7778.sao.compat.CombatBackend;
@@ -143,10 +141,15 @@ public final class DeveloperSwordTest {
             skill.name(),complete?"COMPLETE":"MISSED/INTERRUPTED",s.hits,skill.move.hits,s.damage,
             dummy==null?"":String.format(Locale.ROOT," | Dummy HP %.1f/%.0f",dummy.getHealth(),dummy.getMaxHealth()))),false);
     }
+    public static void nativeHit(ServerPlayer p,float damage){
+        var s=session(p);if(s==null||!Float.isFinite(damage)||damage<=0)return;
+        s.hits++;s.damage+=damage;var dummy=target(p);if(dummy!=null)dummyName(dummy,s.damage);
+        p.displayClientMessage(Component.literal(String.format(Locale.ROOT,
+            "[TEST] Native attack | hit %d | %.2f damage | total %.2f",s.hits,damage,s.damage)),false);
+    }
     public static String report(ServerPlayer p){
-        var s=session(p);if(s==null)return "Developer test mode OFF";
-        return String.format(Locale.ROOT,"[TEST] mastery %d | cooldown %s | stamina %s | last %s | hits %d | damage %.2f",
-            s.mastery,s.cooldown?"ON":"OFF",s.stamina?"ON":"OFF",s.lastSkill==null?"none":s.lastSkill.name(),s.hits,s.damage);
+        var s=session(p);if(s==null)return "Developer training target OFF";
+        return String.format(Locale.ROOT,"[TEST] Native combat target | hits %d | damage %.2f | no XP or tree grants",s.hits,s.damage);
     }
     /** Tagged dummies cannot become persistent combat resources or NPC hunt targets.
      * Stale targets are removed when the owner disconnects, changes mode/floor, or reloads. */
@@ -173,29 +176,10 @@ public final class DeveloperSwordTest {
             .then(Commands.literal("on").executes(ctx->{var p=ctx.getSource().getPlayerOrException();
                 if(!enable(p)){reply(p,"Test mode requires the lone local owner, Creative, cheats, an unlocked Aincrad floor and Epic Fight.");return 0;}
                 dev.anjo7778.sao.network.ProfileNetwork.push(p);
-                return reply(p,"[TEST] ON: Epic Fight battle mode enabled. Equip a single sword; X previews the selected skill or attacks your valid training dummy. No saved progression.");
+                return reply(p,"[TEST] ON: Native Epic Fight training target enabled. Use normal weapon attacks. Dummy hits grant no saved progression or tree points.");
             }))
-            .then(Commands.literal("off").executes(ctx->{var p=ctx.getSource().getPlayerOrException();disable(p);dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] OFF. Temporary overrides discarded.");}))
+            .then(Commands.literal("off").executes(ctx->{var p=ctx.getSource().getPlayerOrException();disable(p);dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] OFF. Training target removed.");}))
             .then(Commands.literal("status").executes(ctx->reply(ctx.getSource().getPlayerOrException(),report(ctx.getSource().getPlayerOrException()))))
-            .then(Commands.literal("mastery").then(Commands.argument("level",IntegerArgumentType.integer(1,1000)).executes(ctx->{
-                var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
-                s.mastery=IntegerArgumentType.getInteger(ctx,"level");dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,report(p));
-            })))
-            .then(Commands.literal("rank").then(Commands.argument("skill",StringArgumentType.word())
-                .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
-                .then(Commands.argument("rank",IntegerArgumentType.integer(1,SwordSkillProgress.MAX_RANK)).executes(ctx->{
-                    var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
-                    var skill=parse(StringArgumentType.getString(ctx,"skill"));if(skill==null)return reply(p,"Unknown sword skill.");
-                    s.ranks.put(skill,IntegerArgumentType.getInteger(ctx,"rank"));dev.anjo7778.sao.network.ProfileNetwork.push(p);return reply(p,"[TEST] "+skill+" rank "+s.ranks.get(skill));
-                }))))
-            .then(Commands.literal("cooldown").then(Commands.argument("enabled",BoolArgumentType.bool()).executes(ctx->{
-                var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
-                s.cooldown=BoolArgumentType.getBool(ctx,"enabled");return reply(p,report(p));
-            })))
-            .then(Commands.literal("stamina").then(Commands.argument("enabled",BoolArgumentType.bool()).executes(ctx->{
-                var p=ctx.getSource().getPlayerOrException();var s=requireSession(p);if(s==null)return 0;
-                s.stamina=BoolArgumentType.getBool(ctx,"enabled");return reply(p,report(p));
-            })))
             .then(Commands.literal("dummy")
                 .executes(ctx->spawnReply(ctx.getSource().getPlayerOrException(),1.5))
                 .then(Commands.argument("distance",DoubleArgumentType.doubleArg(1,3.7)).executes(ctx->
@@ -209,19 +193,18 @@ public final class DeveloperSwordTest {
                 .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
                     Skill skill=parse(StringArgumentType.getString(ctx,"skill"));
                     if(skill==null){reply(p,"Unknown sword skill.");return 0;}
-                    EpicFightSkillBridge.intent(p,6,skill.ordinal());return 1;
+                    return reply(p,"[TEST] Active sword techniques were replaced by weapon mastery. Use Epic Fight normal attacks.");
                 })))
             .then(Commands.literal("play").then(Commands.argument("skill",StringArgumentType.word())
                 .suggests((ctx,b)->net.minecraft.commands.SharedSuggestionProvider.suggest(Arrays.stream(Skill.values()).map(k->k.name().toLowerCase(Locale.ROOT)),b))
                 .executes(ctx->{var p=ctx.getSource().getPlayerOrException();if(requireSession(p)==null)return 0;
                     Skill skill=parse(StringArgumentType.getString(ctx,"skill"));
-                    if(skill==null||!EpicFightSkillBridge.preview(p,skill))return reply(p,"[TEST] Preview unavailable: equip a single sword, stand still and enter battle mode.");
-                    return reply(p,"[TEST] Animation-only preview: "+skill.name()+" (no hit, movement or cost).");
+                    return reply(p,"[TEST] Custom technique previews are retired. Weapon attacks use existing Epic Fight animations.");
                 })));
     }
     private static int spawnReply(ServerPlayer p,double distance){
         if(requireSession(p)==null)return 0;
         if(dummy(p,distance)==null){reply(p,"[TEST] Stand on clear ground outside town, non-Peaceful difficulty, facing an open spot.");return 0;}
-        return reply(p,"[TEST] Training dummy ready. Face it and press X. Actual health and cumulative damage stay visible until your next cast or /sao test reset.");
+        return reply(p,"[TEST] Training dummy ready. Face it and use the normal Epic Fight attack. Use /sao test reset to restore its health.");
     }
 }
