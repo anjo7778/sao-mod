@@ -40,6 +40,8 @@ while ((SECONDS<deadline)); do
             cp "${frames[n/2]}" "$out/motion-stills/$name-middle.png"
             cp "${frames[n-1]}" "$out/motion-stills/$name-end.png"
         done
+        # Preserve bounded recorder evidence even if its validation fails.
+        cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"
         # Inspect real framebuffer files and ordinary menu input trace.
         /usr/bin/python3 - <<'PY_CAPTURE'
 from pathlib import Path
@@ -52,7 +54,8 @@ status=json.loads((folder/"status.json").read_text())
 assert status["session"]==sid and status["schema"]==1 and status["pid"]>0
 assert (folder/"active.lock").stat().st_size==1 and not (root/"request.json").exists()
 clips=sorted(folder.glob("clip-??-*"))
-assert 2<=len(clips)<=12
+# Nearby menu actions intentionally extend the same capture window.
+assert 1<=len(clips)<=12
 frames=[p for c in clips for p in c.glob("frame-*.png")]
 assert 3<=len(frames)<=480
 assert sum(p.stat().st_size for p in frames)<=64*1024*1024
@@ -71,13 +74,13 @@ menus=[v for v in by_id.values() if v[0]["code"]=="menu" and
        has(v,"client","menu_opened") and has(v,"visual","menu_gesture_rendered") and
        has(v,"visual","menu_rendered")]
 assert len(menus)>=2,"First- and third-person menu input must reach real rendering"
+assert all(has(v,"capture","linked") for v in menus),"Both menu actions must link to captured frames"
 assert any(e["stage"]=="capture" and e["code"]=="linked" for e in events)
 print("SAO_NATIVE_MENU_CAPTURE_OK",len(clips),len(frames),len(menus))
 for p in Path("run-epic-fight/epic-fight-probe").glob("*.png"):
     with Image.open(p) as im:
         im.verify()
 PY_CAPTURE
-        cp -r run-epic-fight/mts-local-capture/sessions/0123456789abcdef0123456789abcdef "$out/local-studio-evidence"
         rm -rf "$out/frames"
         grep 'SAO_EF_' "$log"
         echo 'SAO_EF_NATIVE_MOTION_CAPTURE_OK'
