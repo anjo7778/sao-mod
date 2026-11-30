@@ -29,7 +29,7 @@ rows=list(csv.DictReader((root/'frames.tsv').open(),delimiter='\t'))
 assert len(rows)>=56, 'Incomplete real UI gallery'
 names={r['image'] for r in rows}
 assert len(names)==len(rows), 'Duplicate framebuffer receipt'
-required=['menu-character','menu-equipment','menu-tech-tree','menu-professions','menu-social','menu-world','menu-controls','menu-camera','menu-guide','inventory','tech-tree','creator-race','creator-body','creator-skin','creator-hair','creator-clothing','creator-identity','identity-dialog','camera','link-start','hud-compact','hud-standard','hud-classic','hud-low','hud-hidden','npc-conversation','npc-profile','npc-profile-scrolled','npc-world-menu']
+required=['menu-character','menu-equipment','menu-tech-tree','menu-professions','menu-social','menu-world','menu-controls','menu-camera','menu-guide','inventory','tech-tree','creator-race','creator-body','creator-skin','creator-hair','creator-clothing','creator-identity','identity-dialog','camera','link-start','hud-compact','hud-standard','hud-classic','hud-low','hud-chat','hud-hidden','npc-conversation','npc-profile','npc-profile-scrolled','npc-world-menu']
 for prefix,logical,physical in [('wide-', '640x360',(1280,720)),('compact-','320x240',(640,480))]:
     for name in required:
         assert prefix+name in names, 'Missing '+prefix+name

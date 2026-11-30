@@ -63,6 +63,24 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil fonts-dejavu-core xdotool
 
+      - name: Require real UI gallery and native inventory interactions
+        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && (steps.epic_graphics.outcome == 'success' || steps.expansion_graphics.outcome == 'success') }}
+        timeout-minutes: 14
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/ui-gallery-probe.sh
+
+      - name: Upload UI gallery evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-ui-gallery-evidence-${{ github.run_number }}
+          path: |
+            build/ui-gallery-probe/
+            run-ui-gallery/ui-gallery-evidence/
+            run-ui-gallery/logs/
+            run-ui-gallery/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Require real Epic Fight client acceptance before publishing preview
         if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
         timeout-minutes: 18
@@ -164,24 +182,6 @@ jobs:
             run-weapon-mastery/weapon-mastery-evidence/
             run-weapon-mastery/logs/
             run-weapon-mastery/crash-reports/
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Require real UI gallery and native inventory interactions
-        if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && (steps.epic_graphics.outcome == 'success' || steps.expansion_graphics.outcome == 'success') }}
-        timeout-minutes: 14
-        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/ui-gallery-probe.sh
-
-      - name: Upload UI gallery evidence
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: sao-ui-gallery-evidence-${{ github.run_number }}
-          path: |
-            build/ui-gallery-probe/
-            run-ui-gallery/ui-gallery-evidence/
-            run-ui-gallery/logs/
-            run-ui-gallery/crash-reports/
           if-no-files-found: warn
           retention-days: 14
 

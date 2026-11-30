@@ -92,7 +92,7 @@ public final class UiGalleryProbe {
                     +c.getWindow().getGuiScaledWidth()+"x"+c.getWindow().getGuiScaledHeight()+"\t"
                     +(c.screen==null?"world":c.screen.getClass().getSimpleName()));
             }
-            if(capturePending.contains("-hud-")&&!capturePending.endsWith("hidden"))UiGalleryHud.verifyPixels(c,path);
+            if(capturePending.contains("-hud-")&&!capturePending.endsWith("hidden")&&!capturePending.endsWith("chat"))UiGalleryHud.verifyPixels(c,path);
             LOG.info("SAO_UI_FRAME {}",capturePending);CAPTURED.add(capturePending);capturePending=null;
         }catch(Exception ex){throw new IllegalStateException("Could not capture actual UI framebuffer",ex);}
     }
@@ -189,8 +189,16 @@ public final class UiGalleryProbe {
                 hud++;ticks=0;
             }
             case 11->{
+                if(c.screen instanceof net.minecraft.client.gui.screens.ChatScreen){
+                    if(ticks<8)return;
+                    require(AincradHud.targetBounds(c.getWindow().getGuiScaledWidth())==null
+                        &&AdventureGuide.bounds(c.getWindow().getGuiScaledWidth(),c.getWindow().getGuiScaledHeight())==null,
+                        "Focused chat keeps the upper overlay area clear");
+                    if(!captured(c,prefix()+"hud-chat"))return;c.screen.onClose();c.options.hideGui=true;next();return;
+                }
                 if(ticks<20||c.player.getHealth()>6)return;UiGalleryHud.verify(c,true,false);
-                if(!captured(c,prefix()+"hud-low"))return;c.options.hideGui=true;next();
+                if(!captured(c,prefix()+"hud-low"))return;
+                c.setScreen(new net.minecraft.client.gui.screens.ChatScreen(""));ticks=0;
             }
             case 12->{
                 if(ticks<8)return;require(!AincradHud.active()&&AincradHud.targetBounds(c.getWindow().getGuiScaledWidth())==null

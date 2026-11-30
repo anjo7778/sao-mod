@@ -129,7 +129,12 @@ public final class AincradHud {
             noticeUntil=now+3_000_000_000L;
         }
         seenXp=s.xp();seenLevel=s.level();
-        if(c.screen!=null&&!(c.screen instanceof ChatScreen))return;
+        if(c.screen!=null){
+            // Focused chat can fill the upper-left column at a high GUI scale.
+            // Keep only the bottom controls below its message area while typing.
+            if(c.screen instanceof ChatScreen)hotbar(g,width,height,p,s);
+            return;
+        }
         HudBounds health=healthBounds(width);
         String value=number(p.getHealth())+" / "+number(p.getMaxHealth());
         AincradHealthGauge.draw(g,health.x,health.y,health.width,s.name(),s.level(),value,hp,hpTrail,
@@ -175,7 +180,6 @@ public final class AincradHud {
             text(g,notice,x+7,info+4,AincradUi.ACCENT,n-12);
         }
         hotbar(g,width,height,p,s);
-        if(c.screen!=null)return;
         LivingEntity target=target();HudBounds targetCard=targetBounds(width);
         if(target!=null&&targetCard!=null)drawTarget(g,target,targetCard);
         // The narrow layout reserves its bottom corners for chat and Epic Fight.
