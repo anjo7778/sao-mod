@@ -13,6 +13,31 @@ final class AincradUi {
     static final int ACCENT=0xffefb45d, ACCENT_HOVER=0xffffcf83, SUCCESS=0xff89d4ae, DANGER=0xfff18c87;
     static final int PANEL=0xf21a2530, SURFACE=0xf021303c, RAISED=0xff2c3d4b, LINE=0xff435461, INK=0xff19212a;
     private AincradUi() {}
+    private static net.minecraft.world.entity.LivingEntity portraitActor;
+    static boolean inPortrait(net.minecraft.world.entity.LivingEntity actor){return portraitActor==actor;}
+
+
+    /** Stable UI portrait with enough headroom for the existing appearance rig.
+     * Render rotations and the name-label context are restored in the same frame. */
+    static void portrait(GuiGraphics g,net.minecraft.world.entity.LivingEntity actor,int x,int y,int w,int h){
+        if(w<8||h<12)return;
+        var previous=portraitActor;
+        float body=actor.yBodyRot,oldBody=actor.yBodyRotO,head=actor.yHeadRot,oldHead=actor.yHeadRotO;
+        float yaw=actor.getYRot(),oldYaw=actor.yRotO,pitch=actor.getXRot(),oldPitch=actor.xRotO;
+        portraitActor=actor;g.enableScissor(x,y,x+w,y+h);
+        try{
+            actor.yBodyRot=actor.yBodyRotO=actor.yHeadRot=actor.yHeadRotO=actor.yRotO=180;
+            actor.setYRot(180);actor.xRotO=0;actor.setXRot(0);
+            float scale=Math.max(6,Math.min(w*.60f,h*.39f));
+            net.minecraft.client.gui.screens.inventory.InventoryScreen.renderEntityInInventory(g,x+w/2f,y+h*.54f,scale,
+                new org.joml.Vector3f(0,actor.getBbHeight()*.54f,0),
+                new org.joml.Quaternionf().rotateZ((float)Math.PI),null,actor);
+        }finally{
+            actor.yBodyRot=body;actor.yBodyRotO=oldBody;actor.yHeadRot=head;actor.yHeadRotO=oldHead;
+            actor.setYRot(yaw);actor.yRotO=oldYaw;actor.setXRot(pitch);actor.xRotO=oldPitch;
+            portraitActor=previous;g.disableScissor();
+        }
+    }
 
     static void backdrop(GuiGraphics g,int w,int h){
         g.fillGradient(0,0,w,h,0x96090f16,0xc0101b26);

@@ -6,7 +6,6 @@ import dev.anjo7778.sao.simulation.HudLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.HumanoidArm;
@@ -81,7 +80,10 @@ public final class AincradHud {
         int left=active()?healthBounds(screenWidth).right()+12:8;
         int preferred=switch(MenuPreferences.hudSize){case COMPACT->184;case STANDARD->208;case CLASSIC->228;};
         int minimum=Math.min(112,Math.max(1,screenWidth-18));
-        return Math.max(minimum,Math.min(preferred,screenWidth-left-9));
+        // At a high GUI scale the guide otherwise reaches across the crosshair.
+        // Keep the entire dock to the right of the center aiming area.
+        int aimSafeWidth=Math.max(minimum,screenWidth/2-17);
+        return Math.min(aimSafeWidth,Math.max(minimum,Math.min(preferred,screenWidth-left-9)));
     }
     static LivingEntity target(){
         var c=Minecraft.getInstance();
@@ -129,12 +131,9 @@ public final class AincradHud {
             noticeUntil=now+3_000_000_000L;
         }
         seenXp=s.xp();seenLevel=s.level();
-        if(c.screen!=null){
-            // Focused chat can fill the upper-left column at a high GUI scale.
-            // Keep only the bottom controls below its message area while typing.
-            if(c.screen instanceof ChatScreen)hotbar(g,width,height,p,s);
-            return;
-        }
+        // Focused chat uses both the left message column and the bottom input
+        // field. Every open screen therefore owns its entire presentation area.
+        if(c.screen!=null)return;
         HudBounds health=healthBounds(width);
         String value=number(p.getHealth())+" / "+number(p.getMaxHealth());
         AincradHealthGauge.draw(g,health.x,health.y,health.width,s.name(),s.level(),value,hp,hpTrail,

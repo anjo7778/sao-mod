@@ -93,6 +93,7 @@ public final class UiGalleryProbe {
                     +(c.screen==null?"world":c.screen.getClass().getSimpleName()));
             }
             if(capturePending.contains("-hud-")&&!capturePending.endsWith("hidden")&&!capturePending.endsWith("chat"))UiGalleryHud.verifyPixels(c,path);
+            if(c.screen instanceof NpcDialogueScreen dialogue)verifyDialoguePixels(c,dialogue,path);
             LOG.info("SAO_UI_FRAME {}",capturePending);CAPTURED.add(capturePending);capturePending=null;
         }catch(Exception ex){throw new IllegalStateException("Could not capture actual UI framebuffer",ex);}
     }
@@ -321,6 +322,9 @@ public final class UiGalleryProbe {
     private static boolean captured(Minecraft c,String label){
         if(CAPTURED.contains(label))return true;
         if(capturePending==null){
+            // Fixture inventory/XP grants can enqueue recipe/advancement toasts.
+            // Clear those test notifications so they cannot obscure the screen under review.
+            c.getToasts().clear();
             if(c.screen!=null){
                 c.screen.setFocused(null);for(var child:c.screen.children())if(child instanceof AbstractWidget w)w.setFocused(false);
                 long window=c.getWindow().getWindow();GLFW.glfwSetCursorPos(window,2,2);
@@ -329,6 +333,22 @@ public final class UiGalleryProbe {
             }
             capturePending=label;captureScreen=c.screen;captureAfter=frames+3;
         }return false;
+    }
+    private static void verifyDialoguePixels(Minecraft c,NpcDialogueScreen screen,Path path){
+        // This detects the actual second-backdrop bug found in image review:
+        // widgets stayed bright while the already-drawn dialogue text was dimmed.
+        try{
+            var image=javax.imageio.ImageIO.read(path.toFile());
+            double sx=image.getWidth()/(double)c.getWindow().getGuiScaledWidth(),sy=image.getHeight()/(double)c.getWindow().getGuiScaledHeight();
+            int matches=0,color=AincradUi.TEXT;
+            for(int y=(int)(screen.textY()*sy);y<(screen.textY()+screen.textHeight())*sy;y++)
+                for(int x=(int)(screen.textX()*sx);x<(screen.textX()+screen.textWidth())*sx;x++){
+                    int pixel=image.getRGB(x,y);
+                    if(Math.abs((pixel>>>16&255)-(color>>>16&255))<=12&&Math.abs((pixel>>>8&255)-(color>>>8&255))<=12
+                        &&Math.abs((pixel&255)-(color&255))<=12)matches++;
+                }
+            require(matches>=30,"Actual NPC reply text keeps its intended foreground contrast: "+matches);
+        }catch(java.io.IOException ex){throw new IllegalStateException("NPC dialogue framebuffer could not be read",ex);}
     }
     private static String prefix(){return view==0?"wide-":"compact-";}
     private static Path evidence(Minecraft c){return c.gameDirectory.toPath().resolve("ui-gallery-evidence");}

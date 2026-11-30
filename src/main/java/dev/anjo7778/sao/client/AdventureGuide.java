@@ -81,9 +81,12 @@ public final class AdventureGuide {
             default->{}
         }
     }
-    private static String hint(Minecraft c,AdventureGuideProgress p){
+    private static String hint(Minecraft c,AdventureGuideProgress p,int width){
         return switch(p){
-            case MOVE->"Walk 4 blocks: "+c.options.keyUp.getTranslatedKeyMessage().getString()+" / "+c.options.keyLeft.getTranslatedKeyMessage().getString()+" / "+c.options.keyDown.getTranslatedKeyMessage().getString()+" / "+c.options.keyRight.getTranslatedKeyMessage().getString()+".";
+            case MOVE->{
+                String keys=c.options.keyUp.getTranslatedKeyMessage().getString()+" / "+c.options.keyLeft.getTranslatedKeyMessage().getString()+" / "+c.options.keyDown.getTranslatedKeyMessage().getString()+" / "+c.options.keyRight.getTranslatedKeyMessage().getString();
+                yield width<180?"Walk 4 blocks.\n"+keys:"Walk 4 blocks: "+keys+".";
+            }
             case EQUIP->"Select a weapon in your hotbar.";
             case MENU->"Open your menu with M (default).";
             case FAVORITES->"Open Mastery with B (default).";
@@ -111,9 +114,12 @@ public final class AdventureGuide {
         int w=AincradHud.rightDockWidth(screenWidth),available=screenHeight-y-48;
         if(w<90||available<60)return null;
         var c=Minecraft.getInstance();
-        int lines=Math.min(3,c.font.split(net.minecraft.network.chat.Component.literal(hint(c,step)),w-16).size());
+        int lines=Math.min(3,c.font.split(net.minecraft.network.chat.Component.literal(hint(c,step,w)),w-16).size());
         lines=Math.min(lines,Math.max(1,(available-48)/12));
-        return new AincradHud.HudBounds(screenWidth-w-9,y,w,48+lines*12);
+        var proposed=new AincradHud.HudBounds(screenWidth-w-9,y,w,48+lines*12);
+        // Optional guidance yields to an actually submitted NPC review. Its
+        // saved step continues unchanged and reappears when the review clears.
+        return AincradWorldMenu.overlaps(proposed)?null:proposed;
     }
     @SubscribeEvent public static void render(RenderGuiEvent.Post event){
         GuiGraphics g=event.getGuiGraphics();var b=bounds(g.guiWidth(),g.guiHeight());
@@ -126,7 +132,7 @@ public final class AdventureGuide {
         if(step.active())AincradUi.right(g,c.font,(step.ordinal()+1)+" / 5",x+w-8,y+8,AincradUi.ACCENT,28);
         AincradUi.text(g,c.font,displayTitle(),x+8,y+23,AincradUi.TEXT,w-16);
         int lines=(h-48)/12;
-        AincradUi.wrap(g,c.font,hint(c,step),x+8,y+38,w-16,AincradUi.MUTED,lines);
+        AincradUi.wrap(g,c.font,hint(c,step,w),x+8,y+38,w-16,AincradUi.MUTED,lines);
         int gap=3,part=(w-16-gap*4)/5,done=step.active()?step.ordinal():5;
         for(int i=0;i<5;i++){
             int px=x+8+i*(part+gap);

@@ -29,6 +29,9 @@ public final class AincradMarkers {
         var c=Minecraft.getInstance();var e=event.getEntity();var player=c.player;
         if(player==null||e==player||!e.isAlive()||e.isInvisibleTo(player)||e.distanceToSqr(player)>24*24)return;
         boolean targeted=c.hitResult instanceof EntityHitResult hit&&hit.getEntity()==e;
+        // Epic Fight owns the focused target indicator, including its visibility
+        // preference. Nearby untargeted residents retain their role markers.
+        if(targeted&&dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())return;
         int color;
         if(e instanceof CityNpc npc){
             color=color(npc.displayOccupation());

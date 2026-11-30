@@ -5,7 +5,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -56,7 +55,7 @@ public final class AincradInventoryScreen extends AbstractContainerScreen<Invent
             AincradUi.surface(g,x-8,y-9,192,184);
             AincradUi.text(g,font,"Click to move  /  Shift to transfer  /  Right-click to split",frameX+115,frameY+frameH-25,AincradUi.MUTED,frameW-128);
         }else{
-            AincradUi.icon(g,1,frameX+10,frameY+9,14,AincradUi.ACCENT);
+            AincradUi.icon(g,8,frameX+10,frameY+9,14,AincradUi.ACCENT);
             AincradUi.text(g,font,"Equipment & inventory",frameX+29,frameY+12,AincradUi.TEXT,frameW-37);
             AincradUi.rule(g,frameX+10,frameY+27,frameW-20);
             AincradUi.text(g,font,"Shift-click: transfer",frameX+77,frameY+frameH-17,AincradUi.MUTED,frameW-87);
@@ -72,7 +71,7 @@ public final class AincradInventoryScreen extends AbstractContainerScreen<Invent
             if(!slot.hasItem()&&slot.index==45)AincradUi.outline(g,sx+5,sy+4,6,8,0xff465a69);
         }
         AincradUi.text(g,font,"CRAFT",x+99,y+4,AincradUi.MUTED,66);
-        AincradUi.text(g,font,"INVENTORY",x+8,y+74,AincradUi.MUTED,154);
+        AincradUi.right(g,font,"INVENTORY",x+169,y+74,AincradUi.MUTED,70);
         // The arrow sits between the native 2x2 grid and its real result slot.
         g.fill(x+134,y+35,x+147,y+37,AincradUi.ACCENT);
         for(int i=0;i<4;i++)g.fill(x+144+i,y+32+i,x+145+i,y+40-i,AincradUi.ACCENT);
@@ -83,9 +82,7 @@ public final class AincradInventoryScreen extends AbstractContainerScreen<Invent
             AincradUi.center(g,font,Integer.toString(owner.getArmorValue()),x+30,y+36,43,AincradUi.TEXT);
             AincradUi.center(g,font,"points",x+30,y+51,43,AincradUi.MUTED);
         }else if(minecraft!=null&&minecraft.player==owner){
-            g.enableScissor(x+26,y+7,x+76,y+72);
-            try{InventoryScreen.renderEntityInInventoryFollowsMouse(g,x+26,y+7,x+76,y+72,29,.0625f,mouseX,mouseY,owner);}
-            finally{g.disableScissor();}
+            AincradUi.portrait(g,owner,x+26,y+7,50,65);
         }
     }
     private void drawCharacter(GuiGraphics g,int mouseX,int mouseY){
@@ -100,9 +97,7 @@ public final class AincradInventoryScreen extends AbstractContainerScreen<Invent
         g.fillGradient(modelX,modelY,modelX+modelW,modelY+modelH,0x001b2935,0xff14212b);
         g.fill(modelX+21,modelY+modelH-7,modelX+modelW-21,modelY+modelH-5,0xff52616a);
         if(minecraft!=null&&minecraft.player==owner){
-            g.enableScissor(modelX,modelY,modelX+modelW,modelY+modelH);
-            try{InventoryScreen.renderEntityInInventoryFollowsMouse(g,modelX,modelY,modelX+modelW,modelY+modelH-8,52,.0625f,mouseX,mouseY,owner);}
-            finally{g.disableScissor();}
+            AincradUi.portrait(g,owner,modelX,modelY,modelW,modelH-8);
         }
         int info=x+127,iw=w-139;
         AincradUi.kicker(g,font,"VITALITY",info,y+49,iw);

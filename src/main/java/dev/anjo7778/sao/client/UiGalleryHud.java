@@ -26,13 +26,18 @@ final class UiGalleryHud {
         cards.add(new Card("hotbar",AincradHud.hotbarBounds(w,h)));
         var target=AincradHud.targetBounds(w);
         var guide=AdventureGuide.bounds(w,h);
+        var aimingArea=new AincradHud.HudBounds(w/2-6,h/2-6,12,12);
         if(requireTarget)require(target!=null,"The requested real crosshair target card is absent");
         if(requireGuide)require(guide!=null,"The requested persisted guide is absent");
         if(target!=null){
             require(target.width()>=Math.min(112,w-18),"Target text has no practical readable width");
+            require(!target.overlaps(aimingArea),"The real target card covers the aiming area");
             cards.add(new Card("target",target));
         }
-        if(guide!=null)cards.add(new Card("guide",guide));
+        if(guide!=null){
+            require(!guide.overlaps(aimingArea),"The real guide covers the aiming area");
+            cards.add(new Card("guide",guide));
+        }
         for(int i=0;i<cards.size();i++){
             Card card=cards.get(i);inside(card.name,card.bounds,w,h);
             for(int j=i+1;j<cards.size();j++){

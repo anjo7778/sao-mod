@@ -119,7 +119,7 @@ final class UiGalleryWorld {
             var body=new AABB(observerX-.31,y,observerZ-.31,observerX+.31,y+1.81,observerZ+.31);
             if(!level.noCollision(player,body))continue;
             var eye=new Vec3(observerX,y+player.getEyeHeight(),observerZ);
-            var anchor=new Vec3(x+forwardX*.85+sideX*.42,y+1.45,z+forwardZ*.85+sideZ*.42);
+            var anchor=new Vec3(x+forwardX*.85+sideX*.42,y+AincradWorldMenu.ANCHOR_HEIGHT,z+forwardZ*.85+sideZ*.42);
             if(level.clip(new ClipContext(eye,anchor,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,player)).getType()!=HitResult.Type.MISS)continue;
             float playerYaw=(float)Math.toDegrees(Math.atan2(-(anchor.x-eye.x),anchor.z-eye.z));
             float pitch=(float)Math.toDegrees(Math.atan2(eye.y-anchor.y,Math.hypot(anchor.x-eye.x,anchor.z-eye.z)));
@@ -180,10 +180,16 @@ final class UiGalleryWorld {
         require(w==viewportW&&h==viewportH,"Projection was observed at the current viewport");
         require(bounds.left()>=4&&bounds.top()>=4&&bounds.right()<=w-4&&bounds.bottom()<=h-4,"Whole NPC review fits inside the real viewport");
         float bw=bounds.right()-bounds.left(),bh=bounds.bottom()-bounds.top();
-        require(bw>=h*.22f&&bh>=h*.11f,"Projection occupies a readable bounded area at conversation distance");
+        float glyphHeight=bh/AincradMenu.NPC_H*client.font.lineHeight;
+        require(glyphHeight>=6.3f,"Actual projected native glyphs remain readable at conversation distance: "+glyphHeight);
         require(bw<=w*.75f&&bh<=h*.60f,"Projection remains bounded rather than covering the screen");
         require(bw/bh>1.4f&&bw/bh<2.1f,"World card retains its intended aspect ratio");
-        require(npc.distanceToSqr(client.player)>=2.5*2.5&&npc.distanceToSqr(client.player)<=6.5*6.5,"Observer remains at real conversation distance");
+        require(npc.distanceToSqr(client.player)>=3.5*3.5&&npc.distanceToSqr(client.player)<=5*5,"Observer remains near the prepared four-block conversation distance");
+        require(AincradHud.active(),"World review uses the actual survival HUD for overlay checks");
+        require(!bounds.overlaps(AincradHud.vitalsBounds(w)),"World review stays clear of live health and vitals");
+        require(!bounds.overlaps(AincradHud.targetBounds(w)),"World review stays clear of the real target card");
+        require(!bounds.overlaps(AincradHud.hotbarBounds(w,h)),"World review stays clear of the live hotbar");
+        require(!bounds.overlaps(AdventureGuide.bounds(w,h)),"Optional guide yields to the actual rendered world review");
         int visible=0;
         for(var candidate:client.level.entitiesForRendering())if(candidate instanceof CityNpc other){
             var otherBounds=AincradWorldMenu.bounds(other.getUUID());
@@ -193,8 +199,8 @@ final class UiGalleryWorld {
             }
         }
         require(visible>=1&&visible<=4,"Production world renderer retains its four-card budget");
-        LOG.info("SAO_UI_WORLD_MENU_OK viewport={}x{} actor={} age={} bounds={},{},{},{} size={}x{} visible={}",
-            w,h,npc.getUUID(),age,bounds.left(),bounds.top(),bounds.right(),bounds.bottom(),bw,bh,visible);
+        LOG.info("SAO_UI_WORLD_MENU_OK viewport={}x{} actor={} age={} bounds={},{},{},{} size={}x{} glyphHeight={} visible={}",
+            w,h,npc.getUUID(),age,bounds.left(),bounds.top(),bounds.right(),bounds.bottom(),bw,bh,glyphHeight,visible);
     }
     private static boolean finite(AincradWorldMenu.ProjectedBounds bounds){
         return Float.isFinite(bounds.left())&&Float.isFinite(bounds.top())&&Float.isFinite(bounds.right())&&Float.isFinite(bounds.bottom());

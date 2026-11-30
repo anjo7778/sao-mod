@@ -30,8 +30,9 @@ import java.util.function.Consumer;
 public final class HdAvatarScreen extends Screen {
     private static final String[] TABS={"Race","Body","Face & skin","Hair","Clothing","Identity"};
     private static final String[] DESCRIPTIONS={"Choose your ancestry","Choose a silhouette","Your HD skin and surface detail","Style and color","Traveler appearance","Name and starting weapon"};
+    private static final String[] COMPACT_DESCRIPTIONS={"Your ancestry","Body shape","Skin & detail","Style & color","Outfit & color","Name & weapon"};
     private static final String[] SHORT_TABS={"Race","Body","Skin","Hair","Clothing","Identity"};
-    private static final String[] NAV_HINTS={"Ancestry","Silhouette","Avatar texture","Style & color","Outfit & details","Name & weapon"};
+    private static final String[] NAV_HINTS={"Ancestry","Silhouette","Texture","Style & tone","Outfit","Name & gear"};
     private final Screen parent;
     private final boolean onboarding;
     private AvatarAppearance draft;
@@ -275,16 +276,36 @@ public final class HdAvatarScreen extends Screen {
     int previewCenterY(){return layout.previewCenterY();}
     private Button button(String text,int x,int y,int w,int h,boolean selected,Runnable run){
         var result=addRenderableWidget(new StudioButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
+        if(compact)result.visualLabel=Component.literal(compactChoice(text));
         result.active=!waiting;return result;
+    }
+    private static String compactChoice(String text){
+        // Presentation labels only: Button messages, narration and tooltips keep
+        // the full names used by the production controls and onboarding probes.
+        return switch(text){
+            case "Classic arms"->"Classic";case "Slim arms"->"Slim";
+            case "Human"->"Human";case "Beastkin"->"Beast";
+            case "Wolfkin"->"Wolf";case "Catkin"->"Cat";case "Foxkin"->"Fox";
+            case "Rabbitkin"->"Rabbit";case "Lionkin"->"Lion";case "Deerkin"->"Deer";
+            case "Bearkin"->"Bear";case "Tigerkin"->"Tiger";case "Avian"->"Avian";
+            case "Standard"->"Default";
+            case "From skin"->"Skin";case "Layered bob"->"Bob";case "Long layers"->"Long";
+            case "Swept spikes"->"Spiked";case "Ponytail"->"Pony";
+            case "Traveler scarf"->"Scarf";case "Split coat"->"Coat";case "Shoulder mantle"->"Mantle";
+            case "Import avatar PNG"->"Import PNG";case "Use account skin"->"Account skin";
+            case "Use this imported skin"->"Use imported";
+            default->text;
+        };
     }
     private static class StudioButton extends Button {
         final boolean selected;
+        private Component visualLabel;
         StudioButton(int x,int y,int w,int h,String text,boolean selected,Runnable run){
             super(x,y,w,h,Component.literal(text),b->run.run(),DEFAULT_NARRATION);this.selected=selected;
             setTooltip(Tooltip.create(Component.literal(text)));
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
-            AincradUi.buttonFace(g,Minecraft.getInstance().font,getMessage(),getX(),getY(),getWidth(),getHeight(),
+            AincradUi.buttonFace(g,Minecraft.getInstance().font,visualLabel==null?getMessage():visualLabel,getX(),getY(),getWidth(),getHeight(),
                 active,isHoveredOrFocused(),selected,false);
         }
     }
@@ -351,6 +372,18 @@ public final class HdAvatarScreen extends Screen {
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
     private void text(GuiGraphics g,String value,int x,int y,int max,int color){AincradUi.text(g,font,value,x,y,color,max);}
+    private float previewCrown(){
+        // Conservative height above the base head, in model units. This only
+        // frames the existing rig; no player or cosmetic geometry is altered.
+        float ancestry=switch(draft.ancestry()){
+            case HUMAN->0;case RABBIT->8.6f;case DEER->7.1f;case FOX->4.9f;case WOLF->4.2f;
+            case CAT,TIGER->3.2f;case BEAR,LION->2.4f;case AVIAN->2.2f;
+        };
+        float hair=switch(draft.hair()){
+            case SKIN->0;case SPIKED->4.2f;case BOB,LONG,PONYTAIL->1.3f;
+        };
+        return Math.max(ancestry,hair)/16f;
+    }
     private void stage(GuiGraphics g){
         var l=layout;int x=l.stageX(),y=l.top(),w=l.stageW(),h=l.panelHeight(),cx=l.previewCenterX();
         AincradUi.panel(g,x,y,w,h);g.fillGradient(x+1,y+2,x+w-1,y+h-1,0xff283a46,0xff15222d);
@@ -371,9 +404,13 @@ public final class HdAvatarScreen extends Screen {
             try{
                 p.yBodyRot=p.yBodyRotO=p.yHeadRot=p.yHeadRotO=p.yRotO=180;p.setYRot(180);p.xRotO=0;p.setXRot(0);
                 float available=Math.max(10,h-viewportTop-viewportBottom-5);
-                float scale=head?Math.max(8,Math.min(w*.78f,available*.92f))*zoom:
-                    Math.max(8,Math.min(w*.72f,available*.44f))*zoom;
-                float focal=head?p.getBbHeight()*.83f:p.getBbHeight()*.5f;
+                float crown=previewCrown(),bodyHeight=draft.body().height,fullHeight=(2f+crown)*bodyHeight;
+                float normal=head?Math.min(w*.78f,available*.92f):Math.min(w*.72f,available*.44f);
+                float fit=head?available*.95f/((1.05f+crown)*bodyHeight):available*.95f/fullHeight;
+                float scale=Math.max(8,Math.min(normal,fit))*zoom;
+                // The native player model is rendered at 15/16 scale. Center
+                // the full silhouette; portrait framing also includes its crest.
+                float focal=head?p.getBbHeight()*.83f+.9375f*(2f*(bodyHeight-1)+crown*bodyHeight):.1f+.46875f*fullHeight;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
                 AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,cx,y+viewportTop+available/2,scale,
                     new Vector3f(0,focal,0),rotation,null,p));
@@ -387,7 +424,7 @@ public final class HdAvatarScreen extends Screen {
             String model=HdAvatarSkins.size()>0?"HD / "+HdAvatarSkins.size():"ACCOUNT SKIN";
             AincradUi.right(g,font,model,x+w-14,y+12,AincradUi.MUTED,w/2-14);
         }
-        AincradUi.center(g,font,compact?"Drag · zoom":"Drag to rotate  ·  Scroll to zoom  ·  Right click to reset",
+        AincradUi.center(g,font,compact?"Drag / scroll":"Drag: rotate · Scroll: zoom · RMB: reset",
             x+5,y+h-(compact?30:45),w-10,AincradUi.FAINT);
     }
     private void note(GuiGraphics g,String heading,String body){
@@ -424,20 +461,20 @@ public final class HdAvatarScreen extends Screen {
         int x=l.optionLeft(),y=l.top(),w=l.optionWidth(),r=l.row();
         if(compact){
             text(g,skinStep?"AVATAR SKIN":TABS[tab],x,y+5,w,AincradUi.ACCENT);
-            text(g,skinStep?"Choose a UV skin":DESCRIPTIONS[tab],x,y+16,w,AincradUi.MUTED);
+            text(g,skinStep?"Choose a UV skin":COMPACT_DESCRIPTIONS[tab],x,y+16,w,AincradUi.MUTED);
         }else{
             AincradUi.title(g,font,skinStep?"Choose your skin":TABS[tab],x,y+13,w);
             text(g,skinStep?"Start with your own avatar texture.":DESCRIPTIONS[tab],x,y+34,w,AincradUi.MUTED);
         }
         int optionY=l.optionTop();
-        if(tab==0)note(g,draft.ancestry().label,draft.ancestry()==Ancestry.HUMAN?"A classic adventurer silhouette.":"Ancestry shapes your character's appearance.");
-        if(tab==1)note(g,draft.body().label,"Choose the silhouette that feels like you.");
+        if(tab==0)note(g,draft.ancestry().label,compact?"Cosmetic ancestry":draft.ancestry()==Ancestry.HUMAN?"A classic adventurer silhouette.":"Ancestry shapes your character's appearance.");
+        if(tab==1)note(g,draft.body().label,compact?"Appearance only":"Choose the silhouette that feels like you.");
         if(tab==2){
             if(!skinStep&&!compact){
                 int reliefY=optionY+(r+6)+2*r+21+19;
                 text(g,"SURFACE DEPTH",x,reliefY-13,w,AincradUi.MUTED);
             }
-            note(g,compact?"64–8192 px PNG":"Import a Minecraft UV skin","Square PNG · multiples of 64 · up to 8K. You can also drag a file here.");
+            note(g,compact?"64–8192 px PNG":"Import a Minecraft UV skin",compact?"Square UV PNG":"Square PNG · multiples of 64 · up to 8K. You can also drag a file here.");
         }
         if(tab==3||tab==4){
             text(g,tab==3?"HAIR COLOR":"CLOTH / FUR",x,colorY-12,w,AincradUi.MUTED);
@@ -449,7 +486,8 @@ public final class HdAvatarScreen extends Screen {
             text(g,"Character name",x,optionY,w,AincradUi.MUTED);
             AincradUi.field(g,x,nameY,w,nameH,name!=null&&name.isFocused(),!confirmed&&!waiting);
             text(g,eligible?"Starting weapon":"Preferred weapon",x,weaponY,w,AincradUi.MUTED);
-            note(g,confirmed?"Identity confirmed":"Choose your beginning",confirmed?"Your identity is saved in this world.":"Your weapon preference does not set a permanent class.");
+            note(g,compact?(confirmed?"Saved identity":"Identity draft"):(confirmed?"Identity confirmed":"Choose your beginning"),
+                compact?(confirmed?"World profile":"No fixed class"):(confirmed?"Your identity is saved in this world.":"Your weapon preference does not set a permanent class."));
         }
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";
         if(compact)text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-42,width-2*l.margin(),AincradUi.ACCENT);

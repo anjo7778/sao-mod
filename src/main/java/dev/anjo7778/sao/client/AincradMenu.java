@@ -28,7 +28,7 @@ import java.util.Map;
 public final class AincradMenu extends Screen {
     // Legacy dimensions remain source compatible with retired probes; owner layout never scales to these.
     static final int W=368,H=194,SUMMON=12;
-    static final int NPC_W=280,NPC_H=154;
+    static final int NPC_W=210,NPC_H=112;
     static final ResourceLocation ATLAS=ResourceLocation.fromNamespaceAndPath("sao","textures/gui/aincrad_icons.png");
     private enum Page {
         CHARACTER("Character","Your progression and attributes",3),
@@ -38,7 +38,7 @@ public final class AincradMenu extends Screen {
         SOCIAL("Social","Connections in Aincrad",4),
         WORLD("World","Explore beyond the city",13),
         CONTROLS("Controls","Make the interface your own",7),
-        CAMERA("Camera","Choose your view of the world",7),
+        CAMERA("Camera","Choose your view of the world",-1),
         GUIDE("Guide","Find your next step",11);
         final String title,subtitle;final int icon;
         Page(String title,String subtitle,int icon){this.title=title;this.subtitle=subtitle;this.icon=icon;}
@@ -62,6 +62,7 @@ public final class AincradMenu extends Screen {
     private final List<BodyControl> bodyControls=new ArrayList<>();
     private Page page=Page.CHARACTER;
     private MenuLayout layout;
+    private CharacterLayout characterLayout;
     private int age,closing=-1,scroll,contentExtent,bodyX,bodyY,bodyW,bodyH;
     private Attribute pendingAttribute;
     private long pendingValue,pendingPoints;
@@ -73,6 +74,10 @@ public final class AincradMenu extends Screen {
                       int navRowHeight,int navGap,int contentX,int contentY,int contentWidth,
                       int contentHeight,int footerY,boolean compact){}
     private record BodyControl(Button button,int offset){}
+    /** The drawing, real allocation controls and scroll extent use these same measurements. */
+    private record CharacterLayout(boolean dense,int columns,int cellWidth,int gap,int summaryHeight,
+                                   int headingOffset,int rowsOffset,int rowHeight,int rowStep,
+                                   int valueWidth,int extent){}
 
     interface Painter {
         void rect(int x,int y,int w,int h,int color);
@@ -133,23 +138,27 @@ public final class AincradMenu extends Screen {
             navigation.put(value,addRenderableWidget(button));
         }
         fixed("close",l.x()+l.width()-58,l.y()+11,46,22,"Done",false,b->onClose(),"Return to the world (M or Esc).");
-        bodyX=l.contentX()+12;bodyY=l.contentY()+44;bodyW=l.contentWidth()-36;
+        boolean denseCharacter=page==Page.CHARACTER&&height<300;
+        int contentHeader=denseCharacter?36:44;
+        bodyX=l.contentX()+12;bodyY=l.contentY()+contentHeader;bodyW=l.contentWidth()-36;
         boolean footer=page==Page.EQUIPMENT||page==Page.TREE||page==Page.CAMERA||page==Page.GUIDE;
-        bodyH=l.contentHeight()-56-(footer?32:0);
+        bodyH=l.contentHeight()-contentHeader-12-(footer?32:0);
         bodyH=Math.max(20,bodyH);
         int bottom=l.contentY()+l.contentHeight()-34;
         switch(page){
             case CHARACTER->{
                 fixed("appearance",l.contentX()+l.contentWidth()-88,l.contentY()+9,76,22,"Appearance",false,
                     b->{if(minecraft!=null)minecraft.setScreen(new HdAvatarScreen(this));},"Customize your character (F8).");
-                int columns=bodyW>=370?2:1,cell=(bodyW-(columns-1)*10)/columns;
+                characterLayout=measureCharacter();
+                var c=characterLayout;
                 for(var a:Attribute.values()){
-                    int col=a.ordinal()%columns,row=a.ordinal()/columns;
-                    var button=body("attribute_"+a.name().toLowerCase(Locale.ROOT),bodyX+col*(cell+10)+cell-28,
-                        77+row*29,24,22,"+",false,b->allocate(a),"Allocate 1 point to "+label(a.name())+". Allocation is permanent.");
+                    int col=a.ordinal()%c.columns(),row=a.ordinal()/c.columns();
+                    var button=body("attribute_"+a.name().toLowerCase(Locale.ROOT),bodyX+col*(c.cellWidth()+c.gap())+c.cellWidth()-28,
+                        c.rowsOffset()+row*c.rowStep()+(c.rowHeight()-22)/2,24,22,"+",false,b->allocate(a),
+                        "Allocate 1 point to "+label(a.name())+". Allocation is permanent.");
                     allocations.put(a,button);
                 }
-                contentExtent=76+((Attribute.values().length+columns-1)/columns)*29+31;
+                contentExtent=c.extent();
             }
             case EQUIPMENT->{
                 contentExtent=((EQUIPMENT.length+equipmentColumns()-1)/equipmentColumns())*42+24;
@@ -211,7 +220,37 @@ public final class AincradMenu extends Screen {
         var s=ProfileNetwork.clientSnapshot();
         return s!=null&&s.available()&&minecraft!=null&&minecraft.player!=null&&s.owner().equals(minecraft.player.getUUID())?s:null;
     }
+    private CharacterLayout measureCharacter(){
+        boolean dense=height<300;
+        var s=profile();int labelWidth=0,valueWidth=font.width("999");
+        for(var attribute:Attribute.values()){
+            labelWidth=Math.max(labelWidth,font.width(label(attribute.name())));
+            if(s!=null)valueWidth=Math.max(valueWidth,font.width(Long.toString(s.attribute(attribute))));
+        }
+        // Reserve the full longest label, current values, a 24px native button and explicit gaps.
+        int gap=dense?8:10,minimumCell=labelWidth+valueWidth+51;
+        int columns=(bodyW-gap)/2>=minimumCell?2:1,cell=(bodyW-(columns-1)*gap)/columns;
+        int summary=dense?31:55,heading=dense?-1:63,rowsOffset=dense?36:76;
+        int rowHeight=dense?24:25,rowStep=dense?25:29;
+        int rows=(Attribute.values().length+columns-1)/columns;
+        int extent=rowsOffset+(rows-1)*rowStep+rowHeight+31;
+        return new CharacterLayout(dense,columns,cell,gap,summary,heading,rowsOffset,rowHeight,rowStep,valueWidth,extent);
+    }
+    private void updateCharacterLayout(){
+        if(page!=Page.CHARACTER||characterLayout==null)return;
+        var next=measureCharacter();
+        if(next.equals(characterLayout))return;
+        characterLayout=next;contentExtent=next.extent();bodyControls.clear();
+        // Keep the same widget instances and keyboard focus if a newly received value needs more room.
+        allocations.forEach((attribute,button)->{
+            int column=attribute.ordinal()%next.columns(),row=attribute.ordinal()/next.columns();
+            button.setX(bodyX+column*(next.cellWidth()+next.gap())+next.cellWidth()-28);
+            bodyControls.add(new BodyControl(button,next.rowsOffset()+row*next.rowStep()+(next.rowHeight()-22)/2));
+        });
+        scroll=Math.max(0,Math.min(scroll,scrollMaximum()));
+    }
     private void syncControls(){
+        updateCharacterLayout();
         var s=profile();
         allocations.forEach((attribute,button)->button.active=s!=null&&s.unspent()>0&&pendingAttribute==null&&!s.swordTest());
         for(var control:bodyControls){
@@ -283,14 +322,20 @@ public final class AincradMenu extends Screen {
         g.fill(l.navX()+l.navWidth()+5,l.navY(),l.navX()+l.navWidth()+6,l.navY()+l.contentHeight(),AincradUi.LINE);
         AincradUi.surface(g,l.contentX(),l.contentY(),l.contentWidth(),l.contentHeight());
         AincradUi.title(g,font,page.title,l.contentX()+12,l.contentY()+11,l.contentWidth()-(page==Page.CHARACTER?108:24));
-        AincradUi.text(g,font,page.subtitle,l.contentX()+12,l.contentY()+29,AincradUi.MUTED,l.contentWidth()-24);
+        if(page!=Page.CHARACTER||!characterLayout.dense())
+            AincradUi.text(g,font,page.subtitle,l.contentX()+12,l.contentY()+(page==Page.CHARACTER?32:29),AincradUi.MUTED,l.contentWidth()-24);
         g.enableScissor(Math.max(bodyX,l.x()+inset),bodyY,Math.min(bodyX+bodyW,l.x()+l.width()-inset),bodyY+bodyH);
         drawContent(g,mouseX,mouseY);
         g.disableScissor();
         drawScrollbar(g);
         String help=scrollMaximum()>0?(l.compact()?"Scroll / Page keys":"Tab · navigate    Enter · select    Scroll / Page keys")
             :(l.compact()?"Tab / Enter · navigate":"Tab · navigate    Enter · select");
-        AincradUi.text(g,font,help,l.x()+12,l.footerY()+7,AincradUi.FAINT,l.width()-100);
+        int helpColor=AincradUi.FAINT;
+        if(page==Page.CHARACTER&&characterLayout.dense()){
+            if(pendingAttribute!=null){help="Allocating point...";helpColor=AincradUi.ACCENT;}
+            else if(age<feedbackUntil){help=feedback;helpColor=AincradUi.MUTED;}
+        }
+        AincradUi.text(g,font,help,l.x()+12,l.footerY()+7,helpColor,l.width()-100);
         AincradUi.right(g,font,"M / Esc · close",l.x()+l.width()-12,l.footerY()+7,AincradUi.MUTED,90);
         super.render(g,mouseX,mouseY,partial);
         g.disableScissor();
@@ -342,21 +387,30 @@ public final class AincradMenu extends Screen {
         }
     }
     private void drawCharacter(GuiGraphics g,ProfileNetwork.Snapshot s,int y){
-        AincradUi.surface(g,bodyX,y,bodyW,55);
-        AincradUi.text(g,font,"LEVEL "+s.level(),bodyX+9,y+9,AincradUi.ACCENT,bodyW/2-12);
-        AincradUi.right(g,font,s.unspent()+" points available",bodyX+bodyW-9,y+9,AincradUi.TEXT,bodyW/2);
-        AincradUi.meter(g,bodyX+9,y+26,bodyW-18,5,s.into()/(double)Math.max(1,s.required()),AincradUi.ACCENT);
-        AincradUi.text(g,font,s.into()+" / "+s.required()+" RPG XP",bodyX+9,y+37,AincradUi.MUTED,bodyW-18);
-        String status=pendingAttribute!=null?"Allocating point...":age<feedbackUntil?feedback:"ATTRIBUTES";
-        AincradUi.text(g,font,status,bodyX,y+63,pendingAttribute!=null?AincradUi.ACCENT:AincradUi.MUTED,bodyW);
-        int columns=bodyW>=370?2:1,cell=(bodyW-(columns-1)*10)/columns;
-        for(var attribute:Attribute.values()){
-            int x=bodyX+(attribute.ordinal()%columns)*(cell+10),row=y+76+(attribute.ordinal()/columns)*29;
-            AincradUi.surface(g,x,row,cell,25);
-            AincradUi.text(g,font,label(attribute.name()),x+8,row+8,AincradUi.TEXT,cell-76);
-            AincradUi.right(g,font,Long.toString(s.attribute(attribute)),x+cell-35,row+8,AincradUi.ACCENT,36);
+        var c=characterLayout;
+        AincradUi.surface(g,bodyX,y,bodyW,c.summaryHeight());
+        int titleY=c.dense()?5:9;
+        AincradUi.text(g,font,"LEVEL "+s.level(),bodyX+9,y+titleY,AincradUi.ACCENT,bodyW/2-12);
+        AincradUi.right(g,font,s.unspent()+(c.dense()?" points":" points available"),bodyX+bodyW-9,y+titleY,AincradUi.TEXT,bodyW/2);
+        if(c.dense()){
+            AincradUi.text(g,font,s.into()+" / "+s.required()+" XP",bodyX+9,y+18,AincradUi.MUTED,bodyW/2-12);
+            int meterX=bodyX+bodyW/2+5;
+            AincradUi.meter(g,meterX,y+21,bodyX+bodyW-9-meterX,4,s.into()/(double)Math.max(1,s.required()),AincradUi.ACCENT);
+        }else{
+            AincradUi.meter(g,bodyX+9,y+26,bodyW-18,5,s.into()/(double)Math.max(1,s.required()),AincradUi.ACCENT);
+            AincradUi.text(g,font,s.into()+" / "+s.required()+" RPG XP",bodyX+9,y+37,AincradUi.MUTED,bodyW-18);
+            String status=pendingAttribute!=null?"Allocating point...":age<feedbackUntil?feedback:"ATTRIBUTES";
+            AincradUi.text(g,font,status,bodyX,y+c.headingOffset(),pendingAttribute!=null?AincradUi.ACCENT:AincradUi.MUTED,bodyW);
         }
-        int bottom=y+76+((Attribute.values().length+columns-1)/columns)*29;
+        for(var attribute:Attribute.values()){
+            int x=bodyX+(attribute.ordinal()%c.columns())*(c.cellWidth()+c.gap());
+            int row=y+c.rowsOffset()+(attribute.ordinal()/c.columns())*c.rowStep();
+            int textY=row+(c.rowHeight()-font.lineHeight)/2;
+            AincradUi.surface(g,x,row,c.cellWidth(),c.rowHeight());
+            AincradUi.text(g,font,label(attribute.name()),x+8,textY,AincradUi.TEXT,c.cellWidth()-c.valueWidth()-51);
+            AincradUi.right(g,font,Long.toString(s.attribute(attribute)),x+c.cellWidth()-35,textY,AincradUi.ACCENT,c.valueWidth());
+        }
+        int bottom=y+c.extent()-31;
         AincradUi.text(g,font,"Attribute bonuses are not active yet.",bodyX,bottom+3,AincradUi.FAINT,bodyW);
         AincradUi.text(g,font,"Enchanting level "+minecraft.player.experienceLevel,bodyX,bottom+17,AincradUi.MUTED,bodyW);
     }
@@ -430,7 +484,7 @@ public final class AincradMenu extends Screen {
     }
     private void drawCamera(GuiGraphics g,int y){
         AincradUi.surface(g,bodyX,y,bodyW,49);
-        AincradUi.icon(g,7,bodyX+10,y+9,29,AincradUi.ACCENT);
+        cameraIcon(g,bodyX+10,y+9,29,AincradUi.ACCENT);
         AincradUi.text(g,font,CombatBackend.epicFightLoaded()?"Epic Fight camera":"Native camera",bodyX+48,y+12,AincradUi.TEXT,bodyW-58);
         AincradUi.text(g,font,"F5 switches perspective",bodyX+48,y+28,AincradUi.MUTED,bodyW-58);
         AincradUi.wrap(g,font,"Adjust your view distance and position. Preview changes, then apply them when the view feels right.",
@@ -474,6 +528,14 @@ public final class AincradMenu extends Screen {
     }
     private static boolean inside(double x,double y,int left,int top,int w,int h){return x>=left&&x<left+w&&y>=top&&y<top+h;}
     private static String label(String value){value=value.toLowerCase(Locale.ROOT).replace('_',' ');return Character.toUpperCase(value.charAt(0))+value.substring(1);}
+    private static void cameraIcon(GuiGraphics g,int x,int y,int size,int color){
+        int top=y+size/4,bodyHeight=Math.max(7,size/2+2);
+        AincradUi.outline(g,x+1,top,size-2,bodyHeight,color);
+        g.fill(x+3,top-2,x+3+Math.max(3,size/3),top,color);
+        int lens=Math.max(4,size/3),cx=x+size/2,cy=top+bodyHeight/2;
+        AincradUi.outline(g,cx-lens/2,cy-lens/2,lens,lens,color);
+        g.fill(x+size-4,top+2,x+size-3,top+3,color);
+    }
 
     private final class NavigationButton extends Button {
         private final Page target;private final boolean compact;
@@ -487,7 +549,9 @@ public final class AincradMenu extends Screen {
             if(selected)g.fill(x,y,x+2,y+h,AincradUi.ACCENT);
             if(isFocused())AincradUi.outline(g,x,y,w,h,AincradUi.ACCENT);
             int size=Math.min(18,h-4),ix=compact?x+(w-size)/2:x+8;
-            AincradUi.icon(g,target.icon,ix,y+(h-size)/2,size,selected?AincradUi.ACCENT:hover?AincradUi.TEXT:AincradUi.MUTED);
+            int iconY=y+(h-size)/2,color=selected?AincradUi.ACCENT:hover?AincradUi.TEXT:AincradUi.MUTED;
+            if(target==Page.CAMERA)cameraIcon(g,ix,iconY,size,color);
+            else AincradUi.icon(g,target.icon,ix,iconY,size,color);
             if(!compact)AincradUi.text(g,Minecraft.getInstance().font,target.title,x+32,y+(h-9)/2,
                 selected?AincradUi.ACCENT:AincradUi.TEXT,w-39);
         }
@@ -499,20 +563,20 @@ public final class AincradMenu extends Screen {
         p.rect(0,0,NPC_W,NPC_H,AincradUi.PANEL);
         p.rect(0,0,NPC_W,1,AincradUi.LINE);p.rect(0,NPC_H-1,NPC_W,1,AincradUi.LINE);
         p.rect(0,0,1,NPC_H,AincradUi.LINE);p.rect(NPC_W-1,0,1,NPC_H,AincradUi.LINE);
-        p.rect(0,0,34,2,AincradUi.ACCENT);
-        p.tile(3,12,12,28,AincradUi.ACCENT);
-        p.text(npc.getDisplayName().getString(),49,12,AincradUi.TEXT,NPC_W-62);
+        p.rect(0,0,26,2,AincradUi.ACCENT);
+        p.tile(3,8,8,20,AincradUi.ACCENT);
+        p.text(npc.getDisplayName().getString(),36,8,AincradUi.TEXT,NPC_W-44);
         String role=npc.displayOccupation()==null?"Resident":label(npc.displayOccupation().name());
-        p.text("Lv. "+npc.displayLevel()+"  ·  "+role,49,27,AincradUi.MUTED,NPC_W-62);
+        p.text("Lv. "+npc.displayLevel()+"  ·  "+role,36,21,AincradUi.MUTED,NPC_W-44);
         float hp=AincradHud.ratio(npc.getHealth(),npc.getMaxHealth());
-        p.rect(12,49,NPC_W-24,4,0xff101a23);p.rect(12,49,(int)((NPC_W-24)*hp),4,AincradHud.healthColor(hp));
-        p.rect(12,65,NPC_W-24,1,AincradUi.LINE);
+        p.rect(8,35,NPC_W-16,3,0xff101a23);p.rect(8,35,(int)((NPC_W-16)*hp),3,AincradHud.healthColor(hp));
+        p.rect(8,43,NPC_W-16,1,AincradUi.LINE);
         int icon=kind.group==3?13:kind.page==1?8:kind.page==2?9:3;
-        p.tile(icon,12,75,16,AincradUi.ACCENT);p.text(kind.title,35,79,AincradUi.ACCENT,NPC_W-47);
-        int y=101;
-        for(String row:npc.menuDetail().split("\\|",4)){p.text(row,14,y,AincradUi.TEXT,NPC_W-28);y+=14;}
-        if(kind.group==0&&kind.page==1&&y<139){
-            p.text(npc.getMainHandItem().isEmpty()?"Main hand · Empty":npc.getMainHandItem().getHoverName().getString(),14,139,AincradUi.MUTED,NPC_W-28);
+        p.tile(icon,8,47,13,AincradUi.ACCENT);p.text(kind.title,26,49,AincradUi.ACCENT,NPC_W-34);
+        int y=66;
+        for(String row:npc.menuDetail().split("\\|",4)){p.text(row,8,y,AincradUi.TEXT,NPC_W-16);y+=11;}
+        if(kind.group==0&&kind.page==1&&y<=88){
+            p.text(npc.getMainHandItem().isEmpty()?"Main hand · Empty":npc.getMainHandItem().getHoverName().getString(),8,99,AincradUi.MUTED,NPC_W-16);
         }
     }
 }

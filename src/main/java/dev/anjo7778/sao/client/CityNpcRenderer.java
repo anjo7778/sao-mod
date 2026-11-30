@@ -66,6 +66,9 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             if(drawn)cosmeticSubmitted(actor);
         }
     }
+    @Override protected boolean shouldShowName(CityNpc npc){
+        return !AincradUi.inPortrait(npc)&&super.shouldShowName(npc);
+    }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){
         var custom=NpcSkinCatalog.skin(npc.getUUID());if(custom!=null)return custom;
         var texture=DefaultPlayerSkin.get(npc.getUUID()).texture();

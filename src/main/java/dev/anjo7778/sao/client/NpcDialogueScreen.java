@@ -7,7 +7,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.neoforged.api.distmarker.Dist;
@@ -41,8 +40,15 @@ public final class NpcDialogueScreen extends Screen {
         if(c.screen==null||c.screen instanceof NpcDialogueScreen)c.setScreen(new NpcDialogueScreen(reply));
     }
     @Override protected void init(){
-        wide=width>=560&&height>=300;w=Math.min(wide?680:420,width-16);h=Math.min(wide?316:252,height-16);
-        x=(width-w)/2;y=(height-h)/2;
+        wide=width>=560&&height>=300;
+        boolean conversation=snapshot.section().equals("Conversation");
+        w=Math.min(wide?(conversation?560:620):420,width-16);
+        int desired=wide?(conversation?264:316):252;
+        if(conversation&&!wide){
+            int content=0;for(String line:snapshot.lines())content+=font.split(Component.literal(line),w-58).size()*(font.lineHeight+4)+9;
+            desired=Math.max(160,Math.min(224,content+110));
+        }
+        h=Math.min(desired,height-16);x=(width-w)/2;y=(height-h)/2;
         bodyX=x+(wide?172:14);bodyY=y+65;bodyW=w-(wide?190:28);bodyH=h-110;
         close=addRenderableWidget(AincradUi.primary(x+w-100,y+h-32,86,22,Component.literal("Continue"),b->onClose()));
         close.setTooltip(Tooltip.create(Component.literal("Close this conversation and return to the world. Escape also closes.")));
@@ -66,9 +72,9 @@ public final class NpcDialogueScreen extends Screen {
         if(!(entity instanceof CityNpc npc)||!npc.getUUID().equals(snapshot.npc())||!npc.isAlive()
             ||!minecraft.player.isAlive()||npc.distanceToSqr(minecraft.player)>144)onClose();
     }
-    @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partial){AincradUi.backdrop(g,width,height);}
+    @Override public void renderBackground(GuiGraphics g,int mouseX,int mouseY,float partial){}
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial){
-        renderBackground(g,mouseX,mouseY,partial);AincradUi.panel(g,x,y,w,h);
+        AincradUi.backdrop(g,width,height);AincradUi.panel(g,x,y,w,h);
         AincradUi.kicker(g,font,snapshot.section(),x+14,y+11,w-28);
         AincradUi.title(g,font,snapshot.name(),x+14,y+28,w-28);
         AincradUi.rule(g,x+14,y+52,w-28);
@@ -81,14 +87,11 @@ public final class NpcDialogueScreen extends Screen {
             if(entity instanceof CityNpc npc&&npc.getUUID().equals(snapshot.npc())){
                 int modelY=py+43,modelH=ph-49;
                 g.fill(px+26,py+ph-9,px+pw-26,py+ph-7,0xff51616c);
-                g.enableScissor(px+3,modelY,px+pw-3,modelY+modelH);
-                try{InventoryScreen.renderEntityInInventoryFollowsMouse(g,px+3,modelY,px+pw-3,modelY+modelH,
-                    Math.max(24,Math.min(57,modelH/2)),.0625f,mouseX,mouseY,npc);}
-                finally{g.disableScissor();}
+                AincradUi.portrait(g,npc,px+3,modelY,pw-6,modelH);
             }
         }
         g.enableScissor(bodyX,bodyY,bodyX+bodyW-24,bodyY+bodyH);
-        try{for(var line:lines){int ly=bodyY+line.offset()-scroll;if(ly+font.lineHeight>=bodyY&&ly<bodyY+bodyH)g.drawString(font,line.text(),bodyX,ly,AincradUi.TEXT,false);}}
+        try{for(var line:lines){int ly=bodyY+line.offset()-scroll;if(ly>=bodyY&&ly+font.lineHeight<=bodyY+bodyH)g.drawString(font,line.text(),bodyX,ly,AincradUi.TEXT,false);}}
         finally{g.disableScissor();}
         if(maximum>0){
             int trackH=bodyH-44,thumb=Math.max(10,trackH*bodyH/(maximum+bodyH));
@@ -115,4 +118,5 @@ public final class NpcDialogueScreen extends Screen {
     NpcDialogueNetwork.Snapshot snapshot(){return snapshot;}
     Button closeButton(){return close;}
     int scrollMaximum(){return maximum;}
+    int textX(){return bodyX;} int textY(){return bodyY;} int textWidth(){return bodyW-24;} int textHeight(){return bodyH;}
 }
