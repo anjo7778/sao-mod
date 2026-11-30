@@ -22,10 +22,10 @@ public final class JarChecks {
             if(jar.getEntry("data/sao/mastery/sword.properties")==null)throw new AssertionError("Missing sword mastery catalog");
             for(var entry:java.util.Collections.list(jar.entries())){
                 String name=entry.getName();
-                if(name.matches(".*(?:ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe|NpcSkinClientProbe|WeaponMasteryClientProbe)(?:\\$.*)?\\.class"))
+                if(name.matches(".*(?:DeepMineProbe|SupplyProbe|SwordComboProbe|MotionClientProbe|PartyReconProbe|ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe|NpcSkinClientProbe|WeaponMasteryClientProbe)(?:\\$.*)?\\.class"))
                     throw new AssertionError("Privileged development fixture present in release JAR: "+name);
             }
         }
-        System.out.println("PASS: mod JAR metadata, required classes and exclusion of privileged expansion/combat probes");
+        System.out.println("PASS: mod JAR metadata, required classes and exclusion of all privileged probes and nested classes");
     }
 }

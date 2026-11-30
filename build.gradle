@@ -448,9 +448,9 @@ tasks.register('verifyRegionalSettlements', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyRegionalSettlements') }
 
-tasks.named('jar') { exclude('**/DeepMineProbe.class') }
+tasks.named('jar') { exclude('**/DeepMineProbe*.class') }
 
-tasks.named('jar') { exclude('**/SupplyProbe.class') }
+tasks.named('jar') { exclude('**/SupplyProbe*.class') }
 
 tasks.register('verifySwordActions', JavaExec) {
     group = 'verification'
@@ -460,7 +460,7 @@ tasks.register('verifySwordActions', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifySwordActions') }
 
-tasks.named('jar') { exclude('**/SwordComboProbe.class') }
+tasks.named('jar') { exclude('**/SwordComboProbe*.class') }
 
 tasks.register('verifyHumanoidMotion', JavaExec) {
     group = 'verification'
@@ -470,7 +470,7 @@ tasks.register('verifyHumanoidMotion', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyHumanoidMotion') }
 
-tasks.named('jar') { exclude('**/MotionClientProbe.class') }
+tasks.named('jar') { exclude('**/MotionClientProbe*.class') }
 
 tasks.register('verifyHudLayout', JavaExec) {
     group = 'verification'
