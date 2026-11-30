@@ -125,9 +125,16 @@ public final class WeaponMasteryClientProbe {
                 moveCaptureCursor(c,2,2);cursorFinal=true;captureAt=ticks+3;
             }
             if(cursorFinal&&ticks>=captureAt){
-                require(c.mouseHandler.xpos()>=0&&c.mouseHandler.xpos()<=4
-                    &&c.mouseHandler.ypos()>=0&&c.mouseHandler.ypos()<=4,
-                    "Real renderer cursor is clear of controls: "+c.mouseHandler.xpos()+","+c.mouseHandler.ypos());
+                double mouseX=c.mouseHandler.xpos()*captureScreen.width/c.getWindow().getScreenWidth();
+                double mouseY=c.mouseHandler.ypos()*captureScreen.height/c.getWindow().getScreenHeight();
+                require(mouseX>=0&&mouseX<captureScreen.width&&mouseY>=0&&mouseY<captureScreen.height,
+                    "Real renderer cursor remains inside the viewport");
+                // Xvfb can deliver the earlier warp after the later callback.
+                // Either clear corner is valid; test actual hover/focus rather
+                // than requiring one exact OS event ordering.
+                for(var child:captureScreen.children())if(child instanceof AbstractWidget widget&&widget.visible)
+                    require(!widget.isMouseOver(mouseX,mouseY)&&!widget.isFocused(),
+                        "No visible control is hovered or focused in the captured frame");
                 capture(c,capturePending);CAPTURED.add(capturePending);capturePending=null;
             }
         }
