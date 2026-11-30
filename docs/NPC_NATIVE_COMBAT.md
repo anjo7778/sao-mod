@@ -28,6 +28,8 @@ Before delivery, the patch requires the exact quarry, level, current target, ori
 
 An invalid unclaimed attack is canceled through the native animator. A delivered attack keeps its native recovery even after the target dies or the inventory display changes. Live attack authorization is transient; no in-progress animation becomes a saved reward or resumed synthetic hit.
 
+The party controller validates the live hunt, arena, deadline and critical health, and yields a wounded member's turn before deferring to native action/hurt movement. It does not declare a withdrawal path blocked while Epic Fight has suspended the mob's ordinary movement tick, or while Minecraft's ground navigator cannot update its path (for example, during airborne knockback). Reachability is evaluated again when native movement ends and pathfinding is available; an actually unavailable cover path still causes the existing retreat.
+
 ## Appearance and renderer ownership
 
 The patched renderer is active for native action/recovery and hurt states. Accepted noncombat walking, menus, work, eating and skin-gallery poses retain their existing renderer.

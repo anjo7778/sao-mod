@@ -446,6 +446,11 @@ public final class PartyReconProbe {
     }
     /** Optional API linkage is reached only by this explicitly enabled fixture. */
     private static final class NativeAccess {
+        static String currentAnimation(CityNpc actor){
+            var patch=EpicNpcCombat.patch(actor);if(patch==null)return "none";
+            var animation=patch.getAnimator().getPlayerFor(null).getAnimation();
+            return animation==null?"none":animation.get().getRealAnimation().registryName().toString();
+        }
         private static String nativeName(yesman.epicfight.api.animation.types.StaticAnimation animation){
             require(animation instanceof yesman.epicfight.api.animation.types.AttackAnimation,"Native AttackAnimation source");
             String name=animation.getRealAnimation().registryName().toString();
@@ -795,8 +800,10 @@ public final class PartyReconProbe {
         }else if(COMBAT&&m.phase()==PartyRecon.Phase.RETURN&&!combatClosed){
             var h=pop.partyHunt(group.leader());var target=quarry==null?null:level.getEntity(quarry);
             require(actualHit&&h!=null&&h.quarry().equals(quarry),"Real shared hunt before return");
-            require(RETREAT?retaliated&&h.status()==PartyHunt.Status.RETREATED&&target!=null&&target.isAlive():
-                h.status()==PartyHunt.Status.KILLED&&h.contributors().containsAll(group.members())&&(target==null||!target.isAlive()),"Correct combat closure on return");
+            boolean correctClosure=RETREAT?retaliated&&h.status()==PartyHunt.Status.RETREATED&&target!=null&&target.isAlive():
+                h.status()==PartyHunt.Status.KILLED&&h.contributors().containsAll(group.members())&&(target==null||!target.isAlive());
+            String detail=NATIVE&&!RETREAT&&!correctClosure?nativeClosureDiagnostic(level,h):"";
+            require(correctClosure,"Correct combat closure on return"+detail);
             verifyNativeCombat(p);
             combatClosed=true;LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
         }
@@ -917,12 +924,30 @@ public final class PartyReconProbe {
             require(actualHit,"Real confirmed damage before hunt resolution");
             if(RETREAT)require(retaliated&&h.status()==PartyHunt.Status.RETREATED&&target instanceof net.minecraft.world.entity.Mob mob&&mob.isAlive(),
                 "Critical physical injury caused retreat with quarry alive");
-            else require(h.status()==PartyHunt.Status.KILLED&&h.completed()==1&&h.contributors().containsAll(group.members())
-                &&(target==null||!target.isAlive()),"Real cooperative kill by both adventurers");
+            else{
+                boolean cooperativeKill=h.status()==PartyHunt.Status.KILLED&&h.completed()==1&&h.contributors().containsAll(group.members())
+                    &&(target==null||!target.isAlive());
+                String detail=NATIVE&&!cooperativeKill?nativeClosureDiagnostic(level,h):"";
+                require(cooperativeKill,"Real cooperative kill by both adventurers"+detail);
+            }
             verifyNativeCombat(p);
             combatClosed=true;
             LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
         }
+    }
+    private static String nativeClosureDiagnostic(ServerLevel level,PartyHunt hunt){
+        var pop=NpcPopulationData.get(level.getServer());var actors=new LinkedHashMap<String,Object>();
+        for(UUID id:group.members()){
+            if(level.getEntity(id) instanceof CityNpc actor){
+                var state=pop.state(group.floor(),id);
+                actors.put(id.toString(),Map.of("hp",actor.getHealth(),"maxHp",actor.getMaxHealth(),"onGround",actor.onGround(),
+                    "inLiquid",actor.isInLiquid(),"passenger",actor.isPassenger(),"nativeBusy",EpicNpcCombat.busy(actor),
+                    "animation",NativeAccess.currentAnimation(actor),"ledgerHealth",state==null?-1:state.needs().health()));
+            }else actors.put(id.toString(),Map.of("present",false));
+        }
+        String detail="; hunt="+hunt+" actors="+actors;
+        LOG.error("SAO_NPC_NATIVE_UNSUCCESSFUL_CLOSURE{}",detail);
+        return detail;
     }
     private static void aim(ServerPlayer p,Vec3 center){
         // Camera only; never reposition either adventurer after initial setup.

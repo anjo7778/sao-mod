@@ -177,11 +177,28 @@ public final class PartyHuntService{
         if(cover!=null&&group.members().get(turn.member()).equals(cover.wounded()))
             turn=PartyCombatTactics.yield(turn,group.members().size(),tick);
         if(turn!=opening.turn())storeOpening(level,group,h,turn);
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)
+            &&(dev.anjo7778.sao.compat.EpicNpcCombat.busy(npc)
+                ||!(npc.onGround()||npc.isInLiquid()||npc.isPassenger()))){
+            // Native action/hurt owns movement. EF can suspend serverAiStep
+            // while this custom tick still runs; a temporary path failure here
+            // is not evidence that the wounded member has no withdrawal route.
+            // The live quarry, arena, deadline and critical-health checks above
+            // still apply, and a wounded member has already yielded the turn.
+            npc.getNavigation().stop();
+            if(Boolean.getBoolean("sao.partyCombatProbe")&&npc.tickCount%20==0)
+                com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_NATIVE_MOVEMENT_WAIT actor={} health={} busy={} onGround={} liquid={} passenger={}",
+                    npc.getUUID(),npc.getHealth(),dev.anjo7778.sao.compat.EpicNpcCombat.busy(npc),npc.onGround(),npc.isInLiquid(),npc.isPassenger());
+            return true;
+        }
         boolean withdrawn=cover!=null&&cover.wounded().equals(npc.getUUID());
         var pos=position(level,npc,group,m,mob,cover);
         if(withdrawn&&pos==null){
             // Cannot safely cover a wounded member here. Use the existing
             // group retreat instead of falling back to pursuit.
+            if(Boolean.getBoolean("sao.partyCombatProbe"))
+                com.mojang.logging.LogUtils.getLogger().info("SAO_GROUP_COVER_UNREACHABLE actor={} health={} onGround={} liquid={} passenger={} position={} quarry={}",
+                    npc.getUUID(),npc.getHealth(),npc.onGround(),npc.isInLiquid(),npc.isPassenger(),npc.position(),mob.position());
             pop.closePartyHunt(npc.getUUID(),PartyHunt.Status.RETREATED);
             npc.getNavigation().stop();return false;
         }
