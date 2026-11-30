@@ -353,3 +353,10 @@ Five overlapping files are reconciled: README, build configuration, workflow, mo
 - Both artifacts contain separate write/resume logs and machine-readable comparisons. The skin assignment comparison file's checksum remained unchanged between processes. The dungeon receipt was checked again after the reopened screenshot.
 
 The original skin-branch evidence and equipment runs #736/#98 retain their original source provenance; the results above apply to the combined commit. This accepts the controlled completed expedition and the skin/rig/persistence slice together. It does not add coverage for every skin/armor combination, every player resolution, crowded-city performance, mid-encounter/crash recovery or the broader gameplay limits described above. PR #2 remains a draft against the existing party-rewards checkpoint; no main-branch merge is implied.
+
+
+## v0.2.87 — native sword adventurer adapter
+
+The source now implements the first native Epic Fight sword attack adapter for represented adventurers while retaining existing party, equipment, appearance, dungeon and reward systems. [NPC native combat](NPC_NATIVE_COMBAT.md) records the exact scope, optional-mod boundary, source/weapon authorization, durability handling, native classic/slim rendering and required acceptance. The main release workflow now includes the strict native NPC dungeon write/reopen gate before JAR upload.
+
+Implementation is distinct from compilation, gameplay and visual acceptance. Final results and downloadable artifacts belong to the exact source linked from [PR #2](https://github.com/anjo7778/sao-mod/pull/2). Previous v0.2.85/0.2.86 acceptance remains historical evidence for its original source. Native NPC guard/dodge decisions, ranged/magic adapters, NPC research choices, broader mixed-class groups and guilds remain subsequent work.

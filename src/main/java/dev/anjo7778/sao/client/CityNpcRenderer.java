@@ -24,6 +24,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
     private static long watchedFrames;
     static void watchCosmetic(java.util.UUID id){watchedCosmetic=id;watchedFrames=0;}
     static long watchedFrames(){return watchedFrames;}
+    static void cosmeticSubmitted(CityNpc actor){if(watchedCosmetic!=null&&watchedCosmetic.equals(actor.getUUID()))watchedFrames++;}
     private final PlayerModel<CityNpc> classicModel;
     private final PlayerModel<CityNpc> slimModel;
     public CityNpcRenderer(EntityRendererProvider.Context c){
@@ -38,12 +39,16 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
     }
     @Override public void render(CityNpc npc,float yaw,float partial,PoseStack pose,MultiBufferSource buffers,int light){
         var previous=this.model;
-        this.model=NpcSkinCatalog.slim(getTextureLocation(npc))?slimModel:classicModel;
+        this.model=modelFor(npc);
         try{super.render(npc,yaw,partial,pose,buffers,light);}
         finally{this.model=previous;}
     }
+    /** Resolve the actor's rig without depending on the renderer's transient current model. */
+    PlayerModel<CityNpc> modelFor(CityNpc npc){
+        return NpcSkinCatalog.slim(getTextureLocation(npc))?slimModel:classicModel;
+    }
     /** Same authored head/body attachments as the player, following actual NPC poses. */
-    private static final class CosmeticLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
+    static final class CosmeticLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
         CosmeticLayer(CityNpcRenderer parent){super(parent);}
         @Override public void render(PoseStack pose,MultiBufferSource buffers,int light,CityNpc actor,
             float swing,float amount,float partial,float age,float yaw,float pitch){
@@ -58,7 +63,7 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
             pose.pushPose();
             try{model.body.translateAndRotate(pose);drawn|=AvatarGeometry.renderBody(actor,a,pose,buffers,light,partial);}
             finally{pose.popPose();}
-            if(drawn&&watchedCosmetic!=null&&watchedCosmetic.equals(actor.getUUID()))watchedFrames++;
+            if(drawn)cosmeticSubmitted(actor);
         }
     }
     @Override public ResourceLocation getTextureLocation(CityNpc npc){
@@ -68,5 +73,6 @@ public final class CityNpcRenderer extends HumanoidMobRenderer<CityNpc,PlayerMod
     }
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers e){
         e.registerEntityRenderer(SaoEntities.CITY_NPC.get(),CityNpcRenderer::new);
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicCityNpcRenderer.init();
     }
 }

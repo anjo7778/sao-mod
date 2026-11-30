@@ -53,11 +53,12 @@ jobs:
       - name: Prepare graphics
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg python3-pil
       - name: Verify real dungeon combat, loot and graceful reopen
         env:
           SAO_GROUP_COMBAT_PROBE: '1'
           SAO_GROUP_DUNGEON_PROBE: '1'
+          SAO_NATIVE_NPC_PROBE: '1'
         run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/party-recon-probe.sh
       - name: Archive dungeon evidence
         if: always()

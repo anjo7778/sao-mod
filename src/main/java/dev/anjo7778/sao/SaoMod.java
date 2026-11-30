@@ -62,7 +62,10 @@ public final class SaoMod {
         modBus.addListener(ProfileNetwork::register);
         modBus.addListener(dev.anjo7778.sao.network.CombatNetwork::register);
         modBus.addListener(dev.anjo7778.sao.network.MasteryNetwork::register);
-        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())dev.anjo7778.sao.compat.EpicMasteryBridge.init();
+        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()){
+            dev.anjo7778.sao.compat.EpicMasteryBridge.init();
+            dev.anjo7778.sao.compat.EpicNpcCombat.init(modBus);
+        }
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,dev.anjo7778.sao.world.SwordCombat::attack);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.SwordCombat::playerTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.DeveloperSwordTest::tick);
@@ -85,6 +88,7 @@ public final class SaoMod {
         NeoForge.EVENT_BUS.addListener(HuntService::damage);
         NeoForge.EVENT_BUS.addListener(HuntService::projectileTick);
         NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.PartyHuntService::afterDamage);
+        NeoForge.EVENT_BUS.addListener(dev.anjo7778.sao.world.NativeNpcCombat::afterDamage);
         NeoForge.EVENT_BUS.addListener(NpcPopulationData::onPlayerTick);
         NeoForge.EVENT_BUS.addListener(NpcPresence::tick);
         NeoForge.EVENT_BUS.addListener(AdventureSimulationData::onTick);

@@ -24,7 +24,7 @@ The integration uses the pinned release's server `DELIVER_DAMAGE_PRE` hook and `
 
 `CharacterProgressData` schema 4 stores node ranks, spent budget and monotonically increasing purchase revision beside each durable player identity. Schemas 1–3 load with an empty allocation and unchanged mastery, attributes, professions and reward watermarks. An authenticated request supplies only catalog version, node ID and expected allocation revision. The server determines the owner, price, requirements and effect, and commits the purchase once. Stale requests cannot buy the next rank. Unknown saved IDs remain inert with their spent points reserved; invalid budgets/ranks are rejected instead of silently granting replacement points. Respec and automatic balance-change migrations are not included yet.
 
-Only player Sword purchases and passives are implemented. NPCs retain earned progression and the accepted legacy executor until their native backend adapter is implemented and verified. Other weapon and profession trees remain future work.
+Only player Sword purchases and passives are implemented. The v0.2.87 source adds the separately gated [native NPC sword attack adapter](NPC_NATIVE_COMBAT.md); NPC research allocation, other weapon trees and profession trees remain future work. Earned NPC progression and historical data are preserved.
 
 ### Acceptance fixtures
 
@@ -140,4 +140,4 @@ Target remains Minecraft 1.21.1 / NeoForge 21.1.268 / Epic Fight 21.17.3.1; this
 - [Official native skills documentation](https://epicfight-docs.readthedocs.io/Misc/Gameplay/skills/): Epic Fight's guard, dodge, passive and weapon systems retain their native role even though SAO's custom activated Sword Skills are being retired.
 - [Official 1.21.1 changelog](https://github.com/Antikythera-Studios/epicfight/blob/1.21.1/CHANGELOG.md): capability APIs changed in 21.17.1. Implement against the pinned release, not an older tutorial's Java API.
 
-The implemented scope is the first player sword tree, its native passive and retirement of custom player casting. Native NPC adaptation and additional trees remain unimplemented. See the associated successful workflow run for compile, runtime and screenshot evidence for a particular source commit.
+The player-tree scope is the first Sword tree, its native passive and retirement of custom player casting. The subsequent v0.2.87 native NPC sword adapter is described in [NPC_NATIVE_COMBAT.md](NPC_NATIVE_COMBAT.md); NPC research allocation and additional trees remain unimplemented. The earlier migration proposal above records the boundary at the original v0.2.86 checkpoint. See the associated successful workflow run for compile, runtime and screenshot evidence for a particular source commit.

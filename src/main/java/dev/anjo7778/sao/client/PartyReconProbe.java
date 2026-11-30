@@ -3,6 +3,10 @@ package dev.anjo7778.sao.client;
 import com.mojang.logging.LogUtils;
 import dev.anjo7778.sao.entity.CityNpc;
 import dev.anjo7778.sao.entity.SaoEntities;
+import dev.anjo7778.sao.compat.CombatBackend;
+import dev.anjo7778.sao.compat.EpicNpcCombat;
+import dev.anjo7778.sao.item.NativeSteelSword;
+import dev.anjo7778.sao.item.SaoItems;
 import dev.anjo7778.sao.simulation.*;
 import dev.anjo7778.sao.world.*;
 import net.minecraft.client.CameraType;
@@ -21,8 +25,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.*;
@@ -30,9 +37,13 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.slf4j.Logger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,13 +60,15 @@ public final class PartyReconProbe {
     private static final Logger LOG=LogUtils.getLogger();
     private static final boolean ENABLED=Boolean.getBoolean("sao.partyReconProbe");
     private static final boolean COMBAT=Boolean.getBoolean("sao.partyCombatProbe"),RETREAT=Boolean.getBoolean("sao.partyRetreatProbe"),DUNGEON=Boolean.getBoolean("sao.partyDungeonProbe");
+    private static final boolean NATIVE="1".equals(System.getenv("SAO_NATIVE_NPC_PROBE"));
     private static final String WORLD="sao-party-recon-test",DUNGEON_PHASE=System.getProperty("sao.partyDungeonPhase","live");
     private static final boolean WRITE_DUNGEON=DUNGEON&&DUNGEON_PHASE.equals("write"),REOPEN_DUNGEON=DUNGEON&&DUNGEON_PHASE.equals("resume");
     private static boolean backupConfirmed,checkpointWritten,reopenVerified;
     private static Properties expectedCheckpoint;
     private static DungeonEncounter.Site reopenedSite;
-    private static UUID quarry;
-    private static boolean actualHit,combatClosed,retaliated;
+    private static volatile UUID quarry;
+    private static boolean actualHit,retaliated;
+    private static volatile boolean combatClosed;
     private static long nextRetaliate;
     private static int combatFrames;
     private static long combatFrameAt;
@@ -74,6 +87,39 @@ public final class PartyReconProbe {
     private static String capturePending;
     private static Vec3 expectedCamera;
     private static boolean finished;
+    // Native acceptance observes production combat after the initial fixtures.
+    // A plain-source negative attempt must be canceled without changing state.
+    // Positive server evidence never advances an attack, damage or reward state.
+    private static final Map<UUID,ItemStack> initialBlades=new HashMap<>();
+    private static final Map<UUID,SwordCombatData.Entry> initialLegacyClocks=new HashMap<>();
+    private static final Map<UUID,Integer> nativeHits=new HashMap<>();
+    private static final Map<UUID,Double> nativeDamageTotals=new HashMap<>();
+    private static final Map<UUID,Set<Long>> nativeHitSerials=new HashMap<>();
+    private static final Set<String> nativeDamageAnimations=new HashSet<>();
+    private static final Set<UUID> nativeRejections=new HashSet<>();
+    private static DamageSource nativePlainSource;
+    private static Mob nativePlainVictim;
+    private static boolean nativePlainIncoming,nativePlainCanceled,nativePlainRejected;
+    private static UUID nativePlainActor;
+    private static volatile Set<UUID> initialSkinCandidates=Set.of();
+    private static Map<UUID,ResourceLocation> nativeSkins=Map.of();
+    private static boolean nativeHooksInstalled,nativeCaptureVerified;
+    private static final Map<UUID,Vec3> firstNativeHand=new HashMap<>();
+    private static final Map<UUID,Double> nativeHandMotion=new HashMap<>();
+    private static final Map<UUID,Integer> nativePoseFrames=new HashMap<>();
+    private static final Map<UUID,Integer> nativeArmorFrames=new HashMap<>();
+    private static final Map<UUID,String> nativeFrameActors=new LinkedHashMap<>();
+    private static final Map<UUID,Vec3> nativeFrameHands=new HashMap<>();
+    private static final Set<UUID> nativeFrameArmor=new HashSet<>();
+    private static final Set<String> nativeRenderedAnimations=new HashSet<>();
+    private static long nativeFrameTick=-1,nativeClosedTick=-1;
+    private static int nativeFrameCount;
+    private static boolean nativeMotionStarted;
+    private static boolean nativeServerVerified;
+    private static final java.util.concurrent.atomic.AtomicReference<Throwable> nativeCaptureFailure=new java.util.concurrent.atomic.AtomicReference<>();
+    private static final java.util.concurrent.ThreadPoolExecutor nativeCaptureWriter=new java.util.concurrent.ThreadPoolExecutor(
+        1,1,0L,java.util.concurrent.TimeUnit.MILLISECONDS,new java.util.concurrent.ArrayBlockingQueue<>(32),
+        r->{var t=new Thread(r,"SAO native NPC evidence PNG writer");t.setDaemon(true);return t;});
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||stage==3)return;
         var c=Minecraft.getInstance();
@@ -102,19 +148,30 @@ public final class PartyReconProbe {
             }
         }
         if(pending!=null){if(!pending.isDone())return;pending.join();pending=null;}
+        if(NATIVE)checkNativeCapture();
         if(c.screen!=null||c.player==null||c.level==null||c.getSingleplayerServer()==null)return;
         ticks++;
         if(stage==1&&ticks>=80){
             c.options.setCameraType(CameraType.FIRST_PERSON);c.options.hideGui=true;
+            if(NATIVE){
+                require(COMBAT&&DUNGEON&&CombatBackend.epicFightLoaded(),"Native NPC acceptance requires the pinned Epic Fight dungeon runtime");
+                NativeAccess.install();
+                if(REOPEN_DUNGEON)restoreNativeSkins();
+            }
             action(c,REOPEN_DUNGEON?PartyReconProbe::reopenDungeon:PartyReconProbe::prepareObserver);
             stage=REOPEN_DUNGEON?2:4;ticks=0;return;
         }
         if(stage==4){
             require(ticks<600,"Initial observer gate chunks did not become entity-ticking");
-            if(ticks%10==0)action(c,p->{
-                if(observerReady(p)){setup(p);stage=2;ticks=0;}
-            });
+            if(ticks%10==0){
+                if(NATIVE)initialSkinCandidates=NpcRoster.generate(42,1).stream().map(s->s.profile().id())
+                    .filter(id->NpcSkinAssignments.get(id)==null).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                action(c,p->{if(observerReady(p)){setup(p);stage=NATIVE?5:2;ticks=0;}});
+            }
             return;
+        }
+        if(stage==5){
+            pinNativeSkins(c);action(c,PartyReconProbe::startParty);stage=2;ticks=0;return;
         }
         if(stage!=2)return;
         if(capturePending!=null){
@@ -133,6 +190,10 @@ public final class PartyReconProbe {
             return;
         }
         if(finished){
+            if(NATIVE&&!REOPEN_DUNGEON&&!nativeCaptureVerified){
+                if(!nativeCaptureDrained())return;
+                verifyNativeMotion(c);nativeCaptureVerified=true;
+            }
             if(REOPEN_DUNGEON){
                 if(!reopenVerified){action(c,p->{verifyCheckpoint(p);reopenVerified=true;});return;}
                 LOG.info("SAO_DUNGEON_REOPEN_PASS id={} members={} separate_process=true",reopenedSite.id(),group.members().size());
@@ -146,6 +207,7 @@ public final class PartyReconProbe {
         if(ticks%10==0)action(c,PartyReconProbe::observe);
     }
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
+        if(NATIVE)nativeFrame();
         if(!ENABLED||stage!=2||capturePending==null||captureAge<40||pending!=null||group==null)return;
         var c=Minecraft.getInstance();
         if(c.player==null||c.level==null||c.screen!=null||expectedCamera==null
@@ -181,6 +243,242 @@ public final class PartyReconProbe {
     }
     private static boolean key(Component text,String expected){
         return text.getContents() instanceof TranslatableContents translated&&translated.getKey().equals(expected);
+    }
+    private static void pinNativeSkins(Minecraft c){
+        require(group!=null&&group.members().size()==2,"Prepared native appearance identities");
+        try(var reader=new java.io.InputStreamReader(c.getResourceManager().open(
+            ResourceLocation.fromNamespaceAndPath("sao","npc-skins/catalog.json")),java.nio.charset.StandardCharsets.UTF_8)){
+            var textures=com.google.gson.JsonParser.parseReader(reader).getAsJsonObject().getAsJsonArray("skins").asList().stream()
+                .map(e->ResourceLocation.parse(e.getAsJsonObject().get("texture").getAsString())).toList();
+            var classic=textures.stream().filter(t->!NpcSkinCatalog.slim(t)).findFirst().orElseThrow();
+            var slim=textures.stream().filter(NpcSkinCatalog::slim).findFirst().orElseThrow();
+            var chosen=new LinkedHashMap<UUID,ResourceLocation>();
+            for(int i=0;i<group.members().size();i++){
+                UUID id=group.members().get(i);var texture=i==0?classic:slim;
+                require(NpcSkinAssignments.get(id)==null,"Only an unassigned initial fixture appearance may be selected");
+                NpcSkinAssignments.remember(id,texture);
+                require(texture.equals(NpcSkinCatalog.skin(id)),"Production assignment accepted the credited fixture skin");
+                chosen.put(id,texture);
+            }
+            nativeSkins=Map.copyOf(chosen);
+        }catch(Exception ex){throw new IllegalStateException("Native classic/slim initial appearance fixture",ex);}
+    }
+    private static void restoreNativeSkins(){
+        var restored=new LinkedHashMap<UUID,ResourceLocation>();
+        for(String name:expectedCheckpoint.stringPropertyNames())if(name.startsWith("native.skin.")){
+            UUID id=UUID.fromString(name.substring("native.skin.".length()));
+            var texture=ResourceLocation.parse(expectedCheckpoint.getProperty(name));
+            require(texture.equals(NpcSkinAssignments.get(id))&&texture.equals(NpcSkinCatalog.skin(id)),"Native combat skin assignment survived actual restart "+id);
+            restored.put(id,texture);
+        }
+        require(restored.size()==2&&restored.values().stream().anyMatch(NpcSkinCatalog::slim)
+            &&restored.values().stream().anyMatch(t->!NpcSkinCatalog.slim(t)),"Both native combat rig assignments restored");
+        nativeSkins=Map.copyOf(restored);
+        LOG.info("SAO_NPC_NATIVE_SKINS_REOPEN_OK actors={}",nativeSkins);
+    }
+    /** The production Post event is the only source of hit/wear evidence. */
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void nativeDamage(LivingDamageEvent.Post event){
+        if(!ENABLED||!NATIVE||REOPEN_DUNGEON||group==null
+            ||!(event.getEntity().level() instanceof ServerLevel level)
+            ||!(event.getSource().getEntity() instanceof CityNpc actor)||!group.members().contains(actor.getUUID())
+            ||!Float.isFinite(event.getNewDamage())||event.getNewDamage()<=0)return;
+        var pop=NpcPopulationData.get(level.getServer());var hunt=pop.partyHunt(actor.getUUID());
+        require(hunt!=null&&hunt.quarry().equals(event.getEntity().getUUID()),"Observed native hit belongs to the actual selected party quarry");
+        if(quarry==null){
+            var site=NpcFieldDungeon.site(level,1,gate);
+            require(site!=null&&site.guardian().equals(hunt.quarry()),"Native source observes the actual generated guardian");
+            quarry=hunt.quarry();
+        }
+        require(event.getEntity().getUUID().equals(quarry),"Only the original native quarry is damaged");
+        require(event.getSource().getDirectEntity()==actor&&EpicNpcCombat.nativeAttack(actor,event.getSource()),"Every confirmed NPC quarry hit is the actual authorized native delivery");
+        String animation=NativeAccess.damageAnimation(event.getSource());
+        long serial=EpicNpcCombat.attackSerial(actor);
+        require(serial>0&&nativeHitSerials.computeIfAbsent(actor.getUUID(),id->new HashSet<>()).add(serial),"At most one real quarry hit per native attack serial");
+        nativeHits.merge(actor.getUUID(),1,Integer::sum);nativeDamageTotals.merge(actor.getUUID(),(double)event.getNewDamage(),Double::sum);nativeDamageAnimations.add(animation);
+        actualHit=true;verifyNativeBlade(pop,actor.getUUID(),actor);
+        LOG.info("SAO_NPC_NATIVE_DAMAGE_OK actor={} serial={} damage={} animation={} hits={}",actor.getUUID(),serial,event.getNewDamage(),animation,nativeHits.get(actor.getUUID()));
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST,receiveCanceled=true) public static void nativePlainIncoming(LivingIncomingDamageEvent event){
+        if(nativePlainSource!=null&&event.getSource()==nativePlainSource&&event.getEntity()==nativePlainVictim){
+            nativePlainIncoming=true;nativePlainCanceled=event.isCanceled();
+        }
+    }
+    @SubscribeEvent(priority=EventPriority.LOWEST) public static void nativeIdleActor(EntityTickEvent.Post event){
+        if(!ENABLED||!NATIVE||REOPEN_DUNGEON||group==null||!(event.getEntity() instanceof CityNpc actor)
+            ||!(actor.level() instanceof ServerLevel level)||!group.members().contains(actor.getUUID())
+            ||nativeRejections.contains(actor.getUUID())&&nativePlainRejected
+            ||!EpicNpcCombat.ready(actor)||EpicNpcCombat.busy(actor))return;
+        var pop=NpcPopulationData.get(level.getServer());var hunt=pop.partyHunt(actor.getUUID());if(hunt==null||!hunt.active())return;
+        UUID id=actor.getUUID();var bystander=originalActors.get(group.members().stream().filter(other->!other.equals(id)).findFirst().orElseThrow());
+        require(bystander!=null&&bystander.isAlive(),"Real living party bystander for negative control");
+        long serial=EpicNpcCombat.attackSerial(actor);var before=NativeNpcCombat.observation(actor);
+        var selected=actor.getTarget();
+        var clock=SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(true,id));
+        require(!EpicNpcCombat.nativeAttack(actor,level.damageSources().mobAttack(actor)),"Ordinary mob source is never a native delivery");
+        if(!nativeRejections.contains(id))require(!EpicNpcCombat.startAttack(actor,bystander),"Actual party bystander is not an authorized quarry");
+        require(serial==EpicNpcCombat.attackSerial(actor)&&before.equals(NativeNpcCombat.observation(actor))&&selected==actor.getTarget()
+            &&Objects.equals(clock,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(true,id))),"Rejected request leaves native serial, receipts and legacy clock unchanged");
+        if(nativeRejections.add(id))LOG.info("SAO_NPC_NATIVE_REJECTIONS_OK actor={} serial={}",id,serial);
+        if(nativePlainRejected||!(level.getEntity(hunt.quarry()) instanceof Mob victim)||!victim.isAlive()
+            ||victim.invulnerableTime>0||!HuntService.authorizedMelee(level,actor,victim))return;
+        // Deliberate negative control only: a live authorized quarry receives a
+        // plain mob source while the actor is idle. No positive hit is injected.
+        float health=victim.getHealth(),absorption=victim.getAbsorptionAmount();
+        var blade=pop.blade(id).copy();var held=actor.getMainHandItem().copy();var treasury=pop.treasury(group.floor());
+        var balances=new HashMap<UUID,AdventurerMarket.Wallet>();
+        for(UUID member:group.members())balances.put(member,pop.wallet(originalActors.get(member).boundProfile()));
+        nativePlainSource=level.damageSources().mobAttack(actor);nativePlainVictim=victim;
+        nativePlainIncoming=false;nativePlainCanceled=false;boolean accepted;
+        try{accepted=victim.hurt(nativePlainSource,1.0F);}
+        finally{nativePlainSource=null;nativePlainVictim=null;}
+        require(!accepted&&nativePlainIncoming&&nativePlainCanceled,"Actual plain mobAttack reaches Incoming and is canceled without accepting damage");
+        require(Float.compare(health,victim.getHealth())==0&&Float.compare(absorption,victim.getAbsorptionAmount())==0
+            &&ItemStack.matches(blade,pop.blade(id))&&ItemStack.matches(held,actor.getMainHandItem())
+            &&serial==EpicNpcCombat.attackSerial(actor)&&before.equals(NativeNpcCombat.observation(actor))&&selected==actor.getTarget()
+            &&Objects.equals(clock,SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(true,id)))
+            &&hunt.equals(pop.partyHunt(id))&&treasury.equals(pop.treasury(group.floor())),
+            "Rejected plain damage leaves health, blade, native state, legacy clock, contributors and treasury unchanged");
+        for(UUID member:group.members())require(balances.get(member).equals(pop.wallet(originalActors.get(member).boundProfile())),"Rejected plain damage changes no party wallet");
+        nativePlainRejected=true;nativePlainActor=id;
+        LOG.info("SAO_NPC_NATIVE_PLAIN_DAMAGE_REJECTED actor={} quarry={} incoming_canceled=true accepted=false unchanged_state=true",id,victim.getUUID());
+    }
+    private static void verifyNativeBlade(NpcPopulationData pop,UUID id,CityNpc actor){
+        var initial=initialBlades.get(id);require(initial!=null&&!initial.isEmpty(),"Initial owned native blade recorded");
+        var expected=initial.copy();expected.setDamageValue(initial.getDamageValue()+nativeHits.getOrDefault(id,0));
+        var owned=pop.blade(id);
+        require(ItemStack.matches(expected,owned),"Exactly one durable blade wear per native health-loss event: "+id);
+        if(actor!=null)require(ItemStack.matches(owned,actor.getMainHandItem()),"Native held blade and authoritative owned blade agree after wear");
+        if(actor!=null){
+            var observed=NativeNpcCombat.observation(actor);int hits=nativeHits.getOrDefault(id,0);
+            require(observed.hits()==hits&&observed.wearTransactions()==hits&&observed.starts()>=hits
+                &&Math.abs(observed.damage()-nativeDamageTotals.getOrDefault(id,0d))<.0001,"Independent native event count agrees with one production wear transaction per hit");
+        }
+        var clock=SwordCombatData.get(Minecraft.getInstance().getSingleplayerServer()).entry(new SwordCombatData.Key(true,id));
+        require(Objects.equals(initialLegacyClocks.get(id),clock),"Native combat does not mutate the legacy sword clock "+id);
+    }
+    private static void verifyNativeCombat(ServerPlayer p){
+        if(!NATIVE||nativeServerVerified)return;
+        require(nativePlainRejected,"An actual plain mobAttack on the authorized live quarry was canceled with unchanged state");
+        var pop=NpcPopulationData.get(p.serverLevel().getServer());var actors=new ArrayList<Map<String,Object>>();
+        for(UUID id:group.members()){
+            require(nativeHits.getOrDefault(id,0)>0,"Each contributor delivered a genuine native hit");
+            require(nativeRejections.contains(id),"Each idle native actor rejected a real party bystander without advancing combat");
+            verifyNativeBlade(pop,id,null);
+            actors.add(Map.of("id",id.toString(),"hits",nativeHits.get(id),"attackSerials",new TreeSet<>(nativeHitSerials.get(id)),
+                "initialBladeDamage",initialBlades.get(id).getDamageValue(),"bladeDamage",pop.blade(id).getDamageValue(),"legacyClockUnchanged",true,"unauthorizedTargetRejected",true));
+        }
+        require(!nativeDamageAnimations.isEmpty(),"Actual native attack animation sources");
+        writeNativeJson("native-combat.json",Map.of("schema",1,"quarry",quarry.toString(),"actors",actors,
+            "animations",new TreeSet<>(nativeDamageAnimations),"source","LivingDamageEvent.Post","injectedDamage",false,
+            "plainDamageAttempted",true,"plainDamageRejected",true,"plainDamageIncomingCanceled",true,"plainDamageActor",nativePlainActor.toString()));
+        nativeServerVerified=true;
+        LOG.info("SAO_NPC_NATIVE_COMBAT_PASS actors={} actual_hits={} exact_wear=true legacy_clock_unchanged=true",group.members().size(),nativeHits);
+    }
+    private static void checkNativeCapture(){
+        var failure=nativeCaptureFailure.get();if(failure!=null)throw new IllegalStateException("Native NPC framebuffer writer failed",failure);
+    }
+    private static boolean nativeCaptureDrained(){
+        checkNativeCapture();return nativeCaptureWriter.getCompletedTaskCount()>=nativeCaptureWriter.getTaskCount();
+    }
+    private static void writeNativeJson(String file,Object value){
+        try{
+            var dir=Minecraft.getInstance().gameDirectory.toPath().resolve("party-recon-evidence");Files.createDirectories(dir);
+            Files.writeString(dir.resolve(file),new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(value));
+        }catch(Exception ex){throw new IllegalStateException("Native NPC acceptance receipt",ex);}
+    }
+    private static void nativeFrame(){
+        var c=Minecraft.getInstance();
+        if(!ENABLED||!NATIVE||REOPEN_DUNGEON||stage!=2||nativeCaptureVerified||c.player==null||c.level==null||c.screen!=null)return;
+        long tick=c.player.tickCount;
+        if(!nativeFrameActors.isEmpty())nativeMotionStarted=true;
+        if(combatClosed&&nativeClosedTick<0)nativeClosedTick=tick;
+        if(nativeMotionStarted&&nativeFrameCount<360&&nativeFrameTick!=tick&&(nativeClosedTick<0||tick-nativeClosedTick<=20)){
+            nativeFrameTick=tick;int frame=++nativeFrameCount;
+            var samples=new ArrayList<Map<String,Object>>();
+            for(var entry:nativeFrameActors.entrySet()){
+                UUID id=entry.getKey();var hand=nativeFrameHands.get(id);if(hand==null)continue;
+                nativePoseFrames.merge(id,1,Integer::sum);
+                firstNativeHand.putIfAbsent(id,hand);nativeHandMotion.merge(id,hand.distanceTo(firstNativeHand.get(id)),Math::max);
+                boolean armor=nativeFrameArmor.contains(id);if(armor)nativeArmorFrames.merge(id,1,Integer::sum);
+                nativeRenderedAnimations.add(entry.getValue());
+                samples.add(Map.of("actor",id.toString(),"animation",entry.getValue(),"rig",NpcSkinCatalog.slim(nativeSkins.get(id))?"slim":"classic",
+                    "skin",nativeSkins.get(id).toString(),"hand",List.of(hand.x,hand.y,hand.z),"armor",armor));
+            }
+            var dir=c.gameDirectory.toPath().resolve("party-recon-evidence");
+            try{
+                Files.createDirectories(dir);
+                Files.writeString(dir.resolve("native-frames.jsonl"),new com.google.gson.Gson().toJson(Map.of("frame",frame,"clientTick",tick,"gameTick",c.level.getGameTime(),"samples",samples))+"\n",
+                    StandardOpenOption.CREATE,StandardOpenOption.APPEND);
+            }catch(Exception ex){throw new IllegalStateException("Native NPC frame trace",ex);}
+            writeNativeFrame(c,dir.resolve("native-frames").resolve(String.format(Locale.ROOT,"%04d.png",frame)));
+        }
+        nativeFrameActors.clear();nativeFrameHands.clear();nativeFrameArmor.clear();
+    }
+    private static void writeNativeFrame(Minecraft c,Path path){
+        checkNativeCapture();var original=Screenshot.takeScreenshot(c.getMainRenderTarget());
+        com.mojang.blaze3d.platform.NativeImage image=original;
+        if(original.getWidth()>960||original.getHeight()>540){
+            float scale=Math.min(960f/original.getWidth(),540f/original.getHeight());
+            try(original){
+                image=new com.mojang.blaze3d.platform.NativeImage(Math.max(1,(int)(original.getWidth()*scale)),Math.max(1,(int)(original.getHeight()*scale)),true);
+                try{original.resizeSubRectTo(0,0,original.getWidth(),original.getHeight(),image);}
+                catch(Throwable ex){image.close();throw ex;}
+            }
+        }
+        var frame=image;
+        try{nativeCaptureWriter.execute(()->{try(frame){Files.createDirectories(path.getParent());frame.writeToFile(path);}catch(Throwable ex){nativeCaptureFailure.compareAndSet(null,ex);}});}
+        catch(RuntimeException ex){frame.close();throw new IllegalStateException("Bounded native NPC framebuffer queue saturated",ex);}
+    }
+    private static void verifyNativeMotion(Minecraft c){
+        require(nativeServerVerified&&nativeFrameCount>=12,"Real native NPC combat and motion frames completed");
+        var actors=new ArrayList<Map<String,Object>>();var rigs=new HashSet<String>();
+        for(UUID id:group.members()){
+            int frames=nativePoseFrames.getOrDefault(id,0),armor=nativeArmorFrames.getOrDefault(id,0);
+            double motion=nativeHandMotion.getOrDefault(id,0d);String rig=NpcSkinCatalog.slim(nativeSkins.get(id))?"slim":"classic";rigs.add(rig);
+            require(frames>=3&&armor>=3&&motion>.05,"Rendered native attack, armor and changing hand joint for "+rig+" actor "+id+": frames="+frames+",armor="+armor+",motion="+motion);
+            require(nativeSkins.get(id).equals(NpcSkinCatalog.skin(id)),"Combat keeps the assigned artwork");
+            actors.add(Map.of("actor",id.toString(),"rig",rig,"skin",nativeSkins.get(id).toString(),"attackFrames",frames,"armorFrames",armor,"handMotion",motion));
+        }
+        require(rigs.equals(Set.of("classic","slim")),"Both native mesh variants actually rendered during attacks");
+        writeNativeJson("native-render.json",Map.of("schema",1,"frames",nativeFrameCount,"actors",actors,"animations",new TreeSet<>(nativeRenderedAnimations),
+            "scope","Two real classic/slim adventurers using native one-handed sword attacks, native armor and held-item layers."));
+        LOG.info("SAO_NPC_NATIVE_RENDER_PASS frames={} actors={} classic_and_slim=true armor=true",nativeFrameCount,actors);
+    }
+    /** Optional API linkage is reached only by this explicitly enabled fixture. */
+    private static final class NativeAccess {
+        private static String nativeName(yesman.epicfight.api.animation.types.StaticAnimation animation){
+            require(animation instanceof yesman.epicfight.api.animation.types.AttackAnimation,"Native AttackAnimation source");
+            String name=animation.getRealAnimation().registryName().toString();
+            require(name.equals("epicfight:biped/combat/mob_onehand1")||name.equals("epicfight:biped/combat/mob_onehand2"),"Pinned native one-handed mob attack "+name);
+            return name;
+        }
+        static String damageAnimation(net.minecraft.world.damagesource.DamageSource source){
+            require(source instanceof yesman.epicfight.world.damagesource.EpicFightDamageSource,"Real Epic Fight damage source");
+            return nativeName(((yesman.epicfight.world.damagesource.EpicFightDamageSource)source).getAnimation().get());
+        }
+        static void install(){
+            if(nativeHooksInstalled)return;nativeHooksInstalled=true;
+            yesman.epicfight.api.client.event.EpicFightClientEventHooks.Render.PREPARE_MODEL_TO_RENDER.registerEvent(event->{
+                if(REOPEN_DUNGEON||group==null||event.isCanceled()||!(event.getEntityPatch().getOriginal() instanceof CityNpc actor)
+                    ||!group.members().contains(actor.getUUID())||!(event.getRenderer() instanceof EpicCityNpcRenderer))return;
+                var patch=EpicNpcCombat.patch(actor);if(patch==null||!patch.overrideRender())return;
+                var real=patch.getAnimator().getPlayerFor(null).getAnimation().get().getRealAnimation().get();
+                if(!(real instanceof yesman.epicfight.api.animation.types.AttackAnimation))return;
+                var texture=nativeSkins.get(actor.getUUID());require(texture!=null&&texture.equals(NpcSkinCatalog.skin(actor.getUUID())),"Actual native actor keeps selected skin");
+                var mesh=NpcSkinCatalog.slim(texture)?yesman.epicfight.gameasset.Meshes.ALEX.get():yesman.epicfight.gameasset.Meshes.BIPED.get();
+                require(event.getMesh()==mesh&&actor.getMainHandItem().is(SaoItems.STEEL_SWORD.get()),"Actual native rig and held sword");
+                var joint=patch.getArmature().searchJointByName("Tool_R");require(joint!=null,"Native right-hand tool joint");
+                var hand=patch.getArmature().getPoseMatrices()[joint.getId()].toTranslationVector();
+                nativeFrameActors.put(actor.getUUID(),nativeName(real));nativeFrameHands.put(actor.getUUID(),new Vec3(hand.x,hand.y,hand.z));
+            },"sao:npc_native_probe",Integer.MIN_VALUE);
+            yesman.epicfight.api.client.event.EpicFightClientEventHooks.Render.ANIMATED_ARMOR_TEXTURE.registerEvent(event->{
+                if(REOPEN_DUNGEON||group==null||!(event.getLivingEntity() instanceof CityNpc actor)
+                    ||!group.members().contains(actor.getUUID())||event.getEquipmentSlot()!=EquipmentSlot.CHEST||event.getItemStack().isEmpty())return;
+                var patch=EpicNpcCombat.patch(actor);if(patch==null||!patch.overrideRender())return;
+                if(patch.getAnimator().getPlayerFor(null).getAnimation().get().getRealAnimation().get() instanceof yesman.epicfight.api.animation.types.AttackAnimation)
+                    nativeFrameArmor.add(actor.getUUID());
+            },"sao:npc_native_armor_probe",Integer.MIN_VALUE);
+        }
     }
     private static Path checkpointFile(){
         return Minecraft.getInstance().gameDirectory.toPath().resolve("party-recon-evidence/dungeon-checkpoint.properties");
@@ -244,6 +542,13 @@ public final class PartyReconProbe {
                 &&owned.stream().filter(item->assignedReward(item,site.id(),id)).mapToInt(ItemStack::getCount).sum()==1,"Exactly one owned, equipped contributor reward "+id);
             proof.setProperty("gear."+id,reward.save(level.registryAccess()).toString());
             proof.setProperty("wallet."+id,pop.wallet(state.profile()).toString());
+            if(NATIVE){
+                var blade=pop.blade(id);require(!blade.isEmpty(),"Actual native owned blade persisted");
+                proof.setProperty("native.blade."+id,blade.save(level.registryAccess()).toString());
+                proof.setProperty("native.clock."+id,String.valueOf(SwordCombatData.get(level.getServer()).entry(new SwordCombatData.Key(true,id))));
+                require(nativeSkins.containsKey(id),"Actual native skin assignment observed");
+                proof.setProperty("native.skin."+id,nativeSkins.get(id).toString());
+            }
         }
         return proof;
     }
@@ -273,7 +578,7 @@ public final class PartyReconProbe {
         for(String name:expected.stringPropertyNames()){
             boolean equal;
             try{
-                equal=name.startsWith("gear.")||name.equals("cache.marker")
+                equal=name.startsWith("gear.")||name.startsWith("native.blade.")||name.equals("cache.marker")
                     ?TagParser.parseTag(expected.getProperty(name)).equals(TagParser.parseTag(actual.getProperty(name)))
                     :expected.getProperty(name).equals(actual.getProperty(name));
             }catch(Exception e){throw new IllegalStateException("Dungeon receipt field "+name,e);}
@@ -334,6 +639,7 @@ public final class PartyReconProbe {
         var sim=AdventureSimulationData.get(server);
         var eligible=pop.roster(1).stream().filter(s->s.profile().occupation()==NpcRoster.Occupation.ADVENTURER
             &&(!COMBAT||HuntContract.melee(s.profile()))
+            &&(!NATIVE||initialSkinCandidates.contains(s.profile().id()))
             &&s.profile().personality().sociability()>=60
             &&s.profile().personality().sociability()+s.profile().personality().loyalty()/3>=65
             &&pop.party(s.profile().id())==null&&level.getEntity(s.profile().id())==null
@@ -354,9 +660,27 @@ public final class PartyReconProbe {
         group=pop.party(x);
         require(group!=null&&group.equals(pop.party(y))&&group.members().size()==2,"Real reciprocal membership");
         if(DUNGEON)prepareDungeonTerrain(level);
+        if(!NATIVE)startParty(p);
+    }
+    private static void startParty(ServerPlayer p){
+        var level=p.serverLevel();var server=level.getServer();var pop=NpcPopulationData.get(server);
+        var sim=AdventureSimulationData.get(server);
+        require(group!=null&&group.equals(pop.party(group.leader())),"Original prepared party");
         long epoch=Math.max(1,server.overworld().getGameTime()/AdventureProgress.EPOCH_TICKS);
         for(int i=0;i<group.members().size();i++){
             UUID id=group.members().get(i);var state=pop.state(1,id);
+            if(NATIVE){
+                // Explicit initial owned-equipment fixture. No later gear,
+                // health, attack, movement, mastery or reward state is injected.
+                var smith=pop.roster(1).stream().map(NpcRoster.State::profile)
+                    .filter(profile->profile.occupation()==NpcRoster.Occupation.BLACKSMITH).findFirst().orElseThrow();
+                var blade=NativeSteelSword.forged(MaterialRules.CraftQuality.STANDARD,smith.id(),smith.name());
+                require(pop.acceptGearDrop(1,id,blade)&&pop.acceptGearDrop(1,id,new ItemStack(Items.LEATHER_CHESTPLATE)),"Initial native weapon and armor ownership");
+                initialBlades.put(id,pop.blade(id));
+                initialLegacyClocks.put(id,SwordCombatData.get(server).entry(new SwordCombatData.Key(true,id)));
+                require(initialLegacyClocks.get(id)==null,"Fresh native fixture has no old sword clock");
+                LOG.info("SAO_NPC_NATIVE_INITIAL_GEAR actor={} blade={} armor={} skin={}",id,pop.blade(id),pop.armor(id,EquipmentSlot.CHEST),nativeSkins.get(id));
+            }
             var point=lane(gate,-27,i);var at=ExpeditionGround.walkable(level,1,point.x(),point.z());
             require(at!=null,"Real starting lane");
             sim.update(state.profile().birthFloor(),id,epoch,AdventureProgress.Mode.IDLE,false);
@@ -473,6 +797,7 @@ public final class PartyReconProbe {
             require(actualHit&&h!=null&&h.quarry().equals(quarry),"Real shared hunt before return");
             require(RETREAT?retaliated&&h.status()==PartyHunt.Status.RETREATED&&target!=null&&target.isAlive():
                 h.status()==PartyHunt.Status.KILLED&&h.contributors().containsAll(group.members())&&(target==null||!target.isAlive()),"Correct combat closure on return");
+            verifyNativeCombat(p);
             combatClosed=true;LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
         }
         if(capturePending==null&&m.active()&&seen.add(m.phase())){
@@ -594,6 +919,7 @@ public final class PartyReconProbe {
                 "Critical physical injury caused retreat with quarry alive");
             else require(h.status()==PartyHunt.Status.KILLED&&h.completed()==1&&h.contributors().containsAll(group.members())
                 &&(target==null||!target.isAlive()),"Real cooperative kill by both adventurers");
+            verifyNativeCombat(p);
             combatClosed=true;
             LOG.info("SAO_GROUP_HUNT_RESULT status={} contributors={}",h.status(),h.contributors());
         }

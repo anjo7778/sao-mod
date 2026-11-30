@@ -23,7 +23,9 @@ import java.util.*;
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
     private static final int MAX_CACHE=12;
-    private static final Map<ResourceLocation,Map<SkinReliefMesh.Part,SkinReliefRenderer.NpcSurface>> CACHE=
+    private record Prepared(Map<SkinReliefMesh.Part,SkinReliefRenderer.NpcSurface> surfaces,
+                            Map<SkinReliefMesh.Part,List<SkinReliefMesh.Patch>> masks){}
+    private static final Map<ResourceLocation,Prepared> CACHE=
         new LinkedHashMap<>(16,.75f,true);
     private static final Map<ResourceLocation,PlayerModel<CityNpc>> PENDING=new LinkedHashMap<>();
     private static long generation=-1, lastBuild=Long.MIN_VALUE;
@@ -33,6 +35,18 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
     static long submittedFrames(){return submittedFrames;}
     static long builds(){return builds;}
     static long maxBuildNanos(){return maxBuildNanos;}
+    static void submitted(){submittedFrames++;}
+    /** Shared bounded masks for the optional native combat renderer. No image work in rendering. */
+    static Map<SkinReliefMesh.Part,List<SkinReliefMesh.Patch>> masks(ResourceLocation texture,PlayerModel<CityNpc> model){
+        var prepared=request(texture,model);
+        return prepared==null?null:prepared.masks();
+    }
+    private static Prepared request(ResourceLocation texture,PlayerModel<CityNpc> model){
+        refreshGeneration();
+        var prepared=CACHE.get(texture);
+        if(prepared==null&&PENDING.size()<MAX_CACHE)PENDING.putIfAbsent(texture,model);
+        return prepared;
+    }
     NpcReliefLayer(CityNpcRenderer parent){super(parent);}
     private static ModelPart part(PlayerModel<CityNpc> model,SkinReliefMesh.Part part){
         return switch(part){
@@ -57,12 +71,9 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
         var texture=NpcSkinCatalog.skin(actor.getUUID());
         if(texture==null)return;
         var model=getParentModel();
-        var mesh=CACHE.get(texture);
-        if(mesh==null){
-            // Rendering only requests work. PNG I/O and mesh construction run on ticks.
-            if(PENDING.size()<MAX_CACHE)PENDING.putIfAbsent(texture,model);
-            return;
-        }
+        // Rendering only requests work. PNG I/O and mesh construction run on ticks.
+        var prepared=request(texture,model);if(prepared==null)return;
+        var mesh=prepared.surfaces();
         if(mesh.isEmpty())return;
         var out=buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
         boolean drawn=false;
@@ -73,7 +84,7 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
                 drawn=true;
             }
         }
-        if(drawn)submittedFrames++;
+        if(drawn)submitted();
     }
     private static void refreshGeneration(){
         if(generation!=NpcSkinCatalog.generation()){
@@ -90,6 +101,7 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
         var texture=request.getKey();var model=request.getValue();next.remove();lastBuild=now;
         if(!CACHE.containsKey(texture)){
             var result=new EnumMap<SkinReliefMesh.Part,SkinReliefRenderer.NpcSurface>(SkinReliefMesh.Part.class);
+            var masks=new EnumMap<SkinReliefMesh.Part,List<SkinReliefMesh.Patch>>(SkinReliefMesh.Part.class);
             try(var in=mc.getResourceManager().open(texture)){
                 byte[] bytes=in.readNBytes(SkinPngRules.NPC_MAX_BYTES+1);
                 int size=SkinPngRules.npcDimension(bytes);
@@ -97,11 +109,14 @@ final class NpcReliefLayer extends RenderLayer<CityNpc,PlayerModel<CityNpc>> {
                 try(var image=NativeImage.read(NativeImage.Format.RGBA,new ByteArrayInputStream(bytes))){
                     if(image.getWidth()==size&&image.getHeight()==size){
                         var patches=SkinReliefMesh.build(size,NpcSkinCatalog.slim(texture),1,(x,y)->image.getPixelRGBA(x,y)>>>24);
-                        for(var p:SkinReliefMesh.Part.values())result.put(p,SkinReliefRenderer.npcSurface(part(model,p),patches.get(p)));
+                        for(var p:SkinReliefMesh.Part.values()){
+                            var mask=List.copyOf(patches.get(p));masks.put(p,mask);
+                            result.put(p,SkinReliefRenderer.npcSurface(part(model,p),mask));
+                        }
                     }
                 }
-            }catch(Exception ex){result.clear();}
-            CACHE.put(texture,Map.copyOf(result));builds++;maxBuildNanos=Math.max(maxBuildNanos,System.nanoTime()-now);
+            }catch(Exception ex){result.clear();masks.clear();}
+            CACHE.put(texture,new Prepared(Map.copyOf(result),Map.copyOf(masks)));builds++;maxBuildNanos=Math.max(maxBuildNanos,System.nanoTime()-now);
             while(CACHE.size()>MAX_CACHE)CACHE.remove(CACHE.keySet().iterator().next());
         }
     }

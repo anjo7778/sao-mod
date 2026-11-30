@@ -73,7 +73,7 @@ public final class SkinReliefRenderer {
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2){
         drawDepth(pose,out,light,faces,p0,p1,p2,n0,n1,n2,AvatarLooks.current().relief().pixels/16);
     }
-    private static void drawDepth(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
+    static void drawDepth(PoseStack pose,VertexConsumer out,int light,List<Triangle> faces,
             Vector3f p0,Vector3f p1,Vector3f p2,Vector3f n0,Vector3f n1,Vector3f n2,float depth){
         if(faces.isEmpty())return;
         Vector3f a=new Vector3f(),b=new Vector3f(),c=new Vector3f(),normal=new Vector3f(),scratch=new Vector3f();

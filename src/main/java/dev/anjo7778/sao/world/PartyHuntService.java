@@ -196,6 +196,8 @@ public final class PartyHuntService{
         if(!(event.getEntity() instanceof Mob mob)||!(mob.level() instanceof ServerLevel level)
             ||!(event.getSource().getEntity() instanceof CityNpc actor)||event.getSource().getDirectEntity()!=actor
             ||!Float.isFinite(event.getNewDamage())||event.getNewDamage()<=0||!authorized(level,actor,mob))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(actor)
+            &&!dev.anjo7778.sao.compat.EpicNpcCombat.nativeAttack(actor,event.getSource()))return;
         var pop=NpcPopulationData.get(level.getServer());var group=pop.party(actor.getUUID());var h=pop.partyHunt(actor.getUUID());
         if(group==null||h==null)return;
         boolean first=pop.recordPartyHit(actor.getUUID(),mob.getUUID());
@@ -212,6 +214,9 @@ public final class PartyHuntService{
     public static void death(ServerLevel level,CityNpc actor,Mob mob,DamageSource source){
         if(source.getDirectEntity()!=actor||!authorized(level,actor,mob))return;
         var pop=NpcPopulationData.get(level.getServer());
+        // Keep the genuine fatal contributor in the receipt before closing.
+        // Post normally records this first; recordPartyHit is idempotent.
+        pop.recordPartyHit(actor.getUUID(),mob.getUUID());
         if(pop.finishPartyHunt(actor.getUUID(),mob.getUUID())){
             var h=pop.partyHunt(actor.getUUID());
             NpcGearLoot.mark(mob,actor,h.contributors());

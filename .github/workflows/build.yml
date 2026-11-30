@@ -81,6 +81,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+      - name: Require native NPC sword combat, motion and dungeon persistence
+        if: ${{ hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        timeout-minutes: 22
+        env:
+          SAO_GROUP_COMBAT_PROBE: '1'
+          SAO_GROUP_DUNGEON_PROBE: '1'
+          SAO_NATIVE_NPC_PROBE: '1'
+        run: xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX" bash scripts/party-recon-probe.sh
+
+      - name: Upload native NPC combat evidence
+        if: ${{ always() && hashFiles('src/main/resources/META-INF/sao-mts-dependencies.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sao-native-npc-evidence-${{ github.run_number }}
+          path: |
+            build/party-recon-probe/
+            run-party-recon/party-recon-evidence/
+            run-party-recon/logs/
+            run-party-recon/crash-reports/
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Prepare expansion graphical acceptance
         id: expansion_graphics
         if: ${{ !cancelled() && steps.foundation_tests.outcome == 'success' && steps.epic_graphics.outcome != 'success' }}

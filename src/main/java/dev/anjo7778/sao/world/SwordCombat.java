@@ -70,8 +70,10 @@ public final class SwordCombat {
         return s!=null&&s.resolving&&s.resolvingTarget!=null&&eligible(p)&&supports(p);
     }
     public static boolean supports(LivingEntity e){
+        var style=WeaponItems.resolve(e.getMainHandItem(),e.getOffhandItem()).style();
         return WeaponItems.classify(e.getMainHandItem())==WeaponRules.Family.SWORD
-            &&WeaponItems.resolve(e.getMainHandItem(),e.getOffhandItem()).style()==WeaponRules.Style.SINGLE;
+            &&(style==WeaponRules.Style.SINGLE||style==WeaponRules.Style.SHIELD
+                &&dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(e));
     }
     private static boolean scope(LivingEntity e,ServerLevel level){
         return e.isAlive()&&CityRules.hasRegionalSettlements(level)
@@ -452,6 +454,10 @@ public final class SwordCombat {
      * original clock, hit validation, timing and stamina costs. */
     public static void npcStrike(CityNpc npc,ServerLevel level,Mob victim,HuntStyle style,NpcPopulationData pop,
                                  boolean mayStart,Vec3 formation,boolean group,boolean withdrawing){
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)){
+            NativeNpcCombat.tick(npc,level,victim,style,pop,mayStart,formation,group,withdrawing);
+            return;
+        }
         var s=session(npc);advance(s,npc,level);
         long time=now(level);
         if(s.target!=null&&s.clock.claimHit(time)){
@@ -536,6 +542,14 @@ public final class SwordCombat {
     /** Restore stamina during ordinary represented NPC rest, not only while in combat. */
     public static void npcTick(EntityTickEvent.Post event){
         if(!(event.getEntity() instanceof CityNpc npc)||!(npc.level() instanceof ServerLevel level))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(npc)){
+            // Historical clocks remain saved, but cannot advance, strike or
+            // supply a second animation/resource authority in native mode.
+            SESSIONS.remove(npc);
+            if(npc.combatPose()!=0)npc.setCombatPose(0);
+            if(npc.reactionPose()!=0)npc.setReactionPose(0);
+            return;
+        }
         var s=SESSIONS.get(npc);if(s==null){if(npc.combatPose()!=0)npc.setCombatPose(0);return;}
         advance(s,npc,level);
         if(s.clock.phase()==Phase.WINDUP||s.clock.phase()==Phase.GUARD||s.clock.phase()==Phase.DODGE){
@@ -561,8 +575,10 @@ public final class SwordCombat {
         }
         if(event.isCanceled())return;
         var actor=event.getEntity();var source=event.getSource();
-        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor)
+            ||dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(actor))return;
         if(source.getEntity() instanceof LivingEntity attacker&&source.getDirectEntity()==attacker
+            &&!dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(attacker)
             &&(source.is(DamageTypes.MOB_ATTACK)||source.is(DamageTypes.PLAYER_ATTACK))){
             var attack=SESSIONS.get(attacker);
             if(attack!=null&&attack.resolving){
@@ -610,7 +626,8 @@ public final class SwordCombat {
             &&dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()
             &&dev.anjo7778.sao.compat.EpicFightPlayerBridge.nativeAttack(owner,event.getSource()))
             DeveloperSwordTest.nativeHit(owner,event.getNewDamage());
-        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor)
+            ||dev.anjo7778.sao.compat.CombatBackend.npcUsesEpicFight(actor))return;
         if(!(actor.level() instanceof ServerLevel level)||!scope(actor,level)
             ||!(actor instanceof CityNpc||actor instanceof ServerPlayer p&&eligible(p)))return;
         float damage=event.getNewDamage();

@@ -20,6 +20,9 @@ public final class JarChecks {
                 if (jar.getEntry("dev/anjo7778/sao/" + name + ".class") == null) throw new AssertionError("Missing class: " + name);
             }
             if(jar.getEntry("data/sao/mastery/sword.properties")==null)throw new AssertionError("Missing sword mastery catalog");
+            for(String name:new String[]{"compat/EpicNpcCombat","compat/EpicCityNpcPatch","world/NativeNpcCombat","client/EpicCityNpcRenderer","client/EpicNpcSkinRelief"}){
+                if(jar.getEntry("dev/anjo7778/sao/"+name+".class")==null)throw new AssertionError("Missing native NPC integration: "+name);
+            }
             for(var entry:java.util.Collections.list(jar.entries())){
                 String name=entry.getName();
                 if(name.matches(".*(?:DeepMineProbe|SupplyProbe|SwordComboProbe|MotionClientProbe|PartyReconProbe|ExpansionPersistenceProbe|ExpansionTravelProbe|EpicFightClientProbe|OnboardingClientProbe|NpcSkinClientProbe|WeaponMasteryClientProbe)(?:\\$.*)?\\.class"))
