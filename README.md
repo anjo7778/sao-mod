@@ -14,6 +14,10 @@ Download the tested `sao-0.2.85.jar` from [build #738](https://github.com/anjo77
 
 This is an accepted controlled encounter and appearance checkpoint. Broad terrain/group/class coverage, mid-encounter restart, crash consistency and long-run balance remain unverified. [PR #2](https://github.com/anjo7778/sao-mod/pull/2) remains a draft against `stage2/party-rewards`; the skin source branch is preserved.
 
+## Next combat direction — approved plan
+
+Custom activated SAO Sword Skills will be replaced by **weapon-mastery tech trees**, and every weapon added will use an existing **Epic Fight moveset**. The tree will own earned progression and supported passive benefits; Epic Fight will keep its native combat execution and controls. See [the implementation plan](docs/WEAPON_MASTERY.md). This is a planning change: the tested v0.2.85 download above still contains the existing skill system. Migration will preserve saved mastery and the working NPC party/dungeon combat.
+
 The versioned sections below retain the project's development history.
 
 ## Working through ChatGPT / Codex

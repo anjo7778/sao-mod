@@ -1,7 +1,13 @@
 # Development roadmap
 
 Singleplayer-first, Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21.
-No mandatory external mods initially. Cloud CI only; no personal computer runner.
+The existing foundation retains its optional-mod load path; the intended weapon combat uses Epic Fight's existing animations/movesets. Cloud CI only; no personal computer runner.
+
+## Current combat decision — 2026-11-29
+
+[Weapon mastery tech trees and native Epic Fight combat](WEAPON_MASTERY.md) controls the combat/progression direction: replace SAO's custom activated Sword Skills with weapon tech trees, and use existing Epic Fight animations/movesets for every new weapon. Epic Fight retains native attack/guard/dodge/weapon behavior; SAO supplies earned mastery, saved node choices and tested contextual passives. Earlier custom stance, attack-choreography, Skill Connect, favorites and F10 cast-wheel requirements are superseded as future targets. Their historical tests remain historical evidence.
+
+This is a planning update. The current tested JAR still contains the activated-skill system. Preserve earned progression and migrate player input/execution separately from the shared NPC executor before removing old classes. See the linked specification for the first sword-tree slice, explicit weapon mapping, legacy-save handling and acceptance gates.
 
 ## Approved world and mechanical depth expansion — 2026-11-28
 
@@ -33,7 +39,7 @@ Independent world rule: while the Minecraft world ticks, visited adventurers sho
 
 ## RPG progression and combat direction
 
-Stage 3 (existing C package) adds unified K abilities, learned permanent contextual passives without equipment slots, multiple contextual dodge/guard techniques, stances, individual skill movement and physics, advanced mastery, NPC combat adaptation, party tactics, ParCool expansion, legal Skill/Dodge/Guard/Parkour Connect, extensible ability engine, hidden skills/evolution/synergy, rare awakenings and OP supernatural powers (Ultra Instinct, Godspeed and others, optional mode), unique/evolving gear, enhancement/forging/professions, statuses/injuries/crystals and configurable defeat rules. Normal final death now drops one random eligible equipped item by default, with recovery and provisional remaining-gear wear/debuff; retain character progression and ordinary inventory. Optional locked per-character permadeath, independent NPC permadeath and opt-in graceful Minecraft shutdown; no world deletion. See [WORLD_DEPTH.md — Stage 3](WORLD_DEPTH.md#stage-3--deep-rpg-abilities-and-combat-roadmap-c).
+Stage 3 (existing C package) now starts with the [weapon-mastery tech-tree migration](WEAPON_MASTERY.md): earned family mastery, saved point allocations, contextual passive benefits and a real tree screen, with Epic Fight owning all native weapon animations and execution. The prior custom activated Sword Skills, custom stance/choreography program and separate Skill Connect executor are retired targets. Preserve native weapon mechanics and earned saves. The wider equipment/profession, NPC tactics, traversal, status and world systems remain separately scoped; any older ability plan that requires new custom weapon animations must be reconsidered under this decision. The existing configured defeat rules remain unchanged by this combat-planning update.
 
 See [RPG system design](RPG_SYSTEM.md) for the agreed progression, weapon compatibility and configurable defeat rules, plus the proposed combat mechanics and implementation gates. Treat numerical balance examples as provisional, and preserve working Stage 2 behavior until its replacement is runtime-tested.
 
@@ -41,7 +47,7 @@ See [RPG system design](RPG_SYSTEM.md) for the agreed progression, weapon compat
 
 [Approved SAO Utils reference and native interface plan](AINCRAD_UI.md). Build the gesture and real character-profile vertical slice early, alongside shared RPG progression, without blocking runtime fixes or inventing unimplemented gameplay state.
 
-The 2026-11-28 approved interface/combat expansion is integrated into the work packages below. [AINCRAD_UI.md](AINCRAD_UI.md) owns the visual, control and camera specification; [RPG_SYSTEM.md](RPG_SYSTEM.md) owns skill chaining and action validation. Preserve the existing main-menu M fallback and gesture, Epic Fight R and native dodge V. The approved combat workflow no longer requires selecting a skill and pressing X: use one configurable combat modifier for hold/flick/release-to-cast and modifier+1–8 direct casts; retain X and older B-cycle only as transitional/optional legacy controls. Audit configured bindings and chord collisions before assigning the modifier (mouse side button preferred if available; keyboard alternative). No new feature is claimed implemented by this planning update.
+The existing Aincrad visual, camera and menu direction remains in [AINCRAD_UI.md](AINCRAD_UI.md). [WEAPON_MASTERY.md](WEAPON_MASTERY.md) now controls combat progression and the migration of the Skills page to Weapon Mastery. Preserve M and the menu gesture, native Epic Fight combat/defense/dodge controls and actual configured bindings. Retire the custom cast wheel, skill favorites and direct SAO cast chords when their replacement passes; update the guide and input tests at the same time. Do not silently repurpose F10, B or K. No runtime control change is claimed by this planning update.
 
 ## Approved immersion, character creation and extensible content expansion
 
@@ -179,7 +185,7 @@ The original Stage 1A acceptance is retained. Reopen only extended foundations, 
 
 Forward-compatible contracts for character identity separate from account/world, individual item custody, authenticated events, reusable ability/effect definitions, shared stamina/animation ownership with ParCool and Epic Fight, bounded map discovery and versioned settings/registries are approved architectural prerequisites ([WORLD_DEPTH.md](WORLD_DEPTH.md), Stage 1B). Prepare small necessary slices during current work and later as dependent systems land; do not turn these into mandatory full implementations before releasing Stage 1B or weaken existing runtime and visual gates.
 
-After the foundation contracts and required Stage 1B vertical slices are accepted, resume Stage 2 and complete one polished Floor 1 gameplay loop before mass expansion. Existing Sword Skills must be individually audited and corrected, with authentic or explicitly original attack trajectories, skill-specific movement, contact windows, transition/recovery and actual captures. Preserve existing legitimate progression and inventory rules.
+After the foundation contracts and required Stage 1B vertical slices are accepted, resume Stage 2 and complete one polished Floor 1 gameplay loop before mass expansion. The later 2026-11-29 combat decision replaces the custom Sword Skill audit/choreography program with a verified weapon-mastery tech tree and native Epic Fight movesets. Preserve existing legitimate progression, inventory and NPC combat while migrating the old player skill path.
 
 
 Stage 1B creation quality clarification: user explicitly prefers a full-screen RPG character customization experience rather than a generic Minecraft wardrobe. The studio should center the actual preview with independent body/face framing, directly selectable supported assets, meaningful color choices, integrated identity/start equipment review, and explicit cancel/confirm. Facial subfeature editing requires authored UV masks and safe custom HD texture handling rather than guessed pixels; retain arbitrary imported HD skins unchanged. Require real graphical inspection of the actual creator at multiple GUI sizes, not mockups or a compilation-only gate.

@@ -2,6 +2,12 @@
 
 Scope: singleplayer-first living MMORPG in Minecraft 1.21.1, NeoForge. Player and autonomous NPC progression must share authoritative rules. This is a design specification, not a claim that the systems already exist. Current class-based combat, practice, needs and simulated economy are prototypes; migrate them incrementally and preserve existing saves and identities.
 
+## Current combat decision — 2026-11-29
+
+[Weapon mastery tech trees and native Epic Fight combat](WEAPON_MASTERY.md) controls the combat/progression direction: replace SAO's custom activated Sword Skills with weapon tech trees, and use existing Epic Fight animations/movesets for every new weapon. Epic Fight retains native attack/guard/dodge/weapon behavior; SAO supplies earned mastery, saved node choices and tested contextual passives. Earlier custom stance, attack-choreography, Skill Connect, favorites and F10 cast-wheel requirements are superseded as future targets. Their historical tests remain historical evidence.
+
+This is a planning update. The current tested JAR still contains the activated-skill system. Preserve earned progression and migrate player input/execution separately from the shared NPC executor before removing old classes. See the linked specification for the first sword-tree slice, explicit weapon mapping, legacy-save handling and acceptance gates.
+
 ## Agreed direction
 
 - Character levels have no fixed gameplay cap. Increasing XP costs and diminishing attribute returns keep combat, movement, reach and tick budgets bounded. Use overflow-safe progression and explicitly handle numeric storage limits; do not silently wrap or erase progression.
@@ -23,8 +29,10 @@ Separate attack intent, windup, active hit window, recovery and cooldown. Server
 ### Stamina, mana and defense
 Stamina governs sprinting, attacks, dodging, blocking and advanced weapon skills. Light ordinary attacks have manageable costs, heavy actions cost more. Regenerate during genuine recovery, not infinite spam. Below required stamina, fail or downgrade the action according to a documented rule; no negative stamina. Heavy weapons trade recovery time for reach/impact. Shield blocks are directional, consume stamina and permit guard breaks; weapon parries depend on appropriate equipped weapon and timing. A successful parry creates a short counter window, not a guaranteed free kill. Directional dodge has short, bounded protection, cannot chain permanent immunity or pass through walls, and should be accessible with configurable timing. Magic, if implemented, uses a separate mana resource and cast/recovery rules. No player speed or attack speed grows unbounded with level.
 
-### Skills and weapon mastery
-Basic attacks available with compatible weapons; specialized moves unlock from that family/style's practice and skill prerequisites. Skills equip into a limited active loadout and have costs, cooldowns, animation and targeting rules. Switching weapons changes active loadout without resetting cooldowns or creating an extra attack. Cross-family fundamentals may share limited basic proficiency, never unlock advanced nodes. Dual blades use alternating hands, combination attacks and separate durability; advanced SAO-inspired multi-hit skills require actual mastery, reasonable stamina costs and a bounded sequence of real hit windows. Do not promise exact anime animations or special abilities until authored and tested.
+### Weapon mastery tech trees
+The current target is a weapon-family tree of saved, earned passive progression. Compatible weapons use their existing native Epic Fight attacks and supported grip/offhand behavior. Node choices modify only verified native values or contextual passive effects; they do not select a custom SAO attack clip, replace a native moveset or grant unsupported dual wielding. Preserve all earned mastery when changing equipment. Start with one complete sword tree and the existing legitimate kill/mastery pipeline; see [WEAPON_MASTERY.md](WEAPON_MASTERY.md) for server purchases, migration, UI and acceptance.
+
+The following favorite-loadout/Skill Connect section records the superseded 2026-11-28 plan; it is not a requirement for the new combat implementation.
 
 ### Approved favorite loadouts and manual Skill Connect — 2026-11-28
 

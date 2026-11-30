@@ -2,6 +2,12 @@
 
 Primary external reference: [SAO Utils: Beta](https://store.steampowered.com/app/786520/SAO_Utils_Beta/). Secondary reference: [SAO Utils 2: Progressive](https://store.steampowered.com/app/877280/SAO_Utils_2_Progressive/). Both store pages describe a 3D launcher summoned by holding left and right mouse buttons and sliding down. Use the visual and interaction reference, not the desktop launcher as a dependency. Recreate the intended Aincrad aesthetic with original code, icons, layout assets and sounds; do not bundle extracted anime or third-party launcher assets. No claim of pixel-perfect fidelity before actual screenshot review.
 
+## Current combat decision — 2026-11-29
+
+[Weapon mastery tech trees and native Epic Fight combat](WEAPON_MASTERY.md) controls the combat/progression direction: replace SAO's custom activated Sword Skills with weapon tech trees, and use existing Epic Fight animations/movesets for every new weapon. Epic Fight retains native attack/guard/dodge/weapon behavior; SAO supplies earned mastery, saved node choices and tested contextual passives. Earlier custom stance, attack-choreography, Skill Connect, favorites and F10 cast-wheel requirements are superseded as future targets. Their historical tests remain historical evidence.
+
+This is a planning update. The current tested JAR still contains the activated-skill system. Preserve earned progression and migrate player input/execution separately from the shared NPC executor before removing old classes. See the linked specification for the first sword-tree slice, explicit weapon mapping, legacy-save handling and acceptance gates.
+
 ## Target experience
 
 - Floating, translucent white/light-blue panels, orange selection accents, vertical circular category icons and side-opening submenus, smooth perspective, opening/closing and selection transitions.
@@ -16,7 +22,7 @@ Primary external reference: [SAO Utils: Beta](https://store.steampowered.com/app
 
 This is planned work, not a claim of implementation. The existing SAO Utils/anime reference, exact-reference stepped HP gauge, owner/observer distinction, M fallback and optional LMB+RMB downward gesture remain authoritative. Favor original pale/translucent white/light-blue windows and orange selection accents over a generic neon-blue interface. Refine smoothly circular nodes, icons, fonts, window depth, responsive layout, summon/close and submenu animations, subtle particles and original sounds. Preserve full local screen interaction regardless of camera perspective; nearby NPCs visibly summon menus only for actual actions. Non-pausing, Escape cleanup, readable flat fallback and no mandatory shaders or multiplayer.
 
-### Combat controls and favorites
+### Superseded custom casting and favorites plan
 
 - Preserve R for Epic Fight combat-mode switching, V for existing native dodge, G for existing guard/parry, and M main-menu fallback. No mandatory X press after choosing a skill: X is an optional remappable legacy/test activation path, not the default combat workflow. Audit actual configured bindings; B may become the dedicated full skillbook/favorites management shortcut after migration. Keep prior controls available until the replacement is verified.
 - One remappable combat modifier controls both fast casting paths. Prefer an available mouse thumb button (M4/M5 candidates, not assumed free); provide keyboard alternatives and an unbound/conflict-resolution option. Hold to open the radial favorites wheel, deliberately flick toward an equipped slot, release to send one immediate cast intent; no X or confirmation press. Neutral center/deadzone, empty slot, Escape/cancel, focus loss, screen transition and invalid release cancel without casting. Use deliberate directional threshold, stable segment selection and clear ready/cooldown state. Preserve aiming direction/target on wheel entry as appropriate, then validate on the server; restore normal pointer/camera state without a sudden view jump. Optional select-only accessibility mode is not required in standard combat.
