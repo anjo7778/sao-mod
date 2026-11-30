@@ -79,7 +79,7 @@ public final class WeaponMasteryClientProbe {
     private static final long FIXTURE_SWORD_XP=2240;
     private static final String[] PURCHASES={ROOT,EDGE,EDGE,STEADY,STEADY,RESOLVE,MASTER};
     private static final Set<String> CAPTURED=new HashSet<>();
-    private static int stage,ticks,purchaseIndex,lastPurchase=-20;
+    private static int stage,ticks,purchaseIndex,lastPurchase=-20,captureAt;
     private static boolean opened,backupConfirmed,done,actionRendered;
     private static String capturePending;
     private static Screen captureScreen;
@@ -104,7 +104,7 @@ public final class WeaponMasteryClientProbe {
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
         if(!ENABLED||done)return;
         var c=Minecraft.getInstance();
-        if(capturePending!=null&&c.screen==captureScreen){
+        if(capturePending!=null&&c.screen==captureScreen&&ticks>=captureAt){
             capture(c,capturePending);CAPTURED.add(capturePending);capturePending=null;
         }
         if(("write".equals(PHASE)&&stage==8||"resume".equals(PHASE)&&stage==4)
@@ -428,7 +428,13 @@ public final class WeaponMasteryClientProbe {
     }
     private static boolean captured(Minecraft c,String label){
         if(CAPTURED.contains(label))return true;
-        if(capturePending==null){capturePending=label;captureScreen=c.screen;}
+        if(capturePending==null){
+            // Move the real cursor clear of controls before capturing their layout.
+            // The selected node and production UI remain unchanged; no tooltip obscures the detail pane.
+            if(c.screen!=null)c.screen.setFocused(null);
+            GLFW.glfwSetCursorPos(c.getWindow().getWindow(),2,2);
+            capturePending=label;captureScreen=c.screen;captureAt=ticks+3;
+        }
         return false;
     }
     private static Path evidence(Minecraft c){return c.gameDirectory.toPath().resolve("weapon-mastery-evidence");}

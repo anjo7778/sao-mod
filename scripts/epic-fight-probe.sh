@@ -8,7 +8,7 @@ python3 - <<'PY_CAPTURE'
 import json,time
 from pathlib import Path
 p=Path("run-epic-fight/mts-local-capture/request.json")
-p.write_text(json.dumps({"schema":1,"session":"0123456789abcdef0123456789abcdef","expires":int(time.time())+900,"clips":True}))
+p.write_text(json.dumps({"schema":1,"session":"0123456789abcdef0123456789abcdef","expires":int(time.time())+600,"clips":True}))
 PY_CAPTURE
 printf '%s\n' 'version:3955' 'onboardAccessibility:false' 'pauseOnLostFocus:false' 'renderDistance:6' 'simulationDistance:5' 'maxFps:30' 'tutorialStep:none' > run-epic-fight/options.txt
 export LIBGL_ALWAYS_SOFTWARE=1 MESA_GL_VERSION_OVERRIDE=4.5 ALSOFT_DRIVERS=null
