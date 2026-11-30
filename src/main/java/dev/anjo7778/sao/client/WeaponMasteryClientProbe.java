@@ -18,6 +18,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.BackupConfirmScreen;
+import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
@@ -26,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
@@ -46,10 +48,12 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,8 +83,8 @@ public final class WeaponMasteryClientProbe {
     private static final long FIXTURE_SWORD_XP=2240;
     private static final String[] PURCHASES={ROOT,EDGE,EDGE,STEADY,STEADY,RESOLVE,MASTER};
     private static final Set<String> CAPTURED=new HashSet<>();
-    private static int stage,ticks,purchaseIndex,lastPurchase=-20,captureAt;
-    private static boolean opened,backupConfirmed,done,actionRendered;
+    private static int stage,ticks,purchaseIndex,lastPurchase=-20,captureAt,cursorMoveAt,quitTicks;
+    private static boolean opened,backupConfirmed,done,actionRendered,cursorFinal,quitting;
     private static String capturePending;
     private static Screen captureScreen;
     private static Allocation expectedAllocation;
@@ -94,6 +98,10 @@ public final class WeaponMasteryClientProbe {
     private static int durability;
     private static long swordXpBefore;
     private static Properties persistedReceipt;
+    private static String completionMarker;
+    private static volatile MinecraftServer shutdownServer;
+    private static volatile boolean shutdownServerStopped;
+    private static volatile String shutdownStep="not_started";
     private WeaponMasteryClientProbe(){}
 
     @SubscribeEvent public static void afterDamage(LivingDamageEvent.Post event){
@@ -101,11 +109,27 @@ public final class WeaponMasteryClientProbe {
             Access.observe(event);
     }
 
+    @SubscribeEvent public static void serverStopped(ServerStoppedEvent event){
+        if(ENABLED&&event.getServer()==shutdownServer){
+            shutdownServerStopped=true;
+            LOG.info("SAO_MASTERY_SERVER_STOPPED phase={}",PHASE);
+        }
+    }
+
     @SubscribeEvent public static void rendered(RenderFrameEvent.Post event){
-        if(!ENABLED||done)return;
+        if(!ENABLED||done||quitting)return;
         var c=Minecraft.getInstance();
-        if(capturePending!=null&&c.screen==captureScreen&&ticks>=captureAt){
-            capture(c,capturePending);CAPTURED.add(capturePending);capturePending=null;
+        if(capturePending!=null&&c.screen==captureScreen){
+            // A second move on a later tick survives Minecraft's first-move reset.
+            if(!cursorFinal&&ticks>=cursorMoveAt){
+                moveCaptureCursor(c,2,2);cursorFinal=true;captureAt=ticks+3;
+            }
+            if(cursorFinal&&ticks>=captureAt){
+                require(c.mouseHandler.xpos()>=0&&c.mouseHandler.xpos()<=4
+                    &&c.mouseHandler.ypos()>=0&&c.mouseHandler.ypos()<=4,
+                    "Real renderer cursor is clear of controls: "+c.mouseHandler.xpos()+","+c.mouseHandler.ypos());
+                capture(c,capturePending);CAPTURED.add(capturePending);capturePending=null;
+            }
         }
         if(("write".equals(PHASE)&&stage==8||"resume".equals(PHASE)&&stage==4)
             &&!actionRendered&&c.player!=null&&c.screen==null&&Access.action(c)){
@@ -117,13 +141,14 @@ public final class WeaponMasteryClientProbe {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         if(!ENABLED||done)return;
         var c=Minecraft.getInstance();
+        if(quitting){quit(c);return;}
         if(!opened&&c.screen instanceof TitleScreen title){
             opened=true;
             require(CombatBackend.epicFightLoaded(),"The pinned Epic Fight runtime must be loaded");
             if("write".equals(PHASE)){
                 require(!Files.exists(c.gameDirectory.toPath().resolve("saves/"+WORLD)),"Fresh disposable mastery world required");
                 require(!Files.exists(evidence(c)),"Fresh mastery evidence directory required");
-                c.options.renderDistance().set(4);c.options.simulationDistance().set(4);
+                c.options.renderDistance().set(4);c.options.simulationDistance().set(5);
                 var rules=new GameRules();
                 rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false,null);
                 rules.getRule(GameRules.RULE_DAYLIGHT).set(false,null);
@@ -221,7 +246,11 @@ public final class WeaponMasteryClientProbe {
                 require(actionRendered,"A real synchronized native sword animation reached a rendered frame");
                 action(c,p->verifyNative(p,true,c));next();
             }
-            case 9->{if(ticks>=12){pressKey(c,GLFW.GLFW_KEY_B);next();}}
+            case 9->{
+                // Let the ordinary advancement toast expire and terrain work settle
+                // before the final wide frame and the normal save-and-quit path.
+                if(ticks>=160){pressKey(c,GLFW.GLFW_KEY_B);next();}
+            }
             case 10->{
                 var screen=readyScreen(c);if(screen==null)return;
                 var snapshot=screen.displayedSnapshot();
@@ -429,13 +458,24 @@ public final class WeaponMasteryClientProbe {
     private static boolean captured(Minecraft c,String label){
         if(CAPTURED.contains(label))return true;
         if(capturePending==null){
-            // Move the real cursor clear of controls before capturing their layout.
-            // The selected node and production UI remain unchanged; no tooltip obscures the detail pane.
-            if(c.screen!=null)c.screen.setFocused(null);
-            GLFW.glfwSetCursorPos(c.getWindow().getWindow(),2,2);
-            capturePending=label;captureScreen=c.screen;captureAt=ticks+3;
+            moveCaptureCursor(c,24,24);
+            capturePending=label;captureScreen=c.screen;cursorFinal=false;cursorMoveAt=ticks+1;
         }
         return false;
+    }
+    private static void moveCaptureCursor(Minecraft c,double x,double y){
+        if(c.screen!=null){
+            c.screen.setFocused(null);
+            for(var child:c.screen.children())if(child instanceof AbstractWidget widget)widget.setFocused(false);
+        }
+        long window=c.getWindow().getWindow();GLFW.glfwSetCursorPos(window,x,y);
+        // GLFW warps can leave the render coordinates cached under Xvfb. Route the
+        // same coordinates through the ordinary mapped callback; never edit pixels
+        // or suppress production tooltips to make a screenshot appear correct.
+        try{
+            var move=net.minecraft.client.MouseHandler.class.getDeclaredMethod("onMove",long.class,double.class,double.class);
+            move.setAccessible(true);move.invoke(c.mouseHandler,window,x,y);
+        }catch(ReflectiveOperationException ex){throw new IllegalStateException("Could not route the fixture cursor through MouseHandler",ex);}
     }
     private static Path evidence(Minecraft c){return c.gameDirectory.toPath().resolve("weapon-mastery-evidence");}
     private static void capture(Minecraft c,String label){
@@ -447,7 +487,69 @@ public final class WeaponMasteryClientProbe {
     }
     private static boolean key(Component text,String key){return text.getContents() instanceof TranslatableContents contents&&contents.getKey().equals(key);}
     private static void next(){stage++;ticks=0;}
-    private static void finish(Minecraft c,String marker){LOG.info(marker);done=true;c.stop();}
+    private static void finish(Minecraft c,String marker){
+        require(pending==null&&capturePending==null,"Acceptance work has drained before saving");
+        shutdownServer=c.getSingleplayerServer();require(shutdownServer!=null,"The actual integrated server remains connected");
+        completionMarker=marker;quitting=true;quitTicks=0;shutdownStep="pause_menu";
+        startShutdownDiagnostics(evidence(c));
+        // Use vanilla's own Save and Quit action while the client/render loop is
+        // still running. Only stop the client after the server's normal save and
+        // stop lifecycle has completed and the title screen has returned.
+        c.setScreen(new PauseScreen(true));
+        LOG.info("SAO_MASTERY_SAVE_QUIT_BEGIN phase={}",PHASE);
+    }
+    private static void quit(Minecraft c){
+        quitTicks++;
+        if(shutdownStep.equals("pause_menu")){
+            require(c.screen instanceof PauseScreen,"Vanilla pause menu is open for Save and Quit");
+            if(quitTicks<2)return;
+            for(var child:c.screen.children())if(child instanceof Button button&&button.active&&button.visible
+                &&(key(button.getMessage(),"menu.returnToMenu")||key(button.getMessage(),"menu.disconnect"))){
+                // Set the phase first: vanilla disconnect can pump nested client
+                // frames while it waits for the integrated server to stop.
+                shutdownStep="saving_and_stopping_server";click(c.screen,button);return;
+            }
+            throw new IllegalStateException("Vanilla Save and Quit button was not found");
+        }
+        if(c.screen instanceof TitleScreen&&c.player==null&&c.level==null&&c.getSingleplayerServer()==null&&shutdownServerStopped){
+            var save=c.gameDirectory.toPath().resolve("saves/"+WORLD);
+            require(Files.isRegularFile(save.resolve("level.dat"))&&Files.isRegularFile(save.resolve("data/sao_characters.dat")),
+                "Normal shutdown produced the real world and character save files");
+            shutdownStep="stopping_client_after_saved_server";
+            LOG.info("SAO_MASTERY_SAVE_QUIT_COMPLETE phase={}",PHASE);
+            LOG.info(completionMarker);done=true;c.stop();
+        }
+    }
+    private static void startShutdownDiagnostics(Path directory){
+        var diagnostics=new Thread(()->{
+            int previous=0;
+            for(int elapsed:new int[]{30,60,120}){
+                try{Thread.sleep((elapsed-previous)*1000L);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();return;}
+                previous=elapsed;
+                // This daemon cannot keep a successful JVM alive. If either the
+                // normal server save or subsequent client close stalls, retain
+                // bounded stacks before the outer harness timeout rejects it.
+                String step=shutdownStep;
+                var text=new StringBuilder("phase=").append(PHASE).append(" elapsed_seconds=").append(elapsed)
+                    .append(" step=").append(step).append(" server_stopped=").append(shutdownServerStopped).append('\n');
+                var threads=ManagementFactory.getThreadMXBean().dumpAllThreads(true,true,96);
+                java.util.Arrays.sort(threads,java.util.Comparator.comparing(java.lang.management.ThreadInfo::getThreadName));
+                for(var thread:threads){
+                    text.append('\n').append('"').append(thread.getThreadName()).append("\" id=").append(thread.getThreadId())
+                        .append(" state=").append(thread.getThreadState()).append(" lock=").append(thread.getLockInfo())
+                        .append(" owner=").append(thread.getLockOwnerName()).append('\n');
+                    for(var frame:thread.getStackTrace())text.append("    at ").append(frame).append('\n');
+                    for(var lock:thread.getLockedMonitors())text.append("    locked monitor ").append(lock).append('\n');
+                    for(var lock:thread.getLockedSynchronizers())text.append("    locked synchronizer ").append(lock).append('\n');
+                }
+                var path=directory.resolve(PHASE+"-shutdown-"+elapsed+"s.txt");
+                try{Files.writeString(path,text,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW);
+                    LOG.warn("SAO_MASTERY_SHUTDOWN_DIAGNOSTIC phase={} elapsed_seconds={} step={} file={}",PHASE,elapsed,step,path.getFileName());
+                }catch(IOException ex){LOG.error("Could not retain mastery shutdown thread diagnostics",ex);}
+            }
+        },"SAO mastery shutdown diagnostics");
+        diagnostics.setDaemon(true);diagnostics.start();
+    }
     private static void require(boolean ok,String message){if(!ok)throw new IllegalStateException(message);}
 
     /** Optional API linkage is reached only by this explicitly enabled fixture. */
