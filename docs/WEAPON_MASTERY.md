@@ -1,6 +1,36 @@
 # Weapon mastery tech trees and native Epic Fight combat
 
-Decision date: 2026-11-29. Approved direction; implementation has not started in this planning change. The current tested v0.2.85 JAR still contains the existing activated Sword Skills. This document controls conflicting earlier combat plans in ROADMAP.md, RPG_SYSTEM.md, AINCRAD_UI.md and WORLD_DEPTH.md; historical implementation and acceptance records remain valid for their original source.
+Decision date: 2026-11-29. The v0.2.86 source implements the first player sword tree and retires custom player casting. The release workflow requires actual gameplay and persistence acceptance; a source implementation or pure check is not by itself a verified download. This document controls conflicting earlier combat plans in ROADMAP.md, RPG_SYSTEM.md, AINCRAD_UI.md and WORLD_DEPTH.md; historical implementation and acceptance records remain valid for their original source.
+
+## Implemented first slice
+
+**Open B**, or **M → Mastery → Open sword tree**. B replaces the previous SAO skillbook binding; the former X/R technique and F10 cast bindings are no longer registered. Epic Fight keeps its own inputs. The guide's former favorites step now observes this tree, while retaining its historical saved step key.
+
+The bundled UTF-8 catalog is `src/main/resources/data/sao/mastery/sword.properties`. It uses stable node IDs and validated costs, ranks, prerequisite edges and bounded effect values. This is bundled content, not a claim of live datapack reload support. A later catalog format can add other families without changing identity or fabricating XP.
+
+| Node | Max ranks | Sword mastery required | Cost per rank | Prerequisite | Damage benefit |
+| --- | ---: | ---: | ---: | --- | --- |
+| Sword Fundamentals | 1 | 2 | 1 | None | +3% |
+| Tempered Edge | 2 | 3 | 1 | Fundamentals 1 | +2% per rank |
+| Steady Blade | 2 | 4 | 1 | Fundamentals 1 | +2% per rank at health ≥75% |
+| Last Resolve | 2 | 4 | 1 | Fundamentals 1 | +3% per rank at health ≤35% |
+| Sword Mastery | 1 | 8 | 2 | Tempered Edge 2 | +3% |
+
+Point allowance is **max(0, Sword mastery level − 1)**. Cumulative Sword XP for level L is **25 × (L − 1) × L**, using the existing progression model. Fully researching the tree costs nine points and requires mastery level 10 for that budget. Existing earned mastery supplies the same allowance on upgrade; logging in does not award additional points.
+
+The unconditional maximum is +10%. Steady Blade makes the healthy total +14%; Last Resolve makes the wounded total +16%. These are additive within the tree and become one multiplier on the original native damage calculation. Only a recognized SAO Sword family item whose actual Epic Fight capability is SWORD / ONE_HAND, used in the player's current main hand with an empty offhand, qualifies. Native source/item identity excludes projectiles, offhand hits and delayed weapon swaps. Unsupported styles and other families retain their own native behavior without this bonus.
+
+The integration uses the pinned release's server `DELIVER_DAMAGE_PRE` hook and `EpicFightDamageSource` modifier. It does not schedule a second hit. A weak source-to-factor map adjusts only the tree's own previous factor if a damage source is reused, preventing repeated applications from stacking. Animation registration, native slots, timing, colliders, movement and stamina are not modified by the tree.
+
+`CharacterProgressData` schema 4 stores node ranks, spent budget and monotonically increasing purchase revision beside each durable player identity. Schemas 1–3 load with an empty allocation and unchanged mastery, attributes, professions and reward watermarks. An authenticated request supplies only catalog version, node ID and expected allocation revision. The server determines the owner, price, requirements and effect, and commits the purchase once. Stale requests cannot buy the next rank. Unknown saved IDs remain inert with their spent points reserved; invalid budgets/ranks are rejected instead of silently granting replacement points. Respec and automatic balance-change migrations are not included yet.
+
+Only player Sword purchases and passives are implemented. NPCs retain earned progression and the accepted legacy executor until their native backend adapter is implemented and verified. Other weapon and profession trees remain future work.
+
+### Acceptance fixtures
+
+`verifyWeaponMastery` exercises the pure catalog and purchase rules. Four Minecraft GameTests exercise actual NBT migration, saved purchases/replay/owner separation, corrupt records/unknown IDs and bounded payload construction. The opt-in `WeaponMasteryClientProbe` uses a controlled starting XP grant, ordinary screen purchase controls, a real native sword kill to earn the next mastery milestone, a normal save/close, and a second client process that reopens the same world and compares the saved allocation and effects. Fixture grants are identified explicitly and do not count as earned-combat evidence. Release packaging excludes this fixture.
+
+The existing Epic Fight probe now covers the native sword plus dagger, longsword, greatsword and spear, appearance/HD skins, camera, menu and physical guard/parry/release. Its retired custom-technique and cast-wheel checks are replaced by native attack frames and rejection of obsolete cast intents. Existing NPC/dungeon/skin, expansion/travel and onboarding gates remain.
 
 ## User decision
 
@@ -23,7 +53,7 @@ Epic Fight itself calls basic attacks, guard, dodge, weapon passives and weapon 
 
 The first slice should be one complete one-handed sword tree. Define a small coherent set of nodes and ranks after confirming their real effects; do not present unavailable branches as functional. A bounded family-specific native damage benefit is the first effect candidate. Defense, stamina efficiency and handling are possible later branches after their exact Epic Fight hooks and behavior pass tests. Avoid attack-speed, reach, extra-strike, cancel-window, invulnerability or automatic-combo changes in the first slice.
 
-Native weapon attacks remain usable before buying the first node. The tree must not newly lock existing guard/parry, reset a native weapon's special mechanic, force dual wielding or turn an unsupported pairing into a legal moveset. No new combat activation hotbar or button sequence is required by this design. Exact XP thresholds, point cadence, percentages, specialization exclusions and respec cost are balancing choices for the implementation slice, not already accepted values.
+Native weapon attacks remain usable before buying the first node. The tree must not newly lock existing guard/parry, reset a native weapon's special mechanic, force dual wielding or turn an unsupported pairing into a legal moveset. No new combat activation hotbar or button sequence is required by this design. The first-slice thresholds, point cadence and percentages are listed above. Additional specialization exclusions and respec remain future balancing work.
 
 ## Responsibilities
 
@@ -76,7 +106,7 @@ Unknown/removed legacy node records must be preserved without applying unsupport
 
 Use an exact-version Epic Fight hook to modify a supported native value. Recompute/apply family-scoped effects with stable identifiers; remove them on weapon changes, unload, logout, death/respawn as appropriate, and catalog/backend changes. Rebuild from saved allocations after reopening instead of stacking modifiers repeatedly. Bind benefit/attribution to the actual weapon used by the action where available, not a late equipment swap.
 
-The existing M-menu entry becomes **Weapon Mastery**. Show supported family tabs, current mastery/next milestone, available points, connected prerequisite nodes, ranks, exact effects and requirements, and authoritative purchase feedback. Use the existing pale/light-blue SAO interface and orange selection. Preserve accessible controls, non-pausing behavior, Escape cleanup and screen scaling. Bindings such as F10, B and K are not automatically reassigned; audit actual conflicts before adding an optional shortcut.
+The existing M-menu entry becomes **Weapon Mastery**. Show supported family tabs, current mastery/next milestone, available points, connected prerequisite nodes, ranks, exact effects and requirements, and authoritative purchase feedback. Use the existing pale/light-blue SAO interface and orange selection. Preserve accessible controls, non-pausing behavior, Escape cleanup and screen scaling. The first slice reuses the former SAO B skillbook slot for Weapon Mastery and leaves F10 unbound by SAO. Additional shortcuts need a conflict audit.
 
 ### 3. Retire custom player casting safely
 
@@ -110,4 +140,4 @@ Target remains Minecraft 1.21.1 / NeoForge 21.1.268 / Epic Fight 21.17.3.1; this
 - [Official native skills documentation](https://epicfight-docs.readthedocs.io/Misc/Gameplay/skills/): Epic Fight's guard, dodge, passive and weapon systems retain their native role even though SAO's custom activated Sword Skills are being retired.
 - [Official 1.21.1 changelog](https://github.com/Antikythera-Studios/epicfight/blob/1.21.1/CHANGELOG.md): capability APIs changed in 21.17.1. Implement against the pinned release, not an older tutorial's Java API.
 
-This is a planning/source-audit checkpoint. No tree nodes, new passive effects, native NPC adapter or retirement of existing player skills are claimed implemented by this document.
+The implemented scope is the first player sword tree, its native passive and retirement of custom player casting. Native NPC adaptation and additional trees remain unimplemented. See the associated successful workflow run for compile, runtime and screenshot evidence for a particular source commit.

@@ -6,7 +6,7 @@ Primary external reference: [SAO Utils: Beta](https://store.steampowered.com/app
 
 [Weapon mastery tech trees and native Epic Fight combat](WEAPON_MASTERY.md) controls the combat/progression direction: replace SAO's custom activated Sword Skills with weapon tech trees, and use existing Epic Fight animations/movesets for every new weapon. Epic Fight retains native attack/guard/dodge/weapon behavior; SAO supplies earned mastery, saved node choices and tested contextual passives. Earlier custom stance, attack-choreography, Skill Connect, favorites and F10 cast-wheel requirements are superseded as future targets. Their historical tests remain historical evidence.
 
-This is a planning update. The current tested JAR still contains the activated-skill system. Preserve earned progression and migrate player input/execution separately from the shared NPC executor before removing old classes. See the linked specification for the first sword-tree slice, explicit weapon mapping, legacy-save handling and acceptance gates.
+The v0.2.86 source now contains the first player sword tree: five passive nodes, saved purchases and a real network-backed screen. B opens Weapon Mastery; M → Mastery provides the same entry. Custom player skill keys, favorites/wheel casting and authored attack registration are retired. Earned progression and the shared NPC executor are preserved. Further family trees and native NPC combat migration remain separate work. The build requires real native combat, purchase/save/reopen and regression acceptance before producing its preview JAR; see the linked specification for exact scope.
 
 ## Target experience
 

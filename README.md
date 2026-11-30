@@ -4,7 +4,15 @@ A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **Ne
 
 The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.85 adds 46 attributed community NPC skins with persistent local appearances and explicit classic/slim rigs. See [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
 
-## Current verified checkpoint — v0.2.85
+## v0.2.86 — first weapon mastery tree
+
+Open **B**, or **M → Mastery → Open sword tree**. The first tree has five connected, rankable sword-damage nodes. One research point is available for each Sword mastery level after level 1; the existing qualifying-kill rewards supply the mastery. These points are separate from character attributes and vanilla XP. Purchases are validated and saved by the server, and survive a normal save/reopen.
+
+The first passives apply only to an actual native Epic Fight one-handed sword attack with an empty offhand. Maximum investment gives +10% unconditional damage, +14% total at or above 75% health, or +16% total at or below 35% health. Native attacks, guard and dodge remain available before any purchase. The five existing weapon items retain their native Epic Fight types; only the Sword tree is implemented so far. [Full rules and migration scope](docs/WEAPON_MASTERY.md).
+
+The old player activated skills, X/R casting, F10 cast wheel, skill favorites HUD and custom weapon-attack registration are retired. Their historical data is retained, and existing NPC combat continues through its separate executor. The guide now opens the mastery tree. The build checks rules, dedicated-server GameTests, real native combat and two-process purchase persistence before publishing a preview JAR.
+
+## Previous verified checkpoint — v0.2.85
 
 The combined equipment and NPC skin checkpoint at [`55c9258`](https://github.com/anjo7778/sao-mod/commit/55c92589f7169aaab6c0f0854c50b44f9d351674) passes the full build, **53 Minecraft GameTests**, artwork/package audits and real client verification. Two adventurers generate and clear a field shrine, collect their individually assigned armor, split one funded bounty and walk home. A second client process reopens the saved world and verifies the same cleared shrine, empty registered barrel, exact owned/equipped armor and paid receipt, with repeat payment rejected.
 
@@ -14,10 +22,6 @@ Download the tested `sao-0.2.85.jar` from [build #738](https://github.com/anjo77
 
 This is an accepted controlled encounter and appearance checkpoint. Broad terrain/group/class coverage, mid-encounter restart, crash consistency and long-run balance remain unverified. [PR #2](https://github.com/anjo7778/sao-mod/pull/2) remains a draft against `stage2/party-rewards`; the skin source branch is preserved.
 
-## Next combat direction — approved plan
-
-Custom activated SAO Sword Skills will be replaced by **weapon-mastery tech trees**, and every weapon added will use an existing **Epic Fight moveset**. The tree will own earned progression and supported passive benefits; Epic Fight will keep its native combat execution and controls. See [the implementation plan](docs/WEAPON_MASTERY.md). This is a planning change: the tested v0.2.85 download above still contains the existing skill system. Migration will preserve saved mastery and the working NPC party/dungeon combat.
-
 The versioned sections below retain the project's development history.
 
 ## Working through ChatGPT / Codex
@@ -26,7 +30,7 @@ The versioned sections below retain the project's development history.
 2. Have it implement the change, check the build, and save the code to GitHub.
 3. GitHub Actions builds the mod whenever code is pushed. Pull requests also get a build check.
 4. Open **Actions → Build SAO Mod**, select a successful run, and download the **sao-mod-minecraft-1.21.1-...** artifact at the bottom of the run page.
-5. Extract the downloaded ZIP and place **sao-0.2.85.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
+5. Extract the downloaded ZIP and place **sao-0.2.86.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
 
 Java and Gradle are installed automatically on the GitHub runner. You do not need to install an IDE or run Gradle yourself to use this workflow. Minecraft still needs to be installed locally to play and test the mod. GitHub account Actions limits apply; the project does not require a paid service or API key.
 
@@ -43,7 +47,7 @@ You can also start a fresh build from **Actions → Build SAO Mod → Run workfl
 | ModDevGradle | 2.0.148 |
 | Mod ID | `sao` |
 | Java package | `dev.anjo7778.sao` |
-| Mod version | 0.2.85 |
+| Mod version | 0.2.86 |
 
 ## Local builds (optional)
 

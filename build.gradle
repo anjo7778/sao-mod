@@ -125,6 +125,13 @@ neoForge {
             systemProperty 'sao.onboardingPhase', providers.gradleProperty('onboardingPhase').getOrElse('off')
         }
 
+        weaponMasteryProbe {
+            client()
+            gameDirectory = project.file('run-weapon-mastery')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.masteryPhase', providers.gradleProperty('masteryPhase').getOrElse('off')
+        }
+
         npcSkinProbe {
             client()
             gameDirectory = project.file('run-npc-skins')
@@ -696,3 +703,12 @@ tasks.register('verifyDungeonEncounter', JavaExec) {
     mainClass = 'dev.anjo7778.sao.simulation.DungeonEncounterChecks'
 }
 tasks.named('check') { dependsOn tasks.named('verifyDungeonEncounter') }
+
+tasks.register('verifyWeaponMastery', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('simulationCheckClasses')
+    classpath = sourceSets.simulationCheck.runtimeClasspath
+    mainClass = 'dev.anjo7778.sao.simulation.WeaponMasteryTreeChecks'
+}
+tasks.named('check') { dependsOn tasks.named('verifyWeaponMastery') }
+tasks.named('jar') { exclude('**/WeaponMasteryClientProbe*.class') }

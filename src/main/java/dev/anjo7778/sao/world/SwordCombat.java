@@ -308,7 +308,7 @@ public final class SwordCombat {
     public static void playerTick(PlayerTickEvent.Post event){
         if(!(event.getEntity() instanceof ServerPlayer p))return;
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){
-            dev.anjo7778.sao.compat.EpicFightPlayerBridge.tick(p);EpicFightSkillBridge.tick(p);return;
+            dev.anjo7778.sao.compat.EpicFightPlayerBridge.tick(p);return;
         }
         var level=p.serverLevel();var s=SESSIONS.get(p);
         boolean available=eligible(p)&&supports(p);
@@ -385,7 +385,10 @@ public final class SwordCombat {
     /** Only these explicit, bounded intents can be used by the local controls.
      * Action 2 is reserved for the existing server-side acceptance fixture. */
     public static void intent(ServerPlayer p,int action,int direction){
-        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p)){EpicFightSkillBridge.intent(p,action,direction);return;}
+        // Player techniques were replaced by the mastery tree. Reject the old
+        // packet/command routes before touching a combat session or saved clock.
+        if(action==2||action==3||action==4||action==5||action==6||action==dev.anjo7778.sao.network.CombatNetwork.DIRECT_SKILL)return;
+        if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(p))return;
         var level=p.serverLevel();
         if(action==dev.anjo7778.sao.network.CombatNetwork.GUARD_RELEASE){
             var s=SESSIONS.get(p);if(s!=null){s.clock.releaseGuard(now(level));persist(s,p,level);sync(p,s,eligible(p)&&supports(p));}return;
@@ -552,11 +555,10 @@ public final class SwordCombat {
         if(event.isCanceled()||!(event.getEntity().level() instanceof ServerLevel level))return;
         if(DeveloperSwordTest.isDummy(event.getEntity())){
             if(!(event.getSource().getEntity() instanceof ServerPlayer owner)||!DeveloperSwordTest.owns(owner,event.getEntity())
-                ||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()||!EpicFightSkillBridge.isSkillDamage(event.getSource())){
+                ||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()||!dev.anjo7778.sao.compat.EpicFightPlayerBridge.nativeAttack(owner,event.getSource())){
                 event.setCanceled(true);return;
             }
         }
-        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicFightSkillBridge.incoming(event);
         if(event.isCanceled())return;
         var actor=event.getEntity();var source=event.getSource();
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
@@ -602,8 +604,12 @@ public final class SwordCombat {
 
     /** NeoForge's final health-loss event, after armor, shields and absorption. */
     public static void afterDamage(LivingDamageEvent.Post event){
-        if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())EpicFightSkillBridge.afterDamage(event);
         var actor=event.getEntity();
+        if(actor.level() instanceof ServerLevel&&DeveloperSwordTest.isDummy(actor)
+            &&event.getSource().getEntity() instanceof ServerPlayer owner&&DeveloperSwordTest.owns(owner,actor)
+            &&dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()
+            &&dev.anjo7778.sao.compat.EpicFightPlayerBridge.nativeAttack(owner,event.getSource()))
+            DeveloperSwordTest.nativeHit(owner,event.getNewDamage());
         if(dev.anjo7778.sao.compat.CombatBackend.playerUsesEpicFight(actor))return;
         if(!(actor.level() instanceof ServerLevel level)||!scope(actor,level)
             ||!(actor instanceof CityNpc||actor instanceof ServerPlayer p&&eligible(p)))return;

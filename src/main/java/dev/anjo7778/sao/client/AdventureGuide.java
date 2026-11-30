@@ -72,7 +72,7 @@ public final class AdventureGuide {
             case MOVE->{if(c.screen!=null)return;if(origin==null)origin=p.position();else if(p.position().subtract(origin).horizontalDistance()>=4)advance(c);}
             case EQUIP->{if(c.screen==null&&WeaponItems.classify(p.getMainHandItem())!=null)advance(c);}
             case MENU->{if(c.screen instanceof AincradMenu menu&&!menu.summoning())advance(c);}
-            case FAVORITES->{if(c.screen instanceof SkillFavoritesScreen)advance(c);}
+            case FAVORITES->{if(c.screen instanceof WeaponMasteryScreen)advance(c);}
             case FIELD->{
                 var s=ProfileNetwork.clientSnapshot();
                 if(c.screen==null&&s!=null&&s.floor()==1&&c.level.dimension().equals(Level.OVERWORLD)
@@ -86,7 +86,7 @@ public final class AdventureGuide {
             case MOVE->c.options.keyUp.getTranslatedKeyMessage().getString()+" / "+c.options.keyLeft.getTranslatedKeyMessage().getString()+" / "+c.options.keyDown.getTranslatedKeyMessage().getString()+" / "+c.options.keyRight.getTranslatedKeyMessage().getString()+" · walk 4 blocks";
             case EQUIP->"Select a starter weapon in your hotbar.";
             case MENU->"Open the Aincrad menu (default M).";
-            case FAVORITES->"Open sword favorites (default B). Wheel: "+SkillWheelControls.binding();
+            case FAVORITES->"Open weapon mastery (default B), or M then Mastery.";
             case FIELD->"Follow a town road toward the fields. Prepare before leaving.";
             default->"Train, explore, and improve your mastery.";
         };

@@ -1,9 +1,10 @@
 package dev.anjo7778.sao.simulation;
 
-/** An optional local guide. No inventory or progression rewards. */
+/** An optional local guide. No inventory or progression rewards.
+ * FAVORITES retains its historical save key for the new mastery-screen step. */
 public enum AdventureGuideProgress {
     MOVE("Move around the town"), EQUIP("Equip a weapon"), MENU("Open your SAO menu"),
-    FAVORITES("Open the sword skillbook"), FIELD("Explore outside the safe zone"),
+    FAVORITES("Open your weapon mastery tree"), FIELD("Explore outside the safe zone"),
     COMPLETE("Guide completed"), SKIPPED("Guide dismissed");
     public final String title;
     AdventureGuideProgress(String title){this.title=title;}

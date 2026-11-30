@@ -30,6 +30,15 @@ public final class EpicFightPlayerBridge {
         var patch=EpicFightCapabilities.getServerPlayerPatch(p);
         if(patch==null)return;
         if(!p.isCreative()&&!level.getServer().isDedicatedServer())EpicDefenseBootstrap.initialize(p,patch);
+        if(p.tickCount%4==0){
+            // Read-only compatibility snapshot. No SAO move, technique cooldown,
+            // or attack clock is restored while Epic Fight owns player combat.
+            int stamina=patch.getMaxStamina()<=0?0:(int)Math.max(0,Math.min(100,100*patch.getStamina()/patch.getMaxStamina()));
+            var none=dev.anjo7778.sao.simulation.SkillWheelStatus.of(k->0,k->false,k->false,k->false,null);
+            dev.anjo7778.sao.network.CombatNetwork.send(p,patch.isEpicFightMode()&&dev.anjo7778.sao.world.SwordCombat.supports(p),
+                stamina,dev.anjo7778.sao.simulation.SwordActions.Phase.IDLE,
+                dev.anjo7778.sao.simulation.SwordActions.Skill.HORIZONTAL.move,0,0,false,0,0,0,0,none);
+        }
         if(ENTERED.get(p)==level)return;
         // Once per world entry, not every tick: players retain Epic Fight's mode toggle.
         patch.toEpicFightMode(true);
@@ -44,5 +53,11 @@ public final class EpicFightPlayerBridge {
             return p.getMainHandItem().isEmpty()?ItemStack.EMPTY:null;
         }
         return p.getMainHandItem();
+    }
+    /** Native direct attack qualification for the isolated Creative training target. */
+    public static boolean nativeAttack(ServerPlayer p,DamageSource source){
+        return source instanceof EpicFightDamageSource hit&&source.getEntity()==p&&source.getDirectEntity()==p
+            &&!source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE)&&hit.getAnimation()!=null
+            &&hit.getAnimation().get() instanceof yesman.epicfight.api.animation.types.AttackAnimation;
     }
 }

@@ -62,9 +62,8 @@ public final class CombatNetwork {
         var r=event.registrar("6");
         r.playToServer(Intent.TYPE,Intent.CODEC,(payload,context)->context.enqueueWork(()->{
             boolean valid=switch(payload.action()){
-                case 0,3,4->payload.direction()==0;
+                case 0->payload.direction()==0;
                 case 1->payload.direction()>=0&&payload.direction()<=3;
-                case 5,DIRECT_SKILL->SwordActions.Skill.fromIndex(payload.direction())!=null;
                 case GUARD_HOLD->payload.direction()==0||payload.direction()==1;
                 case GUARD_RELEASE->payload.direction()==0;
                 default->false;

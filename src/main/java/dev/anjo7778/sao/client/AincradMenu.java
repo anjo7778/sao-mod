@@ -1,10 +1,6 @@
 package dev.anjo7778.sao.client;
 
 import dev.anjo7778.sao.network.ProfileNetwork;
-import dev.anjo7778.sao.network.CombatNetwork;
-import dev.anjo7778.sao.simulation.SwordActions;
-import dev.anjo7778.sao.simulation.SwordSkillProgress;
-import dev.anjo7778.sao.simulation.SwordActions.Skill;
 import dev.anjo7778.sao.simulation.CharacterProgress.Attribute;
 import dev.anjo7778.sao.simulation.CharacterProgress.Mastery;
 import net.minecraft.client.gui.GuiGraphics;
@@ -18,14 +14,11 @@ import java.util.Locale;
 public final class AincradMenu extends Screen {
     static final int W=368,H=194,SUMMON=12;
     static final ResourceLocation ATLAS=ResourceLocation.fromNamespaceAndPath("sao","textures/gui/aincrad_icons.png");
-    private static final String[][] PAGES={{"Character","Items","Skills","Professions"},{"Party","Guild","Friends"},{"Messages"},{"Map","Quests","Market"},{"Controls","Camera","Guide"}};
+    private static final String[][] PAGES={{"Character","Items","Mastery","Professions"},{"Party","Guild","Friends"},{"Messages"},{"Map","Quests","Market"},{"Controls","Camera","Guide"}};
     private static final int[] GROUP_ICON={3,4,5,6,7};
     private static final int[][] PAGE_ICON={{3,8,9,10},{4,12,3},{5},{13,11,14},{7,7,7}};
     private static final int INK=0xff45484b,FAINT=0xff737c82,WHITE=0xfffafcfc,PALE=0xd9f3f8f8,EDGE=0xd9bac1c5,ORANGE=0xffe2a126,GOLD=0xffffd582,SHADOW=0x35505b61;
     private int group,page,age,slide,scroll,closing=-1;
-    private boolean weaponMasteryView;
-    private int swordPage;
-    private static final int SWORD_PAGE_COUNT=2;
     private Attribute pendingAttribute;
     private long pendingValue,pendingPoints;
     private int pendingAge;
@@ -121,8 +114,7 @@ public final class AincradMenu extends Screen {
         if(group==0&&page==0)character(p,s,x,y,w,mx,my);
         else if(group==0&&page==1)equipment(p,x,y,w,mx,my);
         else if(group==0&&page==2){
-            if(weaponMasteryView){mastery(p,s,x,y,w,false);masteryToggle(p,x,y,w,mx,my,"Sword skills");}
-            else swordSkills(p,s,x,y,w,mx,my);
+            swordMastery(p,s,x,y,w,mx,my);
         }else if(group==0&&page==3)mastery(p,s,x,y,w,true);
         else{p.text("Not available yet",x+7,y+35,INK,w-14);p.text("In development",x+7,y+49,FAINT,w-14);}
     }
@@ -196,79 +188,15 @@ public final class AincradMenu extends Screen {
         p.rect(x+7,y+154,w-14,14,inside(mx,my,x+7,y+154,w-14,14)?ORANGE:0xffdce6e7);
         center(p,"Manage inventory",x+7,y+156,w-14,INK);
     }
-    // Base skills unlock with mastery; links are real higher-rank prerequisites.
-    private static final Skill[][] SWORD_PAGES={
-        {Skill.HORIZONTAL,Skill.SLANT,Skill.HORIZONTAL_SQUARE,Skill.VERTICAL,Skill.SONIC_LEAP,Skill.VERTICAL_SQUARE},
-        {Skill.TWIN_FANG,Skill.CROSS_SLASH,Skill.TEMPEST,Skill.RISING_ARC,Skill.ECLIPSE,Skill.STARFALL}
-    };
-    private Skill[] swordNodes(){return SWORD_PAGES[swordPage];}
-    private static final int NODE_W=64,NODE_H=29,NODE_DX=68,NODE_DY=34,NODE_Y=39;
-    private static int nodeX(int x,int i){return x+7+(i%2)*NODE_DX;}
-    private static int nodeY(int y,int i){return y+NODE_Y+(i/2)*NODE_DY;}
-    private CombatNetwork.Snapshot combat(){
-        var snapshot=CombatNetwork.snapshot();
-        return snapshot!=null&&minecraft!=null&&minecraft.player!=null
-            &&snapshot.owner().equals(minecraft.player.getUUID())?snapshot:null;
-    }
-    private static void masteryToggle(Painter p,int x,int y,int w,double mx,double my,String title){
-        p.rect(x+7,y+157,w-14,13,inside(mx,my,x+7,y+157,w-14,13)?ORANGE:0xffdce6e7);
-        center(p,title,x+7,y+159,w-14,INK);
-    }
-    private void swordSkills(Painter p,ProfileNetwork.Snapshot s,int x,int y,int w,double mx,double my){
-        long level=s.effectiveSwordMastery();var combat=combat();
-        Skill selected=combat==null?null:Skill.fromIndex(combat.selectedSkill());
-        p.text((s.swordTest()?"TEST Lv ":"SWORD Lv ")+level,x+7,y+26,FAINT,w-46);
-        p.rect(x+w-35,y+23,28,14,inside(mx,my,x+w-35,y+23,28,14)?ORANGE:0xffdce6e7);
-        center(p,(swordPage+1)+"/"+SWORD_PAGE_COUNT,x+w-35,y+26,28,INK);
-        // Higher ranks follow the linked branch; advanced page also has entry prerequisites.
-        for(int i:swordPage==0?new int[]{0,1,3}:new int[]{0,1,2,3}){
-            int bx=nodeX(x,i)+NODE_W/2;
-            p.rect(bx,nodeY(y,i)+NODE_H,1,NODE_DY-NODE_H,EDGE);
-        }
-        Skill hovered=null;
-        for(int i=0;i<swordNodes().length;i++){
-            Skill skill=swordNodes()[i];int bx=nodeX(x,i),by=nodeY(y,i);
-            boolean ported=!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()||dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill);
-            boolean unlocked=ported&&s.effectiveSwordRank(skill)>0,active=skill==selected,hover=inside(mx,my,bx,by,NODE_W,NODE_H);
-            if(hover)hovered=skill;
-            p.rect(bx,by,NODE_W,NODE_H,active?ORANGE:EDGE);
-            p.rect(bx+1,by+1,NODE_W-2,NODE_H-2,unlocked?(hover?0xfff9e8bd:0xffe9f2f2):0xffd0d6d7);
-            String title=label(skill.name());
-            if(skill==Skill.HORIZONTAL_SQUARE||skill==Skill.VERTICAL_SQUARE){
-                int split=title.indexOf(' ');p.text(title.substring(0,split),bx+3,by+3,INK,NODE_W-6);
-                p.text("Square",bx+3,by+12,INK,NODE_W-6);
-            }else{
-                p.text(title,bx+3,by+3,INK,NODE_W-6);
-                p.text(skill.move.cost+" STA",bx+3,by+12,FAINT,NODE_W-6);
-            }
-            int rank=s.effectiveSwordRank(skill);
-            p.text(!ported?"Port pending":!unlocked?(skill.unlocked(level)?"Prereq.":"Lv. "+skill.mastery):(active?"> ":"")+"Rank "+rank,bx+3,by+21,active?0xff8d5c0a:FAINT,NODE_W-6);
-        }
-        String detail=hovered!=null?(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(hovered)?"Epic Fight port pending":hovered.move.cost+" STA / "+(hovered.cooldown/20.0)+"s")
-            :combat==null||!combat.available()?"Equip one sword to select":selected==null?"Select a learned skill":AincradMenuControls.skillHint()+": "+label(selected.name());
-        Skill focus=hovered==null?selected:hovered;
-        if(focus!=null&&s.effectiveSwordRank(focus)>0){
-            int rank=s.effectiveSwordRank(focus);
-            int uses=s.swordUses().get(focus.ordinal());
-            if(s.swordTest()){
-                p.text("TEST Rank "+rank+" | +"+(3*(rank-1))+"%",x+7,y+139,INK,w-14);
-                p.text("No saved progression",x+7,y+148,FAINT,w-14);
-            }else if(rank<SwordSkillProgress.MAX_RANK){
-                int next=rank+1;
-                p.text("R"+next+": "+uses+"/"+SwordSkillProgress.usesRequired(next)+" uses | Lv "+SwordSkillProgress.masteryRequired(focus,next),x+7,y+139,INK,w-14);
-                Skill parent= SwordSkillProgress.prerequisite(focus);
-                String sub=parent!=null&&SwordSkillProgress.rank(s.swordUses(),parent,level)<next-1
-                    ?"Need "+label(parent.name())+" R"+(next-1):focus.move.cost+" STA / "+(focus.cooldown/20.0)+"s | +"+(3*(rank-1))+"%";
-                p.text(sub,x+7,y+148,FAINT,w-14);
-            }else{
-                p.text("Rank 5 | +12% damage",x+7,y+139,INK,w-14);
-                p.text(detail,x+7,y+148,FAINT,w-14);
-            }
-        }else if(focus!=null&&SwordSkillProgress.entryRank(focus)>0){
-            p.text("Sword Lv "+focus.mastery+" | "+focus.move.hits+" hits",x+7,y+139,INK,w-14);
-            p.text("Need "+label(SwordSkillProgress.prerequisite(focus).name())+" R"+SwordSkillProgress.entryRank(focus),x+7,y+148,FAINT,w-14);
-        }else p.text(detail,x+7,y+141,FAINT,w-14);
-        masteryToggle(p,x,y,w,mx,my,"Weapon mastery");
+    private void swordMastery(Painter p,ProfileNetwork.Snapshot s,int x,int y,int w,double mx,double my){
+        p.text("SWORD TECH TREE",x+7,y+30,INK,w-14);
+        p.text("Mastery Lv. "+s.mastery(Mastery.SWORD),x+7,y+49,INK,w-14);
+        p.text(s.experience(Mastery.SWORD)+" sword XP",x+7,y+64,FAINT,w-14);
+        p.text("Earn mastery through combat.",x+7,y+86,FAINT,w-14);
+        p.text("Spend points on passive nodes.",x+7,y+100,FAINT,w-14);
+        p.text("Native Epic Fight attacks.",x+7,y+114,FAINT,w-14);
+        p.rect(x+7,y+145,w-14,20,inside(mx,my,x+7,y+145,w-14,20)?ORANGE:0xffdce6e7);
+        center(p,"Open sword tree",x+7,y+151,w-14,INK);
     }
     private void mastery(Painter p,ProfileNetwork.Snapshot s,int x,int y,int w,boolean profession){
         var list=Arrays.stream(Mastery.values()).filter(m->(m.ordinal()>=Mastery.BLACKSMITHING.ordinal())==profession).toList();
@@ -314,30 +242,14 @@ public final class AincradMenu extends Screen {
         }
         if(group==4&&page==0)for(int i=0;i<SETTINGS_COUNT;i++)if(inside(mx,my,228,10+SETTINGS_Y+SETTING_BUTTON_Y+i*SETTINGS_STEP,133,SETTING_BUTTON_H)){if(i!=0||!dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded())MenuPreferences.cycle(i);AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
         var s=ProfileNetwork.clientSnapshot();
-        if(group==0&&page==2&&s!=null&&s.available()){
-            if(inside(mx,my,228,167,133,13)){weaponMasteryView=!weaponMasteryView;scroll=0;AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
-            if(!weaponMasteryView&&inside(mx,my,333,33,28,14)){swordPage=(swordPage+1)%SWORD_PAGE_COUNT;AincradSounds.play(AincradSounds.Cue.SELECT);return true;}
-            if(!weaponMasteryView)for(int i=0;i<swordNodes().length;i++){
-                if(!inside(mx,my,nodeX(221,i),nodeY(10,i),NODE_W,NODE_H))continue;
-                var skill=swordNodes()[i];var combat=combat();
-                long id=LocalTestCapture.action("select","sao.menu.skill_node",skill);
-                if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()&&!dev.anjo7778.sao.simulation.EpicSkillLedger.supported(skill)){
-                    LocalTestCapture.rejected(id,"epicfight_pending");minecraft.player.displayClientMessage(Component.translatable("message.sao.control.epicfight_pending"),true);return true;
-                }
-                if(s.effectiveSwordRank(skill)==0){
-                    LocalTestCapture.rejected(id,"locked_skill");
-                    minecraft.player.displayClientMessage(dev.anjo7778.sao.world.SwordSkillData.lockedMessage(skill,s.effectiveSwordMastery()),true);
-                }else if(combat==null||!combat.available()){
-                    LocalTestCapture.rejected(id,"equip");
-                    minecraft.player.displayClientMessage(Component.translatable("message.sao.control.equip"),true);
-                }else{
-                    CombatNetwork.intent(5,skill.ordinal(),id);AincradSounds.play(AincradSounds.Cue.SELECT);
-                }
-                return true;
-            }
+        if(group==0&&page==2&&s!=null&&s.available()&&inside(mx,my,228,155,133,20)){
+            minecraft.setScreen(new WeaponMasteryScreen(this));return true;
         }
         if(group==0&&page==0&&s!=null&&s.available()&&s.unspent()>0)for(var a:Attribute.values())if(inside(mx,my,351,76+a.ordinal()*12,12,11)){pendingAttribute=a;pendingValue=s.attribute(a);pendingPoints=s.unspent();pendingAge=age;ProfileNetwork.allocate(a);return true;}
         return super.mouseClicked(x,y,button);
     }
-    @Override public boolean mouseScrolled(double mx,double my,double sx,double sy){if(group==0&&page==2&&!weaponMasteryView&&sy!=0){swordPage=Math.max(0,Math.min(SWORD_PAGE_COUNT-1,swordPage+(sy<0?1:-1)));return true;}if(group==0&&(page==3||page==2&&weaponMasteryView)){scroll=Math.max(0,scroll+(sy<0?1:sy>0?-1:0));return true;}return super.mouseScrolled(mx,my,sx,sy);}
+    @Override public boolean mouseScrolled(double mx,double my,double sx,double sy){
+        if(group==0&&page==3){scroll=Math.max(0,scroll+(sy<0?1:sy>0?-1:0));return true;}
+        return super.mouseScrolled(mx,my,sx,sy);
+    }
 }
