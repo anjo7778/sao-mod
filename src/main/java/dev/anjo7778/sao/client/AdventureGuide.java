@@ -83,22 +83,54 @@ public final class AdventureGuide {
     }
     private static String hint(Minecraft c,AdventureGuideProgress p){
         return switch(p){
-            case MOVE->c.options.keyUp.getTranslatedKeyMessage().getString()+" / "+c.options.keyLeft.getTranslatedKeyMessage().getString()+" / "+c.options.keyDown.getTranslatedKeyMessage().getString()+" / "+c.options.keyRight.getTranslatedKeyMessage().getString()+" · walk 4 blocks";
-            case EQUIP->"Select a starter weapon in your hotbar.";
-            case MENU->"Open the Aincrad menu (default M).";
-            case FAVORITES->"Open weapon mastery (default B), or M then Mastery.";
-            case FIELD->"Follow a town road toward the fields. Prepare before leaving.";
-            default->"Train, explore, and improve your mastery.";
+            case MOVE->"Walk 4 blocks: "+c.options.keyUp.getTranslatedKeyMessage().getString()+" / "+c.options.keyLeft.getTranslatedKeyMessage().getString()+" / "+c.options.keyDown.getTranslatedKeyMessage().getString()+" / "+c.options.keyRight.getTranslatedKeyMessage().getString()+".";
+            case EQUIP->"Select a weapon in your hotbar.";
+            case MENU->"Open your menu with M (default).";
+            case FAVORITES->"Open Mastery with B (default).";
+            case FIELD->"Follow a road beyond the town.";
+            default->"Your adventure is just beginning.";
         };
     }
-    @SubscribeEvent public static void render(RenderGuiEvent.Post event){
+    private static boolean visible(){
         var c=Minecraft.getInstance();
-        if(c.player==null||c.screen!=null||c.options.hideGui||step==null||!HdAvatarSkins.allowed(c)
-            ||(!step.active()&&!(step==AdventureGuideProgress.COMPLETE&&completionTicks>0)))return;
-        GuiGraphics g=event.getGuiGraphics();int w=Math.min(210,g.guiWidth()-16),x=g.guiWidth()-w-8,y=36;
-        g.fill(x,y,x+w,y+39,0xe6edf4f5);g.fill(x,y,x+2,y+39,0xffd3a42f);
-        g.drawString(c.font,AincradType.fit(c.font,step.active()?"BEGINNER GUIDE "+(step.ordinal()+1)+"/5":"BEGINNER GUIDE COMPLETE",w-12),x+6,y+5,0xff34454d,false);
-        g.drawString(c.font,AincradType.fit(c.font,step.title,w-12),x+6,y+16,0xff34454d,false);
-        g.drawString(c.font,AincradType.fit(c.font,hint(c,step),w-12),x+6,y+27,0xff64747b,false);
+        return c.player!=null&&c.screen==null&&!c.options.hideGui&&step!=null&&HdAvatarSkins.allowed(c)
+            &&(step.active()||step==AdventureGuideProgress.COMPLETE&&completionTicks>0);
+    }
+    private static String displayTitle(){
+        return switch(step){
+            case MOVE->"Find your footing";case EQUIP->"Equip a weapon";case MENU->"Your SAO menu";
+            case FAVORITES->"Weapon mastery";case FIELD->"Beyond the town";default->"Ready for Aincrad";
+        };
+    }
+    /** Uses the same right dock as the real target card. No reserved space is
+     * inferred from a fake target or a developer-only tutorial state. */
+    static AincradHud.HudBounds bounds(int screenWidth,int screenHeight){
+        if(!visible())return null;
+        var target=AincradHud.targetBounds(screenWidth);
+        int y=target==null?AincradHud.rightDockTop(screenWidth):target.bottom()+7;
+        int w=AincradHud.rightDockWidth(screenWidth),available=screenHeight-y-48;
+        if(w<90||available<60)return null;
+        var c=Minecraft.getInstance();
+        int lines=Math.min(3,c.font.split(net.minecraft.network.chat.Component.literal(hint(c,step)),w-16).size());
+        lines=Math.min(lines,Math.max(1,(available-48)/12));
+        return new AincradHud.HudBounds(screenWidth-w-9,y,w,48+lines*12);
+    }
+    @SubscribeEvent public static void render(RenderGuiEvent.Post event){
+        GuiGraphics g=event.getGuiGraphics();var b=bounds(g.guiWidth(),g.guiHeight());
+        if(b==null)return;
+        var c=Minecraft.getInstance();
+        int x=b.x(),y=b.y(),w=b.width(),h=b.height();
+        AincradUi.panel(g,x,y,w,h);
+        String label=step.active()?(w<150?"GUIDE":"BEGINNER GUIDE"):"GUIDE COMPLETE";
+        AincradUi.kicker(g,c.font,label,x+8,y+8,w-16-(step.active()?28:0));
+        if(step.active())AincradUi.right(g,c.font,(step.ordinal()+1)+" / 5",x+w-8,y+8,AincradUi.ACCENT,28);
+        AincradUi.text(g,c.font,displayTitle(),x+8,y+23,AincradUi.TEXT,w-16);
+        int lines=(h-48)/12;
+        AincradUi.wrap(g,c.font,hint(c,step),x+8,y+38,w-16,AincradUi.MUTED,lines);
+        int gap=3,part=(w-16-gap*4)/5,done=step.active()?step.ordinal():5;
+        for(int i=0;i<5;i++){
+            int px=x+8+i*(part+gap);
+            g.fill(px,y+h-6,px+part,y+h-4,i<done?AincradUi.SUCCESS:i==done?AincradUi.ACCENT:AincradUi.LINE);
+        }
     }
 }

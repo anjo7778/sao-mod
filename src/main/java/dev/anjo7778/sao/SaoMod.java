@@ -62,6 +62,7 @@ public final class SaoMod {
         modBus.addListener(ProfileNetwork::register);
         modBus.addListener(dev.anjo7778.sao.network.CombatNetwork::register);
         modBus.addListener(dev.anjo7778.sao.network.MasteryNetwork::register);
+        modBus.addListener(dev.anjo7778.sao.network.NpcDialogueNetwork::register);
         if(dev.anjo7778.sao.compat.CombatBackend.epicFightLoaded()){
             dev.anjo7778.sao.compat.EpicMasteryBridge.init();
             dev.anjo7778.sao.compat.EpicNpcCombat.init(modBus);

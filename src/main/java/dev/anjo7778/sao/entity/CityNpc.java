@@ -394,8 +394,12 @@ public final class CityNpc extends PathfinderMob {
         if(state==null)return InteractionResult.PASS;
         var progress=CharacterProgressData.get(p.serverLevel().getServer()).state(new CharacterProgressData.Owner(CharacterProgressData.Kind.NPC,getUUID()));
         if(p.isShiftKeyDown()){
-            p.sendSystemMessage(Component.literal(profile.name()+" | RPG Lv. "+progress.level()+" | XP "+progress.xpIntoLevel()+"/"+progress.xpForNextLevel()+" | "+profile.occupation()));
-            for(var m:progress.masteryXp().keySet())p.sendSystemMessage(Component.literal(m.name()+" mastery "+progress.mastery(m)+" ("+progress.masteryExperience(m)+" XP)"));
+            var lines=new java.util.ArrayList<String>();
+            lines.add("Character experience: "+progress.xpIntoLevel()+" / "+progress.xpForNextLevel()+" XP");
+            for(var m:progress.masteryXp().keySet())lines.add(dev.anjo7778.sao.network.NpcDialogueNetwork.label(m.name())
+                +" mastery "+progress.mastery(m)+"  /  "+progress.masteryExperience(m)+" XP");
+            if(lines.size()==1)lines.add("No weapon or profession experience recorded yet.");
+            dev.anjo7778.sao.network.NpcDialogueNetwork.show(p,this,"Character profile",progress.level(),lines);
             return InteractionResult.CONSUME;
         }
         String line=NpcDialogue.greetingText(state,p.getUUID(),plan.activity());
@@ -411,7 +415,7 @@ public final class CityNpc extends PathfinderMob {
         if(journey.visiting())line+=" I'm visiting "+RegionalSettlements.site(floor,journey.target()).name()+".";
         if(ledger!=null&&ledger.goal().active()&&state.relationship(p.getUUID()).trust()>=50)
             line+=" My current goal: "+AdventurerGoals.description(ledger.goal())+".";
-        p.sendSystemMessage(Component.literal(profile.name()+": "+line));
+        dev.anjo7778.sao.network.NpcDialogueNetwork.show(p,this,"Conversation",progress.level(),java.util.List.of(line));
         data.remember(floor,getUUID(),NpcDialogue.greeting(getUUID(),p.getUUID(),Math.max(0,level().getDayTime()/24000)));
         getLookControl().setLookAt(p,30,30);
         return InteractionResult.CONSUME;

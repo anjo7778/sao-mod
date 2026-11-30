@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.resources.PlayerSkin;
@@ -27,20 +28,20 @@ import java.util.function.Consumer;
  * Uses the real animated player rig and native UV textures, not a fake portrait.
  * Preview changes are staged until explicit confirmation. */
 public final class HdAvatarScreen extends Screen {
-    private static final int INK=0xffe7eef2,MUTED=0xff96aab8,GOLD=0xffe3bc74,EDGE=0xff3b4d59;
-    private static final int PANEL=0xff18242e,SELECTED=0xff344653,BASE=0xff22313d;
     private static final String[] TABS={"Race","Body","Face & skin","Hair","Clothing","Identity"};
     private static final String[] DESCRIPTIONS={"Choose your ancestry","Choose a silhouette","Your HD skin and surface detail","Style and color","Traveler appearance","Name and starting weapon"};
+    private static final String[] SHORT_TABS={"Race","Body","Skin","Hair","Clothing","Identity"};
+    private static final String[] NAV_HINTS={"Ancestry","Silhouette","Avatar texture","Style & color","Outfit & details","Name & weapon"};
     private final Screen parent;
     private final boolean onboarding;
     private AvatarAppearance draft;
     private PlayerSkin.Model chosen;
     private CreatorLayout layout;
     private String status="Choose the appearance of your adventurer.";
-    private int tab,age,waitTicks;
+    private int tab,age,waitTicks,optionEnd,colorY,nameY,nameH,weaponY;
     private float angle,zoom=1;
     private boolean rotating,head,skinDirty,requested,confirmed,waiting,starting,eligible,claimed,leaving;
-    private boolean skinStep,skinReady;
+    private boolean skinStep,skinReady,compact;
     private ProfileNetwork.IdentitySnapshot beforeStart;
     private EditBox name;
     private String typed;
@@ -58,22 +59,27 @@ public final class HdAvatarScreen extends Screen {
     @Override public void renderBackground(GuiGraphics g,int x,int y,float partial){}
     @Override protected void init(){
         if(name!=null)typed=name.getValue();
-        name=null;layout=CreatorLayout.of(width,height);
-        var l=layout;int y=l.top()+7;
-        int navStep=Math.max(12,Math.min(27,(l.panelHeight()-12)/TABS.length));
+        name=null;layout=CreatorLayout.of(width,height);compact=width<600||height<360;
+        var l=layout;int y=l.top()+(compact?6:31);
+        int navStep=Math.max(12,Math.min(compact?27:46,(l.panelHeight()-(compact?12:50))/TABS.length));
         for(int i=0;i<TABS.length;i++){
-            final int n=i;var nav=button(TABS[i],l.navX()+4,y+i*navStep,l.navW()-8,navStep-2,i==tab,()->selectTab(n));
+            final int n=i;var nav=addRenderableWidget(new SectionButton(l.navX()+(compact?4:8),y+i*navStep,
+                l.navW()-(compact?8:16),navStep-3,i,i==tab,compact,()->selectTab(n)));
             nav.active=!waiting&&(!skinStep||n==2);
         }
-        int vx=l.stageX()+4,viewW=l.stageW()-8,half=viewW/2;
-        button("Full body",vx,l.bottom()-18,half-2,14,!head,()->view(false));
-        button("Face",vx+half,l.bottom()-18,viewW-half,14,head,()->view(true));
+        int vx=l.stageX()+(compact?4:12),viewW=l.stageW()-(compact?8:24),half=viewW/2;
+        int viewY=l.bottom()-(compact?18:33),viewH=compact?14:23;
+        button("Full body",vx,viewY,half-2,viewH,!head,()->view(false));
+        button("Face",vx+half+2,viewY,viewW-half-2,viewH,head,()->view(true));
         buildOptions();
-        int total=width-2*l.margin(),footer=height-20,quarter=total/4;
-        button("Randomize",l.margin(),footer,quarter-3,17,false,this::randomize).active=!skinStep&&!waiting;
-        button("Reset 3D",l.margin()+quarter,footer,quarter-3,17,false,()->update(old->AvatarAppearance.DEFAULT)).active=!skinStep&&!waiting;
-        button("Cancel",l.margin()+2*quarter,footer,quarter-3,17,false,this::onClose);
-        primary=button(primaryLabel(),l.margin()+3*quarter,footer,total-3*quarter,17,true,this::primary);
+        int total=width-2*l.margin(),footer=height-(compact?20:35),gap=compact?4:8,h=compact?17:26;
+        int primaryW=compact?Math.min(120,total*37/100):Math.min(174,total/3);
+        int secondaryW=compact?(total-primaryW-3*gap)/3:104,right=width-l.margin();
+        button("Randomize",l.margin(),footer,secondaryW,h,false,this::randomize).active=!skinStep&&!waiting;
+        button("Reset 3D",l.margin()+secondaryW+gap,footer,secondaryW,h,false,()->update(old->AvatarAppearance.DEFAULT)).active=!skinStep&&!waiting;
+        button("Cancel",right-primaryW-gap-secondaryW,footer,secondaryW,h,false,this::onClose);
+        primary=addRenderableWidget(AincradUi.primary(right-primaryW,footer,primaryW,h,Component.literal(primaryLabel()),b->primary()));
+        primary.setTooltip(Tooltip.create(Component.literal(primaryLabel())));
         primary.active=!waiting&&(!skinStep||skinReady);
         if(tab==5&&name!=null)name.setEditable(!confirmed&&!waiting);
         if(!requested){requested=true;ProfileNetwork.requestIdentity();}
@@ -92,26 +98,29 @@ public final class HdAvatarScreen extends Screen {
     private void view(boolean face){head=face;zoom=1;rebuildWidgets();}
     private int grid(int y,int cols,int count,java.util.function.IntFunction<String> label,
                      java.util.function.IntPredicate selected,java.util.function.IntConsumer action){
-        int x=layout.optionLeft(),w=layout.optionWidth(),row=layout.row();
+        int x=layout.optionLeft(),w=layout.optionWidth(),row=layout.row(),gap=compact?2:6;
         for(int i=0;i<count;i++){
-            final int index=i;int col=i%cols,left=x+col*w/cols,right=x+(col+1)*w/cols;
-            button(label.apply(i),left,y+(i/cols)*(row+2),right-left-2,row,selected.test(i),()->action.accept(index));
+            final int index=i;int col=i%cols,left=x+col*(w+gap)/cols,right=x+(col+1)*(w+gap)/cols-gap;
+            button(label.apply(i),left,y+(i/cols)*(row+gap),right-left,row,selected.test(i),()->action.accept(index));
         }
-        return y+((count+cols-1)/cols)*(row+2);
+        return y+((count+cols-1)/cols)*(row+gap);
     }
     private <E extends Enum<E>> int choices(int y,int cols,E[] values,E active,java.util.function.Function<E,String> label,Consumer<E> select){
         return grid(y,cols,values.length,i->label.apply(values[i]),i->values[i]==active,i->select.accept(values[i]));
     }
     private void palette(int y,Tone selected,Consumer<Tone> select){
-        var colors=Tone.values();int x=layout.optionLeft(),w=layout.optionWidth(),size=Math.max(10,Math.min(layout.row(),(w-8)/4));
+        var colors=Tone.values();int x=layout.optionLeft(),w=layout.optionWidth(),gap=compact?3:6;
+        int size=Math.max(10,Math.min(layout.row(),(w-3*gap)/4));
         for(int i=0;i<colors.length;i++){
-            var tone=colors[i];int cx=x+(i%4)*w/4,cy=y+(i/4)*(size+3);
-            addRenderableWidget(new Swatch(cx,cy,Math.max(8,w/4-3),size,tone,tone==selected,()->select.accept(tone)));
+            var tone=colors[i];int cx=x+(i%4)*(w+gap)/4,cy=y+(i/4)*(size+gap);
+            var swatch=addRenderableWidget(new Swatch(cx,cy,Math.max(8,(w+gap)/4-gap),size,tone,tone==selected,()->select.accept(tone)));
+            swatch.active=!waiting;
         }
+        optionEnd=y+2*(size+gap);
     }
     private void buildOptions(){
         int y=layout.optionTop(),x=layout.optionLeft(),w=layout.optionWidth(),r=layout.row();
-        int cols=w>=162?3:2;
+        int cols=w>=162?3:2;optionEnd=y;colorY=0;
         switch(tab){
             case 0->{
                 boolean human=draft.ancestry()==Ancestry.HUMAN;
@@ -119,40 +128,46 @@ public final class HdAvatarScreen extends Screen {
                     i->update(a->a.withAncestry(i==0?Ancestry.HUMAN:(human?Ancestry.WOLF:a.ancestry()))));
                 if(!human){
                     var list=java.util.Arrays.stream(Ancestry.values()).filter(a->a!=Ancestry.HUMAN).toArray(Ancestry[]::new);
-                    choices(y+6,cols,list,draft.ancestry(),a->a.label,a->update(old->old.withAncestry(a)));
-                }
+                    y=choices(y+(compact?6:12),cols,list,draft.ancestry(),a->a.label,a->update(old->old.withAncestry(a)));
+                }optionEnd=y;
             }
-            case 1->choices(y,2,Body.values(),draft.body(),a->a.label,a->update(old->old.withBody(a)));
+            case 1->optionEnd=choices(y,2,Body.values(),draft.body(),a->a.label,a->update(old->old.withBody(a)));
             case 2->{
                 y=grid(y,2,2,i->i==0?"Classic arms":"Slim arms",
                     i->chosen==(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM),
                     i->changeModel(i==0?PlayerSkin.Model.WIDE:PlayerSkin.Model.SLIM));
-                button("Import avatar PNG",x,y+3,w,r,skinReady&&HdAvatarSkins.size()>0,this::chooseFile);
-                button("Use account skin",x,y+r+6,w,r,skinReady&&HdAvatarSkins.size()==0,this::accountSkin);
+                int gap=compact?3:7;
+                button("Import avatar PNG",x,y+gap,w,r,skinReady&&HdAvatarSkins.size()>0,this::chooseFile)
+                    .setTooltip(Tooltip.create(Component.literal("Choose a square Minecraft UV PNG, from 64 × 64 to 8192 × 8192 in multiples of 64. You can also drag a file here.")));
+                button("Use account skin",x,y+r+2*gap,w,r,skinReady&&HdAvatarSkins.size()==0,this::accountSkin);
+                optionEnd=y+2*r+3*gap;
                 if(skinStep){
-                    if(HdAvatarSkins.size()>0)button("Use this imported skin",x,y+2*r+9,w,r,skinReady,()->{
+                    if(HdAvatarSkins.size()>0){button("Use this imported skin",x,optionEnd,w,r,skinReady,()->{
                         skinReady=true;status="Using the displayed HD avatar.";rebuildWidgets();
-                    });
-                }else choices(y+2*r+16,2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
+                    });optionEnd+=r+gap;}
+                }else optionEnd=choices(optionEnd+(compact?7:19),2,Relief.values(),draft.relief(),a->a.label,a->update(old->old.withRelief(a)));
             }
             case 3->{
                 y=choices(y,2,Hair.values(),draft.hair(),a->a.label,a->update(old->old.withHair(a)));
-                palette(y+12,draft.hairTone(),a->update(old->old.withHairTone(a)));
+                colorY=y+(compact?12:19);palette(colorY,draft.hairTone(),a->update(old->old.withHairTone(a)));
             }
             case 4->{
                 y=choices(y,2,Outfit.values(),draft.outfit(),a->a.label,a->update(old->old.withOutfit(a)));
-                palette(y+12,draft.accessoryTone(),a->update(old->old.withAccessoryTone(a)));
+                colorY=y+(compact?12:19);palette(colorY,draft.accessoryTone(),a->update(old->old.withAccessoryTone(a)));
             }
             case 5->{
-                name=new EditBox(font,x,y,w,Math.max(15,r+1),Component.literal("Character name"));
-                name.setMaxLength(48);name.setValue(typed);name.setEditable(!confirmed&&!waiting);addRenderableWidget(name);
-                int cardY=y+Math.max(15,r+1)+13;
+                nameY=y+(compact?10:14);nameH=compact?18:r+4;
+                name=new EditBox(font,x+6,nameY+(nameH-9)/2,w-12,12,Component.literal("Character name"));
+                name.setMaxLength(48);name.setBordered(false);name.setTextColor(AincradUi.TEXT);name.setTextColorUneditable(AincradUi.MUTED);
+                name.setValue(typed);name.setEditable(!confirmed&&!waiting);addRenderableWidget(name);
+                weaponY=nameY+nameH+(compact?6:16);
+                int cardY=weaponY+11,cardH=compact?r:r+6,gap=compact?3:6;
                 for(var value:Starter.values()){
-                    var b=addRenderableWidget(new WeaponCard(x,cardY+value.ordinal()*(r+3),w,r,value,starter==value,()->{
+                    var b=addRenderableWidget(new WeaponCard(x,cardY+value.ordinal()*(cardH+gap),w,cardH,value,starter==value,()->{
                         if(!confirmed&&!waiting){starter=value;rebuildWidgets();}
                     }));
                     b.active=!confirmed&&!waiting;
-                }
+                }optionEnd=cardY+Starter.values().length*(cardH+gap);
             }
         }
     }
@@ -259,20 +274,36 @@ public final class HdAvatarScreen extends Screen {
     int previewCenterX(){return layout.previewCenterX();}
     int previewCenterY(){return layout.previewCenterY();}
     private Button button(String text,int x,int y,int w,int h,boolean selected,Runnable run){
-        return addRenderableWidget(new StudioButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
+        var result=addRenderableWidget(new StudioButton(x,y,Math.max(1,w),Math.max(1,h),text,selected,run));
+        result.active=!waiting;return result;
     }
     private static class StudioButton extends Button {
         final boolean selected;
         StudioButton(int x,int y,int w,int h,String text,boolean selected,Runnable run){
             super(x,y,w,h,Component.literal(text),b->run.run(),DEFAULT_NARRATION);this.selected=selected;
+            setTooltip(Tooltip.create(Component.literal(text)));
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
-            int x=getX(),y=getY(),w=getWidth(),h=getHeight();boolean focus=isHoveredOrFocused()&&active;
-            g.fill(x,y,x+w,y+h,selected?SELECTED:focus?0xff2d414f:BASE);
-            g.fill(x,y,x+w,y+1,selected?GOLD:EDGE);g.fill(x,y+h-1,x+w,y+h,EDGE);
-            if(selected||focus)g.fill(x,y,x+2,y+h,GOLD);
-            var f=Minecraft.getInstance().font;var label=AincradType.fit(f,getMessage().getString(),w-7);
-            g.drawString(f,label,x+(w-f.width(label))/2,y+(h-8)/2,active?INK:MUTED,false);
+            AincradUi.buttonFace(g,Minecraft.getInstance().font,getMessage(),getX(),getY(),getWidth(),getHeight(),
+                active,isHoveredOrFocused(),selected,false);
+        }
+    }
+    private static final class SectionButton extends StudioButton {
+        private final int index;
+        private final boolean compact;
+        SectionButton(int x,int y,int w,int h,int index,boolean selected,boolean compact,Runnable run){
+            super(x,y,w,h,TABS[index],selected,run);this.index=index;this.compact=compact;
+            setTooltip(Tooltip.create(Component.literal(TABS[index]+" · "+DESCRIPTIONS[index])));
+        }
+        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+            var f=Minecraft.getInstance().font;int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            AincradUi.buttonFace(g,f,Component.empty(),x,y,w,h,active,isHoveredOrFocused(),selected,false);
+            int ink=!active?AincradUi.FAINT:selected?AincradUi.ACCENT_HOVER:AincradUi.TEXT;
+            if(compact||h<27){AincradUi.center(g,f,SHORT_TABS[index],x+5,y+(h-9)/2,w-10,ink);return;}
+            int pad=h>=36?8:4;
+            AincradUi.text(g,f,"0"+(index+1),x+9,y+pad,selected?AincradUi.ACCENT:AincradUi.FAINT,18);
+            AincradUi.text(g,f,TABS[index],x+29,y+pad,ink,w-36);
+            AincradUi.text(g,f,NAV_HINTS[index],x+29,y+pad+13,AincradUi.MUTED,w-36);
         }
     }
     private static final class Swatch extends StudioButton {
@@ -280,23 +311,33 @@ public final class HdAvatarScreen extends Screen {
         Swatch(int x,int y,int w,int h,Tone t,boolean selected,Runnable run){super(x,y,w,h,t.label,selected,run);tone=t;}
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
             int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-            g.fill(x,y,x+w,y+h,selected||isHoveredOrFocused()?GOLD:EDGE);
-            g.fill(x+2,y+2,x+w-2,y+h-2,tone.color);
+            g.fill(x,y,x+w,y+h,selected||isHoveredOrFocused()?AincradUi.ACCENT:AincradUi.LINE);
+            g.fill(x+3,y+3,x+w-3,y+h-3,tone.color);
+            if(selected&&w>=18&&h>=14){
+                int tick=tone==Tone.IVORY||tone==Tone.SILVER||tone==Tone.GOLD?AincradUi.INK:AincradUi.TEXT;
+                g.fill(x+w-12,y+6,x+w-10,y+9,tick);g.fill(x+w-10,y+8,x+w-8,y+11,tick);g.fill(x+w-8,y+5,x+w-6,y+9,tick);
+            }
         }
     }
     private static final class WeaponCard extends StudioButton{
         private final ItemStack icon;
+        private final Starter starter;
         WeaponCard(int x,int y,int w,int h,Starter s,boolean selected,Runnable run){
-            super(x,y,w,h,s.label,selected,run);
+            super(x,y,w,h,s.label,selected,run);starter=s;
             icon=new ItemStack(switch(s){case SWORD->Items.STONE_SWORD;case AXE->Items.STONE_AXE;case BOW->Items.BOW;});
         }
         @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
-            super.renderWidget(g,mx,my,partial);
-            if(getHeight()>=16&&getWidth()>=100)g.renderItem(icon,getX()+4,getY()+(getHeight()-16)/2);
+            var f=Minecraft.getInstance().font;int x=getX(),y=getY(),w=getWidth(),h=getHeight();
+            AincradUi.buttonFace(g,f,Component.empty(),x,y,w,h,active,isHoveredOrFocused(),selected,false);
+            int ink=!active?AincradUi.FAINT:selected?AincradUi.ACCENT_HOVER:AincradUi.TEXT;
+            if(w>=130){
+                g.renderItem(icon,x+8,y+(h-16)/2);
+                AincradUi.text(g,f,getMessage().getString(),x+31,y+(h-9)/2,ink,w-39);
+            }else AincradUi.center(g,f,starter==Starter.SWORD?"Sword":starter.label,x+4,y+(h-9)/2,w-8,ink);
         }
     }
     private boolean preview(double x,double y){return layout!=null&&x>=layout.stageX()&&x<layout.stageX()+layout.stageW()
-        &&y>=layout.top()+2&&y<layout.bottom()-20;}
+        &&y>=layout.top()+2&&y<layout.bottom()-(compact?20:36);}
     @Override public boolean mouseClicked(double x,double y,int button){
         if(button==1&&preview(x,y)){angle=0;zoom=1;return true;}
         if(button==0&&preview(x,y)){rotating=true;return true;}return super.mouseClicked(x,y,button);
@@ -309,68 +350,114 @@ public final class HdAvatarScreen extends Screen {
         if(preview(x,y)){zoom=Math.max(.72f,Math.min(1.5f,zoom+(float)vertical*.1f));return true;}
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
-    private void text(GuiGraphics g,String value,int x,int y,int max,int color){AincradType.draw(g,font,value,x,y,color,max);}
-    private static void panel(GuiGraphics g,int x,int y,int w,int h){
-        g.fill(x,y,x+w,y+h,PANEL);g.fill(x,y,x+w,y+1,EDGE);g.fill(x,y+h-1,x+w,y+h,EDGE);
-    }
+    private void text(GuiGraphics g,String value,int x,int y,int max,int color){AincradUi.text(g,font,value,x,y,color,max);}
     private void stage(GuiGraphics g){
         var l=layout;int x=l.stageX(),y=l.top(),w=l.stageW(),h=l.panelHeight(),cx=l.previewCenterX();
-        g.fillGradient(x,y,x+w,y+h,0xff253a49,0xff101c26);
-        int floor=y+h-36,rx=Math.max(6,w/3);
-        for(int i=0;i<13;i++){
-            int dy=i-6,span=(int)(rx*Math.sqrt(Math.max(0,1-dy*dy/49.0)));
-            g.fill(cx-span,floor+dy,cx+span+1,floor+dy+1,0x493d647a);
+        AincradUi.panel(g,x,y,w,h);g.fillGradient(x+1,y+2,x+w-1,y+h-1,0xff283a46,0xff15222d);
+        int floor=y+h-(compact?36:57),rx=Math.max(6,w/3),depth=compact?6:11;
+        for(int dy=-depth;dy<=depth;dy++){
+            int span=(int)(rx*Math.sqrt(Math.max(0,1-dy*dy/(double)((depth+1)*(depth+1)))));
+            g.fill(cx-span,floor+dy,cx+span+1,floor+dy+1,dy==depth||dy==-depth?0x807c6d50:0x503b4c55);
         }
-        g.fill(cx-w/3,y+8,cx+w/3,y+9,0x507997a8);
+        if(!compact){
+            g.fill(cx-w/4,y+34,cx+w/4,y+35,0x254b6878);
+            g.fill(x+14,y+48,x+15,floor-10,0x183c5666);g.fill(x+w-15,y+48,x+w-14,floor-10,0x183c5666);
+        }
         if(minecraft.player!=null&&h>40){
             var p=minecraft.player;
             float by=p.yBodyRot,byo=p.yBodyRotO,hy=p.yHeadRot,hyo=p.yHeadRotO,yr=p.getYRot(),yro=p.yRotO,xr=p.getXRot(),xro=p.xRotO;
-            g.enableScissor(x+2,y+13,x+w-2,y+h-23);
+            int viewportTop=compact?13:38,viewportBottom=compact?23:48;
+            g.enableScissor(x+2,y+viewportTop,x+w-2,y+h-viewportBottom);
             try{
                 p.yBodyRot=p.yBodyRotO=p.yHeadRot=p.yHeadRotO=p.yRotO=180;p.setYRot(180);p.xRotO=0;p.setXRot(0);
-                float available=Math.max(10,h-41);
+                float available=Math.max(10,h-viewportTop-viewportBottom-5);
                 float scale=head?Math.max(8,Math.min(w*.78f,available*.92f))*zoom:
-                    Math.max(8,Math.min(w*.72f,available*.42f))*zoom;
+                    Math.max(8,Math.min(w*.72f,available*.44f))*zoom;
                 float focal=head?p.getBbHeight()*.83f:p.getBbHeight()*.5f;
                 var rotation=new Quaternionf().rotateZ((float)Math.PI).rotateY((float)Math.toRadians(angle));
-                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,cx,y+13+available/2,scale,
+                AvatarLooks.preview(draft,()->InventoryScreen.renderEntityInInventory(g,cx,y+viewportTop+available/2,scale,
                     new Vector3f(0,focal,0),rotation,null,p));
             }finally{
                 p.yBodyRot=by;p.yBodyRotO=byo;p.yHeadRot=hy;p.yHeadRotO=hyo;p.setYRot(yr);p.yRotO=yro;p.setXRot(xr);p.xRotO=xro;g.disableScissor();
             }
         }
-        text(g,head?"PORTRAIT":"FULL BODY",x+6,y+4,w-12,GOLD);
-        text(g,"Drag to rotate / scroll to zoom",x+5,y+h-31,w-10,MUTED);
+        text(g,head?"PORTRAIT":"LIVE PREVIEW",x+(compact?6:14),y+(compact?4:12),w-(compact?12:28),AincradUi.ACCENT);
+        if(!compact){
+            text(g,draft.ancestry().label+" · "+draft.body().label,x+14,y+25,w-28,AincradUi.MUTED);
+            String model=HdAvatarSkins.size()>0?"HD / "+HdAvatarSkins.size():"ACCOUNT SKIN";
+            AincradUi.right(g,font,model,x+w-14,y+12,AincradUi.MUTED,w/2-14);
+        }
+        AincradUi.center(g,font,compact?"Drag · zoom":"Drag to rotate  ·  Scroll to zoom  ·  Right click to reset",
+            x+5,y+h-(compact?30:45),w-10,AincradUi.FAINT);
+    }
+    private void note(GuiGraphics g,String heading,String body){
+        int x=layout.optionLeft(),w=layout.optionWidth(),y=optionEnd+(compact?7:13),available=layout.bottom()-y-(compact?5:12);
+        if(available<(compact?10:24))return;
+        if(compact){
+            text(g,heading,x,y,w,AincradUi.MUTED);
+            if(available>=21)text(g,body,x,y+11,w,AincradUi.FAINT);
+        }else{
+            int h=Math.min(available,62);AincradUi.surface(g,x,y,w,h);
+            text(g,heading,x+10,y+9,w-20,AincradUi.TEXT);
+            if(h>=36)AincradUi.wrap(g,font,body,x+10,y+24,w-20,AincradUi.MUTED,Math.max(1,(h-27)/12));
+        }
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(layout==null)return;
-        var l=layout;g.fill(0,0,width,height,0xff101a24);
-        g.fill(0,0,width,27,0xff17232e);g.fill(0,27,width,28,EDGE);
-        text(g,onboarding?"AINCRAD   /   CREATE CHARACTER":"AINCRAD   /   CHARACTER STUDIO",l.margin(),7,width-2*l.margin(),INK);
-        text(g,skinStep?"STEP 01  /  IMPORT YOUR AVATAR":"AVATAR CONFIGURATION   •   FLOOR 01",l.margin(),17,width-2*l.margin(),MUTED);
-        panel(g,l.navX(),l.top(),l.navW(),l.panelHeight());
-        panel(g,l.optionsX(),l.top(),l.optionsW(),l.panelHeight());stage(g);
+        var l=layout;g.fill(0,0,width,height,0xff111c26);AincradUi.backdrop(g,width,height);
+        if(compact){
+            text(g,onboarding?"CREATE YOUR ADVENTURER":"CHARACTER STUDIO",l.margin(),6,width-2*l.margin(),AincradUi.TEXT);
+            text(g,skinStep?"01 / Choose your skin":tab==5?"03 / Character identity":"02 / Shape your appearance",l.margin(),18,width-2*l.margin(),AincradUi.MUTED);
+        }else{
+            AincradUi.kicker(g,font,"AINCRAD / CHARACTER STUDIO",l.margin(),10,width-2*l.margin());
+            AincradUi.title(g,font,onboarding?"Create your adventurer":"Your character, your story",l.margin(),28,width-2*l.margin()-230);
+            int bx=width-l.margin()-218;
+            for(int i=0;i<3;i++){
+                int current=skinStep?0:tab==5?2:1,color=i==current?AincradUi.ACCENT:AincradUi.FAINT;
+                String label=switch(i){case 0->"01 SKIN";case 1->"02 LOOK";default->"03 NAME";};
+                text(g,label,bx+i*76,31,68,color);g.fill(bx+i*76,45,bx+i*76+65,47,color);
+            }
+        }
+        AincradUi.panel(g,l.navX(),l.top(),l.navW(),l.panelHeight());
+        AincradUi.panel(g,l.optionsX(),l.top(),l.optionsW(),l.panelHeight());stage(g);
+        if(!compact)AincradUi.kicker(g,font,"CUSTOMIZE",l.navX()+13,l.top()+12,l.navW()-26);
         int x=l.optionLeft(),y=l.top(),w=l.optionWidth(),r=l.row();
-        text(g,skinStep?"IMPORT YOUR AVATAR":TABS[tab].toUpperCase(java.util.Locale.ROOT),x,y+5,w,GOLD);
-        text(g,skinStep?"Choose a Minecraft UV skin":DESCRIPTIONS[tab],x,y+15,w,MUTED);
+        if(compact){
+            text(g,skinStep?"AVATAR SKIN":TABS[tab],x,y+5,w,AincradUi.ACCENT);
+            text(g,skinStep?"Choose a UV skin":DESCRIPTIONS[tab],x,y+16,w,AincradUi.MUTED);
+        }else{
+            AincradUi.title(g,font,skinStep?"Choose your skin":TABS[tab],x,y+13,w);
+            text(g,skinStep?"Start with your own avatar texture.":DESCRIPTIONS[tab],x,y+34,w,AincradUi.MUTED);
+        }
         int optionY=l.optionTop();
-        if(tab==0&&draft.ancestry()==Ancestry.HUMAN)text(g,"Human · no racial attachment",x,optionY+r+10,w,MUTED);
-        if(tab==1)text(g,draft.body().label+" · appearance only",x,l.bottom()-12,w,MUTED);
+        if(tab==0)note(g,draft.ancestry().label,draft.ancestry()==Ancestry.HUMAN?"A classic adventurer silhouette.":"Ancestry shapes your character's appearance.");
+        if(tab==1)note(g,draft.body().label,"Choose the silhouette that feels like you.");
         if(tab==2){
-            int note=skinStep?optionY+4*(r+2)+8:l.bottom()-23;
-            text(g,"Square PNG / 64n",x,note,w,MUTED);
-            text(g,"64 × 64 to 8192 × 8192",x,note+10,w,GOLD);
+            if(!skinStep&&!compact){
+                int reliefY=optionY+(r+6)+2*r+21+19;
+                text(g,"SURFACE DEPTH",x,reliefY-13,w,AincradUi.MUTED);
+            }
+            note(g,compact?"64–8192 px PNG":"Import a Minecraft UV skin","Square PNG · multiples of 64 · up to 8K. You can also drag a file here.");
         }
         if(tab==3||tab==4){
-            int rows=tab==3?3:2;
-            text(g,tab==3?"HAIR COLOR":"CLOTH / FUR COLOR",x,optionY+rows*(r+2)+3,w,MUTED);
-            text(g,(tab==3?draft.hairTone():draft.accessoryTone()).label,x,l.bottom()-12,w,MUTED);
+            text(g,tab==3?"HAIR COLOR":"CLOTH / FUR",x,colorY-12,w,AincradUi.MUTED);
+            if(!compact)AincradUi.right(g,font,(tab==3?draft.hairTone():draft.accessoryTone()).label,x+w,colorY-12,AincradUi.ACCENT,w/2);
+            else if(l.bottom()-optionEnd>=13)text(g,(tab==3?draft.hairTone():draft.accessoryTone()).label,x,l.bottom()-12,w,AincradUi.MUTED);
+            if(!compact)note(g,tab==3?draft.hair().label:draft.outfit().label,"Your changes appear in the live preview.");
         }
-        if(tab==5)text(g,eligible?"Starter weapon · no permanent class":"Preferred weapon · no item grant",x,l.bottom()-12,w,MUTED);
+        if(tab==5){
+            text(g,"Character name",x,optionY,w,AincradUi.MUTED);
+            AincradUi.field(g,x,nameY,w,nameH,name!=null&&name.isFocused(),!confirmed&&!waiting);
+            text(g,eligible?"Starting weapon":"Preferred weapon",x,weaponY,w,AincradUi.MUTED);
+            note(g,confirmed?"Identity confirmed":"Choose your beginning",confirmed?"Your identity is saved in this world.":"Your weapon preference does not set a permanent class.");
+        }
         String skin=HdAvatarSkins.size()==0?"Account skin":HdAvatarSkins.size()+" × "+HdAvatarSkins.size()+" HD";
-        text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-42,width-2*l.margin(),GOLD);
-        text(g,status,l.margin(),height-31,width-2*l.margin(),MUTED);
+        if(compact)text(g,draft.ancestry().label+"  /  "+draft.body().label+"  /  "+skin,l.margin(),height-42,width-2*l.margin(),AincradUi.ACCENT);
+        else AincradUi.rule(g,l.margin(),height-60,width-2*l.margin());
+        int statusY=height-(compact?31:52);
+        text(g,status,l.margin(),statusY,width-2*l.margin(),waiting?AincradUi.ACCENT:AincradUi.MUTED);
         super.render(g,mx,my,partial);
+        if(my>=statusY&&my<statusY+10&&font.width(status)>width-2*l.margin())g.renderTooltip(font,Component.literal(status),mx,my);
     }
     @Override public void onClose(){
         if(waiting){status="Waiting for the server response.";return;}

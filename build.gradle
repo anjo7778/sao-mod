@@ -133,6 +133,13 @@ neoForge {
             systemProperty 'sao.masteryPhase', providers.gradleProperty('masteryPhase').getOrElse('off')
         }
 
+        uiGalleryProbe {
+            client()
+            gameDirectory = project.file('run-ui-gallery')
+            programArguments.addAll '--width', '1280', '--height', '720'
+            systemProperty 'sao.uiGalleryProbe', 'true'
+        }
+
         npcSkinProbe {
             client()
             gameDirectory = project.file('run-npc-skins')
@@ -713,3 +720,6 @@ tasks.register('verifyWeaponMastery', JavaExec) {
 }
 tasks.named('check') { dependsOn tasks.named('verifyWeaponMastery') }
 tasks.named('jar') { exclude('**/WeaponMasteryClientProbe*.class') }
+
+// Real UI acceptance fixtures never ship to players.
+tasks.named('jar') { exclude('**/UiGallery*.class') }

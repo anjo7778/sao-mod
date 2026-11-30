@@ -47,6 +47,8 @@ See [RPG system design](RPG_SYSTEM.md) for the agreed progression, weapon compat
 
 ## Aincrad UI direction
 
+The user requested a broad visual upgrade on 2026-11-30. The v0.2.88 [native interface redesign](UI_REDESIGN.md) applies a shared charcoal/amber design to all active SAO screens, preserves real game state and existing input semantics, and adds required wide/compact framebuffer and native-container acceptance. This presentation direction supersedes conflicting older palette/layout details below. It does not revive custom activated skills or claim the unfinished social/world services.
+
 [Approved SAO Utils reference and native interface plan](AINCRAD_UI.md). Build the gesture and real character-profile vertical slice early, alongside shared RPG progression, without blocking runtime fixes or inventing unimplemented gameplay state.
 
 The existing Aincrad visual, camera and menu direction remains in [AINCRAD_UI.md](AINCRAD_UI.md). [WEAPON_MASTERY.md](WEAPON_MASTERY.md) now controls combat progression and the migration of the Skills page to Weapon Mastery. Preserve M and the menu gesture, native Epic Fight combat/defense/dodge controls and actual configured bindings. Retire the custom cast wheel, skill favorites and direct SAO cast chords when their replacement passes; update the guide and input tests at the same time. Do not silently repurpose F10, B or K. No runtime control change is claimed by this planning update.

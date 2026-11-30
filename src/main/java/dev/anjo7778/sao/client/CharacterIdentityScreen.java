@@ -17,23 +17,26 @@ public final class CharacterIdentityScreen extends Screen {
     private Starter starter=Starter.SWORD;
     private String typed="",status="Choose your character identity.";
     private boolean requested,confirmed,waiting,starting,eligible,claimed;
-    private int waitTicks;
+    private int waitTicks,px,py,pw,ph,nameY,weaponY,statusY,footerY;
     private ProfileNetwork.IdentitySnapshot beforeStart;
     public CharacterIdentityScreen(Screen parent){super(Component.literal("Aincrad | Character identity"));this.parent=parent;}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int x,int y,float partial){}
     @Override protected void init(){
-        int w=Math.min(width-24,260),x=(width-w)/2,y=Math.max(20,(height-152)/2);
+        pw=Math.max(180,Math.min(width-20,380));ph=Math.min(height-16,228);px=(width-pw)/2;py=(height-ph)/2;
+        int x=px+14,w=pw-28;nameY=py+61;weaponY=py+112;footerY=py+ph-34;statusY=footerY-21;
         if(name!=null)typed=name.getValue();
-        name=new EditBox(font,x,y+35,w,20,Component.literal("Character name"));
-        name.setMaxLength(48);
+        name=new EditBox(font,x+8,nameY+7,w-16,16,Component.literal("Character name"));
+        name.setMaxLength(48);name.setBordered(false);name.setTextColor(AincradUi.TEXT);name.setTextColorUneditable(AincradUi.MUTED);
         name.setValue(typed.isEmpty()&&!requested&&minecraft.player!=null?minecraft.player.getName().getString():typed);
         addRenderableWidget(name);
-        cycle=addRenderableWidget(Button.builder(Component.literal(starter.label),b->{
+        cycle=addRenderableWidget(AincradUi.tab(x,weaponY,w,25,Component.literal(starter.label),b->{
             starter=Starter.values()[(starter.ordinal()+1)%Starter.values().length];b.setMessage(Component.literal(starter.label));
-        }).bounds(x,y+72,w,20).build());
-        confirm=addRenderableWidget(Button.builder(Component.literal("Confirm identity"),b->confirm()).bounds(x,y+116,w/2-3,20).build());
-        addRenderableWidget(Button.builder(Component.literal("Back"),b->onClose()).bounds(x+w/2+3,y+116,w-w/2-3,20).build());
+        },true));
+        cycle.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal("Choose your preferred starting weapon. This does not set a permanent class.")));
+        int half=(w-6)/2;
+        addRenderableWidget(AincradUi.button(x,footerY,half,23,Component.literal("Back"),b->onClose()));
+        confirm=addRenderableWidget(AincradUi.primary(x+half+6,footerY,w-half-6,23,Component.literal("Confirm identity"),b->confirm()));
         setControls();
         if(!requested){requested=true;ProfileNetwork.requestIdentity();}
     }
@@ -71,14 +74,18 @@ public final class CharacterIdentityScreen extends Screen {
         if(waiting&&++waitTicks>=100){waiting=false;starting=false;status="No confirmation received; try again.";setControls();ProfileNetwork.requestIdentity();}
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        int w=Math.min(width-24,260),x=(width-w)/2,y=Math.max(20,(height-152)/2);
-        g.fill(0,0,width,height,0xb0202930);
-        g.fill(x-7,y-8,x+w+7,y+143,0xffedf2f3);
-        g.drawString(font,"AINCRAD / CHARACTER",x,y,0xff45484b,false);
-        g.drawString(font,"Character name",x,y+23,0xff45484b,false);
-        g.drawString(font,eligible?"Starter weapon (with clothing and food)":"Preferred starting weapon",x,y+60,0xff45484b,false);
-        g.drawString(font,AincradType.fit(font,status,w),x,y+98,0xff45484b,false);
+        int x=px+14,w=pw-28;
+        AincradUi.backdrop(g,width,height);AincradUi.panel(g,px,py,pw,ph);
+        AincradUi.kicker(g,font,"CHARACTER / IDENTITY",x,py+10,w);
+        AincradUi.title(g,font,confirmed?"Your adventurer":"Make your name",x,py+25,w);
+        AincradUi.text(g,font,"Character name",x,nameY-13,AincradUi.MUTED,w);
+        AincradUi.field(g,x,nameY,w,28,name!=null&&name.isFocused(),!confirmed&&!waiting);
+        AincradUi.text(g,font,eligible?"Starting weapon":"Preferred weapon",x,weaponY-13,AincradUi.MUTED,w);
+        AincradUi.text(g,font,confirmed?"Identity saved in this world":"Click the weapon to cycle your preference",x,weaponY+33,AincradUi.FAINT,w);
+        AincradUi.text(g,font,status,x,statusY,waiting?AincradUi.ACCENT:confirmed?AincradUi.SUCCESS:AincradUi.MUTED,w);
         super.render(g,mx,my,partial);
+        if(mx>=x&&mx<x+w&&my>=statusY&&my<statusY+10&&font.width(status)>w)
+            g.renderTooltip(font,Component.literal(status),mx,my);
     }
     @Override public void onClose(){minecraft.setScreen(parent);}
 }

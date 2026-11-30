@@ -4,6 +4,14 @@ A Sword Art Online inspired mod for **Minecraft Java Edition 1.21.1** using **Ne
 
 The mod includes experimental Aincrad world presets, saved RPG progression, autonomous city NPCs and optional Epic Fight compatibility. Version 0.2.85 adds 46 attributed community NPC skins with persistent local appearances and explicit classic/slim rigs. See [NPC skin library](docs/NPC_SKIN_LIBRARY.md), [Stage 1 status](docs/STAGE_1.md), and the [development roadmap](docs/ROADMAP.md). The world presets remain experimental; keep backups of existing saves.
 
+## v0.2.88 — redesigned native interface
+
+The active SAO screens now share a charcoal/slate and amber design, readable native text, consistent panels and native keyboard-focusable controls. **M** opens a larger responsive menu; **Equipment → Manage inventory** retains the real Minecraft item slots; **B** opens the redesigned Sword tech tree; **F8** opens the staged character creator. Character/identity, camera settings, Link Start, health/target/hotbar/guide displays and nearby NPC review cards use the same design. Existing unfinished services remain explicitly unavailable.
+
+Empty-hand interaction with a resident now opens a portrait and their real server-authored conversation. Crouch-interaction opens a scrollable character profile with actual progression. The new presentation does not change greeting memories, purchases, item authority or Epic Fight weapon animations. The old activated skills remain retired.
+
+A required real-client gallery covers normal and 320×240 compact layouts, actual production controls, server-confirmed inventory movement and NPC dialogue, live HUD pixels and normal Save and Quit. Existing combat, mastery, onboarding, skin and world regression gates remain required. See [UI redesign and verification scope](docs/UI_REDESIGN.md); screenshots and exact-source pass/fail results are attached to each workflow run.
+
 ## v0.2.87 — native Epic Fight sword combat for adventurers
 
 With the pinned Epic Fight integration installed, represented sword-using NPC adventurers now request its existing one-handed humanoid attacks. Epic Fight owns animation phases, attack motion, collider contact and damage; the existing SAO hunt and party systems still choose the real quarry, formation, opening and withdrawal. Actual positive native hits update owned weapon durability once and feed the existing contribution/reward ledger. This first adapter supports native `SWORD / ONE_HAND`, including compatible shields, and leaves the player Sword tree unchanged.
@@ -14,7 +22,7 @@ The main build now requires the native NPC dungeon write/reopen gate before it c
 
 ## v0.2.86 — first weapon mastery tree
 
-Open **B**, or **M → Mastery → Open sword tree**. The first tree has five connected, rankable sword-damage nodes. One research point is available for each Sword mastery level after level 1; the existing qualifying-kill rewards supply the mastery. These points are separate from character attributes and vanilla XP. Purchases are validated and saved by the server, and survive a normal save/reopen.
+Open **B**, or **M → Tech tree → Open sword tech tree**. The first tree has five connected, rankable sword-damage nodes. One research point is available for each Sword mastery level after level 1; the existing qualifying-kill rewards supply the mastery. These points are separate from character attributes and vanilla XP. Purchases are validated and saved by the server, and survive a normal save/reopen.
 
 The first passives apply only to an actual native Epic Fight one-handed sword attack with an empty offhand. Maximum investment gives +10% unconditional damage, +14% total at or above 75% health, or +16% total at or below 35% health. Native attacks, guard and dodge remain available before any purchase. The five existing weapon items retain their native Epic Fight types; only the Sword tree is implemented so far. [Full rules and migration scope](docs/WEAPON_MASTERY.md).
 
@@ -38,7 +46,7 @@ The versioned sections below retain the project's development history.
 2. Have it implement the change, check the build, and save the code to GitHub.
 3. GitHub Actions builds the mod whenever code is pushed. Pull requests also get a build check.
 4. Open **Actions → Build SAO Mod**, select a successful run, and download the **sao-mod-minecraft-1.21.1-...** artifact at the bottom of the run page.
-5. Extract the downloaded ZIP and place **sao-0.2.87.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
+5. Extract the downloaded ZIP and place **sao-0.2.88.jar** (or the newer version) in the `mods` folder of a Minecraft **1.21.1 NeoForge** instance. Restart Minecraft to load it.
 
 Java and Gradle are installed automatically on the GitHub runner. You do not need to install an IDE or run Gradle yourself to use this workflow. Minecraft still needs to be installed locally to play and test the mod. GitHub account Actions limits apply; the project does not require a paid service or API key.
 
@@ -55,7 +63,7 @@ You can also start a fresh build from **Actions → Build SAO Mod → Run workfl
 | ModDevGradle | 2.0.148 |
 | Mod ID | `sao` |
 | Java package | `dev.anjo7778.sao` |
-| Mod version | 0.2.87 |
+| Mod version | 0.2.88 |
 
 ## Local builds (optional)
 

@@ -9,6 +9,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -17,12 +18,16 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 
-/** Bounded observer-only NPC menu geometry. The owner always uses the full local screen. */
+/** Bounded observer cards. Their fixed world geometry is independent of the responsive owner menu. */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class AincradWorldMenu {
     private static final MultiBufferSource.BufferSource BUFFERS=MultiBufferSource.immediate(new ByteBufferBuilder(65536));
     private static final RenderType ICONS=RenderType.textSeeThrough(AincradMenu.ATLAS);
-    record ProjectedBounds(float left,float top,float right,float bottom){}
+    record ProjectedBounds(float left,float top,float right,float bottom){
+        boolean overlaps(ProjectedBounds other){
+            return right>other.left+4&&left<other.right-4&&bottom>other.top+4&&top<other.bottom-4;
+        }
+    }
     private static final java.util.Map<java.util.UUID,ProjectedBounds> BOUNDS=new java.util.HashMap<>();
     static ProjectedBounds bounds(java.util.UUID id){return BOUNDS.get(id);}
     private AincradWorldMenu(){}
@@ -53,22 +58,26 @@ public final class AincradWorldMenu {
             if(c.level.clip(new net.minecraft.world.level.ClipContext(cam,anchor,net.minecraft.world.level.ClipContext.Block.COLLIDER,
                 net.minecraft.world.level.ClipContext.Fluid.NONE,c.player)).getType()!=net.minecraft.world.phys.HitResult.Type.MISS)continue;
             double distance=Math.sqrt(npc.distanceToSqr(cam.x,cam.y,cam.z));
-            // Modestly larger in-world panels at normal conversation distance;
-            // capped physical size instead of growing unbounded as the viewer retreats.
-            float scale=(float)(.0054+Math.min(.0014,Math.max(0,distance-3)*.00035))*reveal;
+            // Fixed compact card; capped physical size even when the viewer retreats.
+            float scale=(float)(.0060+Math.min(.0014,Math.max(0,distance-3)*.00035))*reveal;
             var matrix=new Matrix4f(event.getModelViewMatrix()).translate((float)(ax-cam.x),(float)(ay-cam.y),(float)(az-cam.z))
-                .rotate(camera.rotation()).scale(scale,-scale,scale).translate(-AincradMenu.W/2f,-AincradMenu.H/2f,0);
+                .rotate(camera.rotation()).scale(scale,-scale,scale).translate(-AincradMenu.NPC_W/2f,-AincradMenu.NPC_H/2f,0);
             var clip=new Matrix4f(event.getProjectionMatrix()).mul(matrix);
-            var point=clip.transform(new Vector4f(AincradMenu.W/2f,AincradMenu.H/2f,0,1));
+            var point=clip.transform(new Vector4f(AincradMenu.NPC_W/2f,AincradMenu.NPC_H/2f,0,1));
             if(point.w<=.05f||Math.abs(point.x/point.w)>1.3||Math.abs(point.y/point.w)>1.3)continue;
+            var a=clip.transform(new Vector4f(0,0,0,1));
+            var b=clip.transform(new Vector4f(AincradMenu.NPC_W,AincradMenu.NPC_H,0,1));
+            if(a.w<=.05f||b.w<=.05f)continue;
+            int w=c.getWindow().getGuiScaledWidth(),h=c.getWindow().getGuiScaledHeight();
+            float axScreen=(a.x/a.w+1)*.5f*w,ayScreen=(1-a.y/a.w)*.5f*h;
+            float bxScreen=(b.x/b.w+1)*.5f*w,byScreen=(1-b.y/b.w)*.5f*h;
+            var bounds=new ProjectedBounds(Math.min(axScreen,bxScreen),Math.min(ayScreen,byScreen),
+                Math.max(axScreen,bxScreen),Math.max(ayScreen,byScreen));
+            // The nearest visible review takes priority when a crowd shares the same screen area.
+            if(BOUNDS.values().stream().anyMatch(bounds::overlaps))continue;
             var submitted=new Matrix4f(inverse).mul(matrix);
             AincradMenu.drawNpc(new WorldPainter(c.font,submitted),npc,kind);BUFFERS.endBatch();drawn++;
-            var a=clip.transform(new Vector4f(0,0,0,1));
-            var b=clip.transform(new Vector4f(AincradMenu.W,AincradMenu.H,0,1));
-            if(a.w>.05f&&b.w>.05f){
-                int w=c.getWindow().getGuiScaledWidth(),h=c.getWindow().getGuiScaledHeight();
-                BOUNDS.put(npc.getUUID(),new ProjectedBounds((a.x/a.w+1)*.5f*w,(1-a.y/a.w)*.5f*h,(b.x/b.w+1)*.5f*w,(1-b.y/b.w)*.5f*h));
-            }
+            BOUNDS.put(npc.getUUID(),bounds);
         }
     }
     private static final class WorldPainter implements AincradMenu.Painter{
@@ -81,7 +90,7 @@ public final class AincradWorldMenu {
             var out=BUFFERS.getBuffer(ICONS);float z=z();vertex(out,x,y+h,z,u0,v1,c);vertex(out,x+w,y+h,z,u1,v1,c);vertex(out,x+w,y,z,u1,v0,c);vertex(out,x,y,z,u0,v0,c);
         }
         private void vertex(VertexConsumer out,float x,float y,float z,float u,float v,int c){out.addVertex(matrix,x,y,z).setColor(c).setUv(u,v).setLight(LightTexture.FULL_BRIGHT);}
-        public void text(String s,int x,int y,int c,int max){if(max>0)font.drawInBatch(AincradType.fit(font,s,max),x,y,c,false,new Matrix4f(matrix).translate(0,0,z()),BUFFERS,Font.DisplayMode.SEE_THROUGH,0,LightTexture.FULL_BRIGHT);}
-        public int width(String s){return AincradType.width(font,s);}
+        public void text(String s,int x,int y,int c,int max){if(max>0)font.drawInBatch(Component.literal(AincradUi.fit(font,s,max)),x,y,c,false,new Matrix4f(matrix).translate(0,0,z()),BUFFERS,Font.DisplayMode.SEE_THROUGH,0,LightTexture.FULL_BRIGHT);}
+        public int width(String s){return font.width(s);}
     }
 }

@@ -20,10 +20,6 @@ import java.util.UUID;
 
 /** Native, non-pausing tree. Every purchase is acknowledged by the authoritative server. */
 public final class WeaponMasteryScreen extends Screen {
-    private static final int INK=0xff354a55,MUTED=0xff687f8a,FAINT=0xff8699a1;
-    private static final int PAPER=0xf0edf4f4,WHITE=0xfffbfdfc,EDGE=0xffbfced2;
-    private static final int BLUE=0xff6f9cac,BLUE_LIGHT=0xffdceaf0,ORANGE=0xffdda13a;
-    private static final int LEARNED=0xff4f9297,LOCKED=0xffd3dde0;
     private static final int REFRESH_TICKS=20,PURCHASE_TIMEOUT=100;
     private final Screen parent;
     private final Map<String,NodeButton> nodeButtons=new LinkedHashMap<>();
@@ -55,42 +51,42 @@ public final class WeaponMasteryScreen extends Screen {
             initialSnapshot=MasteryNetwork.clientSnapshot();lastSeen=initialSnapshot;snapshot=null;
         }
         layout();clearWidgets();nodeButtons.clear();
-        int columns=3;
-        int gap=compact?7:10;
-        int cardW=Math.max(32,Math.min(compact?126:132,(treeW-16-gap*(columns-1))/columns));
-        int cardH=compact?Math.max(17,Math.min(34,(treeH-12)/3)):Math.max(32,Math.min(54,(treeH-54)/3));
-        int rowGap=Math.max(4,(treeH-cardH*3)/(compact?2:4));
+        int gap=compact?8:12;
+        int cardW=Math.max(32,Math.min(compact?142:154,(treeW-16-gap*2)/3));
+        int graphH=treeH-(compact?4:46);
+        int cardH=Math.max(18,Math.min(compact?32:64,(graphH-16)/3));
+        int rowGap=Math.max(4,(graphH-cardH*3)/2);
         int contentW=cardW*3+gap*2,contentH=cardH*3+rowGap*2;
-        int originX=treeX+(treeW-contentW)/2,originY=treeY+(treeH-contentH)/2;
+        int originX=treeX+(treeW-contentW)/2,originY=treeY+(compact?2:25)+(graphH-contentH)/2;
         for(Node node:WeaponMasteryTree.nodes()){
             NodeButton button=new NodeButton(node,originX+node.column()*(cardW+gap),
                 originY+node.row()*(cardH+rowGap),cardW,cardH);
             nodeButtons.put(node.id(),addRenderableWidget(button));
         }
-        int buttonH=compact?18:22,buttonY=footerY+(compact?4:5);
+        int buttonH=compact?20:26,buttonY=footerY+(compact?4:6);
         addRenderableWidget(new ActionButton(panelX+8,buttonY,compact?48:64,buttonH,
             Component.literal("Back"),button->onClose(),false));
-        int buyW=compact?Math.min(142,panelW-80):166;
+        int buyW=compact?Math.min(146,panelW-80):174;
         purchaseButton=addRenderableWidget(new ActionButton(panelX+panelW-buyW-8,buttonY,buyW,buttonH,
             Component.literal("Research"),button->purchaseSelected(),true));
         refreshWidgets();requestSnapshot();
     }
 
     private void layout(){
-        compact=width<560||height<300;
+        compact=width<620||height<340;
         int margin=compact?6:12;
-        panelW=Math.min(760,Math.max(1,width-margin*2));
-        panelH=Math.min(430,Math.max(1,height-margin*2));
+        panelW=Math.min(840,Math.max(1,width-margin*2));
+        panelH=Math.min(496,Math.max(1,height-margin*2));
         panelX=(width-panelW)/2;panelY=(height-panelH)/2;
-        headerH=compact?22:34;summaryH=compact?25:38;
-        footerY=panelY+panelH-(compact?26:32);
+        headerH=compact?25:49;summaryH=compact?30:54;
+        footerY=panelY+panelH-(compact?28:38);
         if(compact){
-            detailH=height<220?20:height<280?51:61;
+            detailH=height<220?24:height<280?48:60;
             detailX=panelX+8;detailW=panelW-16;detailY=footerY-detailH-4;
-            treeX=panelX+4;treeY=panelY+headerH+summaryH+1;
+            treeX=panelX+4;treeY=panelY+headerH+summaryH+2;
             treeW=panelW-8;treeH=detailY-treeY-4;
         }else{
-            detailW=Math.min(230,Math.max(190,panelW/3));
+            detailW=Math.min(250,Math.max(210,panelW/3));
             detailX=panelX+panelW-detailW-10;detailY=panelY+headerH+summaryH+8;
             detailH=footerY-detailY-8;
             treeX=panelX+8;treeY=detailY;treeW=detailX-treeX-10;treeH=detailH;
@@ -237,55 +233,71 @@ public final class WeaponMasteryScreen extends Screen {
 
     @Override public void render(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
         pollSnapshot();
-        graphics.fill(0,0,width,height,0x6b142631);
-        panel(graphics,panelX,panelY,panelW,panelH,PAPER);
+        AincradUi.backdrop(graphics,width,height);
+        AincradUi.panel(graphics,panelX,panelY,panelW,panelH);
         drawHeader(graphics);drawSummary(graphics);
+        AincradUi.surface(graphics,treeX,treeY,treeW,treeH);
         if(!compact){
-            graphics.fill(treeX,treeY,treeX+treeW,treeY+treeH,0x45ffffff);
-            text(graphics,"SWORD RESEARCH",treeX+10,treeY+7,MUTED,treeW-20);
-            text(graphics,"Lines show required research ranks",treeX+10,treeY+treeH-13,FAINT,treeW-20);
-            panel(graphics,detailX,detailY,detailW,detailH,0x90ffffff);
+            AincradUi.kicker(graphics,font,"Research path",treeX+12,treeY+9,treeW-24);
+            int legendY=treeY+treeH-14;
+            legend(graphics,"Available",treeX+12,legendY,AincradUi.ACCENT);
+            legend(graphics,"Learned",treeX+88,legendY,AincradUi.SUCCESS);
+            legend(graphics,"Locked",treeX+158,legendY,AincradUi.FAINT);
+            AincradUi.surface(graphics,detailX,detailY,detailW,detailH);
         }
         drawConnectors(graphics);drawDetails(graphics);drawFooter(graphics);
         super.render(graphics,mouseX,mouseY,partialTick);
     }
 
     private void drawHeader(GuiGraphics graphics){
-        graphics.fill(panelX+1,panelY+1,panelX+panelW-1,panelY+headerH,0x90ffffff);
-        graphics.fill(panelX+1,panelY+headerH-1,panelX+panelW-1,panelY+headerH,EDGE);
-        int labelY=panelY+(compact?7:12);
-        // The emblem is native geometry, matching the simple line work of the Aincrad menu.
-        int sx=panelX+12,sy=labelY-2;
-        graphics.fill(sx+4,sy,sx+6,sy+10,BLUE);graphics.fill(sx+1,sy+9,sx+9,sy+11,BLUE);
-        graphics.fill(sx+4,sy+11,sx+6,sy+15,ORANGE);
-        text(graphics,"Weapon Mastery",panelX+28,labelY,INK,panelW-104);
-        String chip="SWORD";int chipW=font.width(chip)+14,chipX=panelX+panelW-chipW-10;
-        graphics.fill(chipX,labelY-3,chipX+chipW,labelY+11,BLUE_LIGHT);
-        text(graphics,chip,chipX+7,labelY,INK,chipW-14);
+        int x=panelX+12;
+        if(compact){
+            swordEmblem(graphics,x,panelY+7,12,AincradUi.ACCENT);
+            text(graphics,"Weapon Mastery",x+19,panelY+9,AincradUi.TEXT,panelW-108);
+            rightText(graphics,"SWORD",panelX+panelW-12,panelY+9,AincradUi.ACCENT,64);
+        }else{
+            swordEmblem(graphics,x+1,panelY+13,21,AincradUi.ACCENT);
+            AincradUi.kicker(graphics,font,"Character progression",x+33,panelY+10,panelW-160);
+            AincradUi.title(graphics,font,"Weapon Mastery",x+33,panelY+25,panelW-170);
+            AincradUi.chip(graphics,font,"SWORD",panelX+panelW-font.width("SWORD")-28,panelY+19,AincradUi.ACCENT);
+        }
+        AincradUi.rule(graphics,panelX+1,panelY+headerH,panelW-2);
     }
 
     private void drawSummary(GuiGraphics graphics){
-        int x=panelX+10,y=panelY+headerH+4,w=panelW-20;
-        String level=ready()?"Sword Lv. "+number(snapshot.swordMastery()):"Sword mastery";
-        String points=ready()?number(snapshot.points())+" point"+(snapshot.points()==1?"":"s"):"Syncing...";
-        text(graphics,level,x,y,INK,w/2);
-        rightText(graphics,points,x+w,y,ready()&&snapshot.points()>0?0xffa66e1e:MUTED,w/2);
-        String xp=ready()?number(snapshot.swordXp())+" Sword XP":"Waiting for server data";
-        String bonus=ready()?"At this HP: +"+currentBonus():"Bonus: --";
-        text(graphics,xp,x,y+(compact?11:14),MUTED,w/2);
-        rightText(graphics,bonus,x+w,y+(compact?11:14),BLUE,w/2);
-        int barY=panelY+headerH+summaryH-2;
-        graphics.fill(x,barY,x+w,barY+2,LOCKED);
-        if(ready()){
-            double levelNumber=snapshot.swordMastery();
-            double into=snapshot.swordXp()-25d*(levelNumber-1)*levelNumber;
-            double progress=Math.max(0,Math.min(1,into/(50d*levelNumber)));
-            graphics.fill(x,barY,x+(int)Math.round(w*progress),barY+2,BLUE);
+        int x=panelX+12,y=panelY+headerH+6,w=panelW-24;
+        String level=ready()?number(snapshot.swordMastery()):"--";
+        String points=ready()?number(snapshot.points()):"--";
+        String xp=ready()?number(snapshot.swordXp())+" Sword XP":"Synchronizing mastery...";
+        if(compact){
+            text(graphics,"Sword Lv. "+level,x,y,AincradUi.TEXT,w/2-4);
+            rightText(graphics,points+" research points",x+w,y,AincradUi.ACCENT,w/2-4);
+            text(graphics,xp,x,y+12,AincradUi.MUTED,w/2-4);
+            rightText(graphics,"Current bonus +"+currentBonus(),x+w,y+12,AincradUi.SUCCESS,w/2-4);
+        }else{
+            int cell=w/3;
+            summaryMetric(graphics,"SWORD MASTERY","Level "+level,x,y,cell-12,AincradUi.TEXT);
+            summaryMetric(graphics,"RESEARCH POINTS",points+" available",x+cell,y,cell-12,AincradUi.ACCENT);
+            summaryMetric(graphics,"BONUS AT CURRENT HP","+"+currentBonus()+" damage",x+cell*2,y,w-cell*2,AincradUi.SUCCESS);
+            graphics.fill(x+cell-8,y+1,x+cell-7,y+28,AincradUi.LINE);
+            graphics.fill(x+cell*2-8,y+1,x+cell*2-7,y+28,AincradUi.LINE);
         }
+        double progress=0;
+        if(ready()){
+            double levelNumber=Math.max(1,snapshot.swordMastery());
+            double into=snapshot.swordXp()-25d*(levelNumber-1)*levelNumber;
+            progress=into/(50d*levelNumber);
+        }
+        AincradUi.meter(graphics,x,panelY+headerH+summaryH-3,w,2,progress,AincradUi.ACCENT);
+    }
+
+    private void summaryMetric(GuiGraphics g,String label,String value,int x,int y,int w,int color){
+        AincradUi.kicker(g,font,label,x,y,w);
+        text(g,value,x,y+16,color,w);
     }
 
     private void drawConnectors(GuiGraphics graphics){
-        // Locked lines first; fulfilled prerequisites remain visible at shared branch junctions.
+        // Draw fulfilled branches last so a shared junction never hides progress.
         for(boolean learned:new boolean[]{false,true})for(Node node:WeaponMasteryTree.nodes()){
             for(var prerequisite:node.prerequisites().entrySet()){
                 boolean fulfilled=ready()&&allocation().rank(prerequisite.getKey())>=prerequisite.getValue();
@@ -294,93 +306,112 @@ public final class WeaponMasteryScreen extends Screen {
                 if(from==null||to==null)continue;
                 int x1=from.getX()+from.getWidth()/2,y1=from.getY()+from.getHeight();
                 int x2=to.getX()+to.getWidth()/2,y2=to.getY(),middle=(y1+y2)/2;
-                int color=fulfilled?BLUE:EDGE;
+                int color=fulfilled?0xffa88957:0xff465766;
                 graphics.fill(x1,y1,x1+1,middle+1,color);
                 graphics.fill(Math.min(x1,x2),middle,Math.max(x1,x2)+1,middle+1,color);
                 graphics.fill(x2,middle,x2+1,y2,color);
+                if(!compact&&Math.abs(y2-y1)>8){
+                    graphics.fill(x2-1,middle-1,x2+2,middle+2,fulfilled?AincradUi.ACCENT:AincradUi.FAINT);
+                }
             }
         }
     }
 
     private void drawDetails(GuiGraphics graphics){
         Node node=selectedNode();if(node==null)return;
-        String ranks=ready()?rank(node)+"/"+node.maxRank():"--/"+node.maxRank();
+        String ranks=ready()?rank(node)+" / "+node.maxRank():"-- / "+node.maxRank();
         if(compact){
-            graphics.fill(detailX,detailY-2,detailX+detailW,detailY-1,EDGE);
-            text(graphics,node.title()+"  "+ranks,detailX,detailY,INK,detailW);
-            String effect="+"+percent(node.damagePerRank())+" / rank  |  "+conditionText(node);
-            if(detailH<=20){
-                text(graphics,age<feedbackUntil?feedback:effect,detailX,detailY+10,
-                    age<feedbackUntil?0xff98651d:MUTED,detailW);
+            AincradUi.rule(graphics,detailX,detailY-1,detailW);
+            text(graphics,node.title(),detailX,detailY+4,AincradUi.TEXT,detailW-50);
+            rightText(graphics,ranks,detailX+detailW,detailY+4,AincradUi.ACCENT,46);
+            String effect="+"+percent(node.damagePerRank())+" damage / rank  |  "+conditionText(node);
+            if(detailH<=24){
+                text(graphics,age<feedbackUntil?feedback:effect,detailX,detailY+16,
+                    age<feedbackUntil?AincradUi.ACCENT:AincradUi.MUTED,detailW);
             }else{
-                text(graphics,effect,detailX,detailY+11,MUTED,detailW);
-                String needs="Needs Sword Lv. "+node.minMastery()+prerequisiteText(node," + ");
-                text(graphics,needs,detailX,detailY+22,MUTED,detailW);
-                text(graphics,age<feedbackUntil?feedback:purchaseReason(node),detailX,detailY+35,
-                    canPurchase(node)?LEARNED:MUTED,detailW);
-                if(detailH>=60)text(graphics,"Learned bonus at your current health: +"+currentBonus(),
-                    detailX,detailY+47,BLUE,detailW);
+                text(graphics,effect,detailX,detailY+16,AincradUi.MUTED,detailW);
+                text(graphics,"Needs Sword Lv. "+node.minMastery()+prerequisiteText(node," + "),
+                    detailX,detailY+28,AincradUi.MUTED,detailW);
+                text(graphics,age<feedbackUntil?feedback:purchaseReason(node),detailX,detailY+40,
+                    canPurchase(node)?AincradUi.SUCCESS:AincradUi.FAINT,detailW);
+                if(detailH>=60)text(graphics,"One-handed sword / empty offhand",detailX,detailY+52,AincradUi.FAINT,detailW);
             }
             return;
         }
-        int x=detailX+10,y=detailY+10,w=detailW-20;
-        text(graphics,"SELECTED RESEARCH",x,y,MUTED,w);y+=15;
-        text(graphics,node.title(),x,y,INK,w);y+=14;
-        text(graphics,"Rank "+ranks+"  |  "+node.cost()+" point"+(node.cost()==1?"":"s")+" per rank",x,y,MUTED,w);y+=17;
-        y=wrapped(graphics,node.description(),x,y,w,INK,3)+8;
-        y=wrapped(graphics,"Requires Sword Lv. "+node.minMastery()+prerequisiteText(node," + "),x,y,w,MUTED,2)+8;
-        text(graphics,conditionText(node),x,y,conditionMet(node)?LEARNED:MUTED,w);y+=12;
-        text(graphics,"Your health: "+Math.round(healthFraction()*100)+"%",x,y,MUTED,w);y+=15;
-        double effect=ready()&&snapshot.available()&&snapshot.backendReady()&&healthFraction()>0&&conditionMet(node)
-            &&WeaponMasteryTree.valid(snapshot.allocation(),snapshot.swordMastery())?rank(node)*node.damagePerRank():0;
-        if(y+9<detailY+detailH-5)text(graphics,"This node now: +"+percent(effect)+" damage",x,y,BLUE,w);
-        String scope="For native one-handed sword attacks with an empty offhand. Epic Fight owns every animation.";
-        int scopeLines=font.split(Component.literal(scope),w).size();
-        if(y+28+scopeLines*10<=detailY+detailH-6){
-            graphics.fill(x,y+19,x+w,y+20,EDGE);
-            wrapped(graphics,scope,x,y+28,w,MUTED,scopeLines);
+        boolean roomy=detailH>=246,dense=detailH<200;
+        int x=detailX+12,y=detailY+(dense?9:12),w=detailW-24;
+        AincradUi.kicker(graphics,font,"Selected research",x,y,w);y+=dense?14:17;
+        AincradUi.title(graphics,font,node.title(),x,y,w);y+=dense?19:22;
+        text(graphics,"Rank "+ranks,x,y,AincradUi.TEXT,w/2);
+        rightText(graphics,researchState(node),x+w,y,stateColor(node),w/2);y+=dense?16:18;
+        AincradUi.rule(graphics,x,y,w);y+=dense?10:13;
+        text(graphics,"+"+percent(node.damagePerRank())+" damage per rank",x,y,AincradUi.ACCENT,w);y+=dense?13:14;
+        text(graphics,conditionText(node),x,y,conditionMet(node)?AincradUi.SUCCESS:AincradUi.MUTED,w);y+=dense?15:19;
+        if(roomy){
+            y=AincradUi.wrap(graphics,font,node.description(),x,y,w,AincradUi.MUTED,3)+10;
         }
+        AincradUi.kicker(graphics,font,"Requirements",x,y,w);y+=dense?13:14;
+        requirement(graphics,"Sword mastery "+node.minMastery(),ready()&&snapshot.swordMastery()>=node.minMastery(),x,y,w);y+=13;
+        for(var entry:node.prerequisites().entrySet()){
+            Node prerequisite=WeaponMasteryTree.node(entry.getKey());
+            String label=(prerequisite==null?entry.getKey():shortTitle(prerequisite))+" / rank "+entry.getValue();
+            if(y+9>detailY+detailH-10)break;
+            requirement(graphics,label,ready()&&allocation().rank(entry.getKey())>=entry.getValue(),x,y,w);y+=13;
+        }
+        if(y+9<=detailY+detailH-10){
+            requirement(graphics,node.cost()+" research point"+(node.cost()==1?"":"s"),ready()&&snapshot.points()>=node.cost(),x,y,w);y+=17;
+        }
+        if(y+26<=detailY+detailH-10){
+            AincradUi.rule(graphics,x,y,w);y+=12;
+            text(graphics,"One-handed sword / empty offhand",x,y,AincradUi.FAINT,w);
+        }
+    }
+
+    private void requirement(GuiGraphics graphics,String label,boolean met,int x,int y,int w){
+        graphics.fill(x,y+2,x+4,y+6,met?AincradUi.SUCCESS:AincradUi.LINE);
+        text(graphics,label,x+10,y,met?AincradUi.MUTED:AincradUi.FAINT,w-10);
     }
 
     private void drawFooter(GuiGraphics graphics){
-        graphics.fill(panelX+1,footerY,panelX+panelW-1,footerY+1,EDGE);
+        AincradUi.rule(graphics,panelX+1,footerY,panelW-2);
         if(!compact){
             String status=age<feedbackUntil?feedback:purchaseReason(selectedNode());
-            int x=panelX+82,w=purchaseButton.getX()-x-10;
-            text(graphics,status,x,footerY+11,age<feedbackUntil?0xff98651d:MUTED,w);
+            int x=panelX+84,w=purchaseButton.getX()-x-12;
+            text(graphics,status,x,footerY+15,age<feedbackUntil?AincradUi.ACCENT:AincradUi.MUTED,w);
         }
     }
 
-    private int wrapped(GuiGraphics graphics,String value,int x,int y,int maxWidth,int color,int maxLines){
-        int line=0;
-        for(var part:font.split(Component.literal(value),maxWidth)){
-            if(line++>=maxLines)break;
-            graphics.drawString(font,part,x,y,color,false);y+=10;
-        }
-        return y;
+    private String researchState(Node node){
+        if(!ready())return "SYNCING";
+        if(rank(node)>=node.maxRank())return "LEARNED";
+        if(canPurchase(node))return "AVAILABLE";
+        return rank(node)>0?"IN PROGRESS":"LOCKED";
+    }
+    private int stateColor(Node node){
+        return ready()&&rank(node)>=node.maxRank()?AincradUi.SUCCESS:canPurchase(node)?AincradUi.ACCENT:AincradUi.FAINT;
+    }
+    private void legend(GuiGraphics graphics,String value,int x,int y,int color){
+        if(x+font.width(value)+9>treeX+treeW-8)return;
+        graphics.fill(x,y+2,x+4,y+6,color);
+        text(graphics,value,x+9,y,AincradUi.MUTED,treeX+treeW-x-17);
+    }
+    private static void swordEmblem(GuiGraphics graphics,int x,int y,int h,int color){
+        int center=x+h/2;
+        graphics.fill(center,y,center+2,y+h-4,color);
+        graphics.fill(center-4,y+h-6,center+6,y+h-4,color);
+        graphics.fill(center,y+h-4,center+2,y+h,color);
+        graphics.fill(center+2,y+1,center+3,y+h-8,0xff8b7657);
     }
     private void text(GuiGraphics graphics,String value,int x,int y,int color,int maxWidth){
-        if(maxWidth<1)return;
-        String fitted=value;
-        if(font.width(fitted)>maxWidth){
-            int room=maxWidth-font.width("...");
-            fitted=room>0?font.plainSubstrByWidth(fitted,room)+"...":"";
-        }
-        graphics.drawString(font,fitted,x,y,color,false);
+        AincradUi.text(graphics,font,value,x,y,color,maxWidth);
     }
     private void rightText(GuiGraphics graphics,String value,int right,int y,int color,int maxWidth){
-        text(graphics,value,right-Math.min(maxWidth,font.width(value)),y,color,maxWidth);
+        AincradUi.right(graphics,font,value,right,y,color,maxWidth);
     }
     private static String number(long value){return String.format(Locale.ROOT,"%,d",value);}
     private static String percent(double value){return Math.round(value*100)+"%";}
     private static String shortTitle(Node node){
         return node.id().equals("sao:sword_fundamentals")?"Fundamentals":node.title();
-    }
-    private static void panel(GuiGraphics graphics,int x,int y,int w,int h,int color){
-        graphics.fill(x+2,y+3,x+w+2,y+h+3,0x28445a66);
-        graphics.fill(x,y,x+w,y+h,color);
-        graphics.fill(x,y,x+w,y+1,WHITE);graphics.fill(x,y,x+1,y+h,WHITE);
-        graphics.fill(x+w-1,y,x+w,y+h,EDGE);graphics.fill(x,y+h-1,x+w,y+h,EDGE);
     }
 
     private final class NodeButton extends Button {
@@ -390,21 +421,25 @@ public final class WeaponMasteryScreen extends Screen {
         }
         @Override protected void renderWidget(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
             int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-            boolean selected=selectedId.equals(node.id()),hover=isHoveredOrFocused();
-            int learned=rank(node),border=selected||hover?ORANGE:learned>0?BLUE:EDGE;
-            graphics.fill(x+1,y+2,x+w+1,y+h+2,0x183e5865);
-            graphics.fill(x,y,x+w,y+h,border);
-            graphics.fill(x+1,y+1,x+w-1,y+h-1,selected?0xfffff5df:learned>0?0xffe1eff0:canPurchase(node)?0xffe8f2f5:0xffedf1f1);
-            if(selected)graphics.fill(x,y,x+3,y+h,ORANGE);
-            int textY=h>=34?y+6:y+(h-9)/2-1;
-            text(graphics,shortTitle(node),x+6,textY,learned>0||canPurchase(node)||selected?INK:MUTED,w-12);
-            if(h>=34)text(graphics,"+"+percent(node.damagePerRank())+(node.maxRank()>1?" / rank":" damage"),x+6,y+18,MUTED,w-12);
-            int pipW=h<25?9:12,pipH=2,pipGap=3;
+            boolean selected=selectedId.equals(node.id()),hover=isHoveredOrFocused(),available=canPurchase(node);
+            int learned=rank(node),color=stateColor(node);
+            int border=selected||hover?AincradUi.ACCENT:learned>0?0xff557c6b:available?0xff9a7950:AincradUi.LINE;
+            graphics.fill(x+1,y+3,x+w+1,y+h+3,0x40000000);
+            graphics.fill(x,y,x+w,y+h,selected?0xff40392f:hover?AincradUi.RAISED:learned>0?0xff233a35:0xff263541);
+            AincradUi.outline(graphics,x,y,w,h,border);
+            if(selected)graphics.fill(x,y,x+3,y+h,AincradUi.ACCENT);
+            int textY=y+(h>=34?7:4),padding=compact?5:7;
+            text(graphics,shortTitle(node),x+padding,textY,selected?AincradUi.ACCENT_HOVER:learned>0||available?AincradUi.TEXT:AincradUi.MUTED,w-padding*2);
+            if(h>=48)text(graphics,"+"+percent(node.damagePerRank())+(node.maxRank()>1?" / rank":" damage"),x+7,y+23,AincradUi.MUTED,w-14);
+            int pipW=h<30?10:12,pipGap=3;
             for(int i=0;i<node.maxRank();i++){
-                int px=x+w-6-node.maxRank()*(pipW+pipGap)+i*(pipW+pipGap)+pipGap;
-                graphics.fill(px,y+h-5,px+pipW,y+h-5+pipH,ready()&&i<learned?LEARNED:LOCKED);
+                int px=x+w-7-node.maxRank()*(pipW+pipGap)+i*(pipW+pipGap)+pipGap;
+                graphics.fill(px,y+h-7,px+pipW,y+h-4,ready()&&i<learned?AincradUi.SUCCESS:AincradUi.LINE);
             }
-            if(h>=41)text(graphics,ready()?learned+" / "+node.maxRank():"--",x+6,y+h-12,FAINT,w-42);
+            if(h>=34){
+                int pipSpace=node.maxRank()*(pipW+pipGap)+6;
+                text(graphics,researchState(node),x+7,y+h-13,color,w-pipSpace-14);
+            }
         }
     }
 
@@ -414,13 +449,8 @@ public final class WeaponMasteryScreen extends Screen {
             super(x,y,w,h,label,action,DEFAULT_NARRATION);this.primary=primary;
         }
         @Override protected void renderWidget(GuiGraphics graphics,int mouseX,int mouseY,float partialTick){
-            int x=getX(),y=getY(),w=getWidth(),h=getHeight();
-            boolean hover=active&&isHoveredOrFocused();
-            int border=hover?ORANGE:primary&&active?BLUE:EDGE;
-            graphics.fill(x,y,x+w,y+h,border);
-            graphics.fill(x+1,y+1,x+w-1,y+h-1,!active?0xffe0e7e8:primary?hover?0xffffefd0:BLUE_LIGHT:WHITE);
-            String label=getMessage().getString();
-            text(graphics,label,x+Math.max(5,(w-font.width(label))/2),y+(h-8)/2,active?INK:FAINT,w-10);
+            AincradUi.buttonFace(graphics,font,getMessage(),getX(),getY(),getWidth(),getHeight(),
+                active,isHoveredOrFocused(),false,primary);
         }
     }
 }

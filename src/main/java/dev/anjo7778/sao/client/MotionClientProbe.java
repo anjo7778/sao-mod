@@ -142,11 +142,11 @@ public final class MotionClientProbe {
             }
             case 11->{
                 if(!(c.screen instanceof AincradMenu menu)||menu.age()<22)return;
-                clickMenu(c,92,167);phase=12;ticks=0;
+                clickMenu(c,"Controls",false);phase=12;ticks=0;
             }
             case 12->{
                 if(ticks<8)return;
-                clickMenu(c,294,170);
+                clickMenu(c,"setting_5",true);
                 require(MenuPreferences.hudSize==HudLayout.Size.STANDARD,"Select Standard through Controls");
                 requireSavedSize("STANDARD");
                 phase=13;ticks=0;
@@ -154,7 +154,7 @@ public final class MotionClientProbe {
             case 13->{
                 if(ticks<10)return;
                 capture(c,"09-hud-size-controls");
-                clickMenu(c,294,170);
+                clickMenu(c,"setting_5",true);
                 require(MenuPreferences.hudSize==HudLayout.Size.CLASSIC,"Select Classic through Controls");
                 requireSavedSize("CLASSIC");
                 c.setScreen(null);phase=14;ticks=0;
@@ -239,12 +239,14 @@ public final class MotionClientProbe {
             default->{}
         }
     }
-    private static void clickMenu(Minecraft c,double x,double y){
+    private static void clickMenu(Minecraft c,String name,boolean action){
         require(c.screen instanceof AincradMenu,"Controls menu missing");
-        int w=c.getWindow().getGuiScaledWidth(),h=c.getWindow().getGuiScaledHeight();
-        double scale=Math.max(.1,Math.min(1.15,Math.min(w*.90/AincradMenu.W,h*.74/AincradMenu.H)));
-        require(c.screen.mouseClicked((w-AincradMenu.W*scale)/2+x*scale,
-            (h-AincradMenu.H*scale)/2+Math.min(10,h*.035)+y*scale,0),"HUD Controls click "+x+","+y);
+        var screen=(AincradMenu)c.screen;
+        var button=action?screen.actionButton(name):screen.navigationButton(name);
+        if(button!=null&&!button.visible){screen.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_END,0,0);button=screen.actionButton(name);}
+        require(button!=null&&button.visible&&button.active,"Visible production menu control "+name);
+        double x=button.getX()+button.getWidth()/2.0,y=button.getY()+button.getHeight()/2.0;
+        require(screen.mouseClicked(x,y,0),"HUD Controls click "+name);screen.mouseReleased(x,y,0);
     }
     private static void requireSavedSize(String expected){
         var path=net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("sao-menu.properties");
@@ -258,8 +260,9 @@ public final class MotionClientProbe {
             var image=javax.imageio.ImageIO.read(c.gameDirectory.toPath().resolve("motion-probe/"+name+".png").toFile());
             double sx=image.getWidth()/(double)c.getWindow().getGuiScaledWidth(),sy=image.getHeight()/(double)c.getWindow().getGuiScaledHeight();
             int count=0;
-            for(int y=(int)(21*sy);y<Math.min(image.getHeight(),(int)(29*sy));y++)
-                for(int x=(int)(16*sx);x<Math.min(image.getWidth(),(int)((9+AincradHealthGauge.width(c.getWindow().getGuiScaledWidth())-8)*sx));x++){
+            var bounds=AincradHud.healthBounds(c.getWindow().getGuiScaledWidth());
+            for(int y=(int)((bounds.bottom()-8)*sy);y<Math.min(image.getHeight(),(int)((bounds.bottom()-5)*sy));y++)
+                for(int x=(int)((bounds.x()+7)*sx);x<Math.min(image.getWidth(),(int)((bounds.right()-7)*sx));x++){
                     int v=image.getRGB(x,y);
                     if(Math.abs((v>>16&255)-(color>>16&255))<=12&&Math.abs((v>>8&255)-(color>>8&255))<=12&&Math.abs((v&255)-(color&255))<=12)count++;
                 }

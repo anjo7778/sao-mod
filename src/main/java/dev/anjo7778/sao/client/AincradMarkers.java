@@ -20,7 +20,7 @@ import org.joml.Matrix4f;
  */
 @EventBusSubscriber(modid="sao",value=Dist.CLIENT)
 public final class AincradMarkers {
-    public static final int ADVENTURER=0xff88d53e,SERVICE=0xffe9bc46,HOSTILE=0xffde6256;
+    public static final int ADVENTURER=AincradUi.SUCCESS,SERVICE=AincradUi.ACCENT,HOSTILE=AincradUi.DANGER;
     private static final RenderType TYPE=RenderType.text(AincradMenu.ATLAS);
     private AincradMarkers(){}
     public static int color(NpcRoster.Occupation role){return role==null?0:role==NpcRoster.Occupation.ADVENTURER?ADVENTURER:SERVICE;}
@@ -42,9 +42,11 @@ public final class AincradMarkers {
         pose.scale(.025f,-.025f,.025f);
         VertexConsumer out=event.getMultiBufferSource().getBuffer(TYPE);
         var m=pose.last().pose();
-        diamond(out,m,5.4f,8.4f,0,0xd92b3735);
-        diamond(out,m,4.6f,7.4f,.08f,0xffeef7f0);
-        diamond(out,m,3.7f,6.3f,.16f,color);
+        float size=targeted?1f:.8f;
+        diamond(out,m,5.4f*size,7.6f*size,0,0xe016222c);
+        diamond(out,m,4.2f*size,6.3f*size,.08f,color);
+        diamond(out,m,2.8f*size,4.8f*size,.16f,0xff22313c);
+        if(targeted)diamond(out,m,1.25f,2.6f,.24f,AincradUi.TEXT);
         pose.popPose();
     }
     private static void diamond(VertexConsumer v,Matrix4f m,float w,float h,float z,int c){
