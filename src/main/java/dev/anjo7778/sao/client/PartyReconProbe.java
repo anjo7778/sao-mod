@@ -465,7 +465,7 @@ public final class PartyReconProbe {
                 var real=patch.getAnimator().getPlayerFor(null).getAnimation().get().getRealAnimation().get();
                 if(!(real instanceof yesman.epicfight.api.animation.types.AttackAnimation))return;
                 var texture=nativeSkins.get(actor.getUUID());require(texture!=null&&texture.equals(NpcSkinCatalog.skin(actor.getUUID())),"Actual native actor keeps selected skin");
-                var mesh=NpcSkinCatalog.slim(texture)?yesman.epicfight.gameasset.Meshes.ALEX.get():yesman.epicfight.gameasset.Meshes.BIPED.get();
+                var mesh=NpcSkinCatalog.slim(texture)?yesman.epicfight.api.client.model.Meshes.ALEX.get():yesman.epicfight.api.client.model.Meshes.BIPED.get();
                 require(event.getMesh()==mesh&&actor.getMainHandItem().is(SaoItems.STEEL_SWORD.get()),"Actual native rig and held sword");
                 var joint=patch.getArmature().searchJointByName("Tool_R");require(joint!=null,"Native right-hand tool joint");
                 var hand=patch.getArmature().getPoseMatrices()[joint.getId()].toTranslationVector();
@@ -675,7 +675,7 @@ public final class PartyReconProbe {
                 var smith=pop.roster(1).stream().map(NpcRoster.State::profile)
                     .filter(profile->profile.occupation()==NpcRoster.Occupation.BLACKSMITH).findFirst().orElseThrow();
                 var blade=NativeSteelSword.forged(MaterialRules.CraftQuality.STANDARD,smith.id(),smith.name());
-                require(pop.acceptGearDrop(1,id,blade)&&pop.acceptGearDrop(1,id,new ItemStack(Items.LEATHER_CHESTPLATE)),"Initial native weapon and armor ownership");
+                require(dev.anjo7778.sao.world.PartyReconProbe.initialEquipment(level,id,blade,new ItemStack(Items.LEATHER_CHESTPLATE)),"Initial native weapon and armor ownership");
                 initialBlades.put(id,pop.blade(id));
                 initialLegacyClocks.put(id,SwordCombatData.get(server).entry(new SwordCombatData.Key(true,id)));
                 require(initialLegacyClocks.get(id)==null,"Fresh native fixture has no old sword clock");
